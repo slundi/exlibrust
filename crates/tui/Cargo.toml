@@ -25,7 +25,14 @@ cbr = ["exlibrust-core/cbr"]
 [dependencies]
 anyhow.workspace = true
 exlibrust-core.workspace = true
+image.workspace = true
+log = { workspace = true, features = ["std"] }
 ratatui.workspace = true
+ratatui-image.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+zip.workspace = true
 
 [lints]
 workspace = true

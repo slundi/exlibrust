@@ -80,6 +80,19 @@ impl Config {
         Ok(strategy()?.config_dir().join("config.toml"))
     }
 
+    /// Default location of the log file written by the front-ends: the state
+    /// folder where the platform has one (e.g. `~/.local/state/exlibrust/`),
+    /// the cache folder otherwise.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Config`] when the home folder cannot be determined.
+    pub fn log_path() -> Result<PathBuf> {
+        let strategy = strategy()?;
+        let folder = strategy.state_dir().unwrap_or_else(|| strategy.cache_dir());
+        Ok(folder.join("exlibrust.log"))
+    }
+
     /// Loads `path`, or returns the defaults when the file does not exist.
     ///
     /// # Errors
@@ -185,9 +198,24 @@ fn strategy() -> Result<impl AppStrategy> {
     .map_err(|error| Error::Config(format!("cannot locate the home folder: {error}")))
 }
 
-/// Expands a leading `~/` to the home folder.
-fn expand_home(path: &str) -> PathBuf {
-    match (path.strip_prefix("~/"), std::env::home_dir()) {
+/// Expands a leading `~` (alone or followed by `/`) to the home folder;
+/// other paths are returned unchanged.
+///
+/// # Examples
+///
+/// ```
+/// use exlibrust_core::config::expand_home;
+///
+/// assert_eq!(expand_home("/srv/books"), std::path::PathBuf::from("/srv/books"));
+/// assert!(expand_home("~/Books").ends_with("Books"));
+/// ```
+pub fn expand_home(path: &str) -> PathBuf {
+    let rest = if path == "~" {
+        Some("")
+    } else {
+        path.strip_prefix("~/")
+    };
+    match (rest, std::env::home_dir()) {
         (Some(rest), Some(home)) => home.join(rest),
         _ => PathBuf::from(path),
     }
@@ -395,5 +423,20 @@ mod tests {
     #[test]
     fn test_default_path_is_config_toml() {
         assert!(Config::default_path().unwrap().ends_with("config.toml"));
+    }
+
+    #[test]
+    fn test_log_path_is_exlibrust_log() {
+        assert!(Config::log_path().unwrap().ends_with("exlibrust.log"));
+    }
+
+    #[test]
+    fn test_expand_home_handles_bare_tilde_and_other_paths() {
+        if let Some(home) = std::env::home_dir() {
+            assert_eq!(expand_home("~"), home);
+            assert_eq!(expand_home("~/a/b"), home.join("a/b"));
+        }
+        assert_eq!(expand_home("~user/x"), PathBuf::from("~user/x"));
+        assert_eq!(expand_home("relative"), PathBuf::from("relative"));
     }
 }

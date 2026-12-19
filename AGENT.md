@@ -52,9 +52,19 @@ metadata matching against online databases, and sending books to e-readers with 
 │   │   └── examples/        # `cargo run -p exlibrust-core --example basic`
 │   └── tui/                 # exlibrust-tui — binary `exlibrust` (ratatui)
 │       └── src/
-│           ├── main.rs      # entry point + event loop (keep thin)
-│           ├── cli.rs       # argument parsing
-│           └── app.rs       # App state: on_key (update) + view (render)
+│           ├── main.rs      # entry point: config, log, library, picker, event loop (keep thin)
+│           ├── cli.rs       # argument parsing (--config, --library)
+│           ├── worker.rs    # Request/Response/Message; Worker runs requests on tokio's blocking pool
+│           ├── logger.rs    # file logger (the terminal belongs to the UI)
+│           ├── input.rs     # single-line text input (readline keys, horizontal scroll)
+│           ├── completion.rs # path Tab completion for the import dialog
+│           ├── form.rs      # metadata edit form (validation, locks)
+│           └── app/         # App state (Elm architecture), pure: no I/O, no library access
+│               ├── mod.rs   # state, on_message/on_response, selection, request queue
+│               ├── keys.rs  # key handling per mode (browse, search, import, edit, confirm)
+│               ├── view.rs  # rendering: table, detail pane + cover, status and help lines
+│               ├── popup.rs # import dialog, remove confirmation, key help
+│               └── *_tests.rs # update and TestBackend rendering tests
 ├── docs/                    # Roadmap.md, CLI.md, Nix.md
 ├── .cargo/config.toml       # Cargo aliases
 ├── .forgejo/                # Issue/PR templates for Codeberg
@@ -83,8 +93,11 @@ metadata matching against online databases, and sending books to e-readers with 
   filesystem paths. All archive access goes through `archive::Archive`, which enforces `Limits`.
 - Test fixtures are generated in code (`crates/core/tests/common`), never committed as binaries.
   CBR fixtures are hand-built RAR 4 "stored" archives (no RAR encoder exists in Rust).
-- TUI follows the Elm architecture: `App::on_key` mutates state, `App::view` renders; slow work runs
-  in background tasks and reports back through a channel, the UI loop never blocks.
+- TUI follows the Elm architecture: `App::on_message` mutates state and queues `Request`s
+  (`App::take_requests`), `App::view` renders. `App` never touches the library or the disk: the
+  `Worker` owns the `Library`, runs requests on tokio's blocking pool and answers with `Response`s
+  through the same channel as terminal events, so the UI loop never blocks. Imports use their own
+  connection (SQLite WAL) so browsing continues meanwhile.
 
 ---
 

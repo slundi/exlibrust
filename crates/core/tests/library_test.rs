@@ -641,3 +641,22 @@ fn test_title_less_books_keep_their_managed_name() {
     assert_eq!(library.book(id).unwrap().files[0].path, path);
     assert!(Path::new(&path).is_file());
 }
+
+#[test]
+fn test_summaries_carry_the_language() {
+    let dir = TempDir::new();
+    let source = sources(&dir);
+    let mut library = Library::create(&dir.join("library"), LibraryMode::Referenced).unwrap();
+    import(&mut library, &[source], &ImportOptions::default());
+    let summaries = library.books(&BookQuery::default()).unwrap();
+    let dune = summaries
+        .iter()
+        .find(|book| book.title.as_deref() == Some("Dune"))
+        .unwrap();
+    assert_eq!(dune.language.as_deref(), Some("en"));
+    let berserk = summaries
+        .iter()
+        .find(|book| book.title.as_deref() == Some("Berserk #1"))
+        .unwrap();
+    assert_eq!(berserk.language, None, "ComicInfo without LanguageISO");
+}

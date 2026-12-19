@@ -130,6 +130,8 @@ pub struct BookSummary {
     pub series: Option<String>,
     /// Position in the series.
     pub series_index: Option<f32>,
+    /// BCP 47 language tag.
+    pub language: Option<String>,
     /// Book, comic or manga.
     pub media_kind: MediaKind,
     /// Format of the first file.
@@ -297,7 +299,7 @@ impl Library {
             ""
         };
         let sql = format!(
-            "SELECT b.id, b.title, b.series, b.series_index, b.media_kind,
+            "SELECT b.id, b.title, b.series, b.series_index, b.media_kind, b.language,
                 (SELECT group_concat(a.name, char(31) ORDER BY link.position)
                    FROM book_authors link JOIN authors a ON a.id = link.author_id
                   WHERE link.book_id = b.id) AS authors,
@@ -309,19 +311,20 @@ impl Library {
         );
         let mut statement = self.connection.prepare(&sql)?;
         let map_row = |row: &rusqlite::Row<'_>| -> rusqlite::Result<BookSummary> {
-            let authors: Option<String> = row.get(5)?;
-            let format: Option<String> = row.get(7)?;
+            let authors: Option<String> = row.get(6)?;
+            let format: Option<String> = row.get(8)?;
             Ok(BookSummary {
                 id: BookId(row.get(0)?),
                 title: row.get(1)?,
                 series: row.get(2)?,
                 series_index: row.get::<_, Option<f64>>(3)?.map(to_f32),
+                language: row.get(5)?,
                 media_kind: parse_kind(&row.get::<_, String>(4)?),
                 authors: authors
                     .map(|joined| joined.split('\u{1f}').map(str::to_owned).collect())
                     .unwrap_or_default(),
                 format: format.as_deref().and_then(BookFormat::from_extension),
-                missing: row.get(8)?,
+                missing: row.get(9)?,
             })
         };
         let rows: rusqlite::Result<Vec<BookSummary>> = match &search {

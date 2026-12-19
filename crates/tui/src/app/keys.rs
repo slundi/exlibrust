@@ -1,0 +1,165 @@
+//! Key handling, one method per [`Mode`].
+
+use exlibrust_core::{BookId, ImportProgress, ImportStage, RemoveFiles, config::expand_home};
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+use super::{App, Mode, display_title, next_sort};
+use crate::{
+    completion,
+    form::{EditForm, FormAction},
+    input::Input,
+    worker::Request,
+};
+
+impl App {
+    pub(super) fn on_browse_key(&mut self, key: KeyEvent) {
+        let control = key.modifiers.contains(KeyModifiers::CONTROL);
+        let page = isize::try_from(self.page()).unwrap_or(isize::MAX);
+        match (key.code, control) {
+            (KeyCode::Char('q'), false) => self.should_quit = true,
+            (KeyCode::Esc, _) if self.query.search.is_some() => {
+                self.query.search = None;
+                self.reload();
+            }
+            (KeyCode::Esc, _) => self.should_quit = true,
+            (KeyCode::Char('j') | KeyCode::Down, false) => self.move_selection(1),
+            (KeyCode::Char('k') | KeyCode::Up, false) => self.move_selection(-1),
+            (KeyCode::Char('d' | 'f'), true) | (KeyCode::PageDown, _) => self.move_selection(page),
+            (KeyCode::Char('u' | 'b'), true) | (KeyCode::PageUp, _) => self.move_selection(-page),
+            (KeyCode::Char('g') | KeyCode::Home, false) => self.select(0),
+            (KeyCode::Char('G') | KeyCode::End, false) => {
+                self.select(self.books.len().saturating_sub(1));
+            }
+            (KeyCode::Char('/'), false) => {
+                let current = self.query.search.clone().unwrap_or_default();
+                self.mode = Mode::Search(Input::new(current));
+            }
+            (KeyCode::Char('s'), false) => {
+                self.query.sort = next_sort(self.query.sort);
+                self.reload();
+            }
+            (KeyCode::Char('S'), false) => {
+                self.query.descending = !self.query.descending;
+                self.reload();
+            }
+            (KeyCode::Char('i'), false) if self.progress.is_some() => {
+                self.error("An import is already running");
+            }
+            (KeyCode::Char('i'), false) => {
+                self.mode = Mode::Import {
+                    input: Input::default(),
+                    candidates: Vec::new(),
+                };
+            }
+            (KeyCode::Char('e'), false) => match &self.detail {
+                Some(book) if Some(book.id) == self.selected_id() => {
+                    self.mode = Mode::Edit(Box::new(EditForm::new(book)));
+                }
+                _ => self.error("No book selected"),
+            },
+            (KeyCode::Char('d') | KeyCode::Delete, false) => {
+                if let Some(book) = self.selected_book() {
+                    self.mode = Mode::ConfirmRemove {
+                        id: book.id,
+                        title: display_title(book).to_owned(),
+                    };
+                }
+            }
+            (KeyCode::Char('c'), false) => {
+                self.info("Checking files…");
+                self.requests.push(Request::CheckFiles);
+            }
+            (KeyCode::Char('r'), false) | (KeyCode::Char('l'), true) => self.reload(),
+            (KeyCode::Char('?'), false) => self.mode = Mode::Help,
+            _ => {}
+        }
+    }
+
+    pub(super) fn on_search_key(&mut self, mut input: Input, key: KeyEvent) {
+        match key.code {
+            KeyCode::Esc => {
+                self.query.search = None;
+                self.reload();
+            }
+            KeyCode::Enter => {}
+            KeyCode::Down => {
+                self.move_selection(1);
+                self.mode = Mode::Search(input);
+            }
+            KeyCode::Up => {
+                self.move_selection(-1);
+                self.mode = Mode::Search(input);
+            }
+            _ => {
+                if input.on_key(key) {
+                    let text = input.value().trim();
+                    self.query.search = (!text.is_empty()).then(|| text.to_owned());
+                    self.reload();
+                }
+                self.mode = Mode::Search(input);
+            }
+        }
+    }
+
+    pub(super) fn on_import_key(
+        &mut self,
+        mut input: Input,
+        mut candidates: Vec<String>,
+        key: KeyEvent,
+    ) {
+        match key.code {
+            KeyCode::Esc => return,
+            KeyCode::Enter => {
+                let path = input.value().trim();
+                if path.is_empty() {
+                    self.error("Type a file or folder to import");
+                } else {
+                    self.requests.push(Request::Import(vec![expand_home(path)]));
+                    self.status = None;
+                    self.progress = Some(ImportProgress {
+                        stage: ImportStage::Scanning,
+                        done: 0,
+                        total: 0,
+                    });
+                    return;
+                }
+            }
+            KeyCode::Tab => {
+                let completion = completion::complete(input.value());
+                input.set(completion.value);
+                candidates = completion.candidates;
+            }
+            _ => {
+                if input.on_key(key) {
+                    candidates.clear();
+                }
+            }
+        }
+        self.mode = Mode::Import { input, candidates };
+    }
+
+    pub(super) fn on_edit_key(&mut self, mut form: Box<EditForm>, key: KeyEvent) {
+        match form.on_key(key) {
+            FormAction::Continue => self.mode = Mode::Edit(form),
+            FormAction::Cancel => {}
+            FormAction::Save { id, metadata, lock } => {
+                self.info("Saving…");
+                self.requests.push(Request::Save { id, metadata, lock });
+            }
+        }
+    }
+
+    pub(super) fn on_confirm_key(&mut self, id: BookId, title: String, key: KeyEvent) {
+        let files = match key.code {
+            KeyCode::Char('y') => RemoveFiles::Keep,
+            KeyCode::Char('D') => RemoveFiles::Delete,
+            KeyCode::Char('n') | KeyCode::Esc => return,
+            _ => {
+                self.mode = Mode::ConfirmRemove { id, title };
+                return;
+            }
+        };
+        self.info(&format!("Removing {title}…"));
+        self.requests.push(Request::Remove { id, files });
+    }
+}

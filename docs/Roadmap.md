@@ -106,14 +106,23 @@ referenced layouts, chosen at creation, managed by default; config and data dire
 
 ## 3 TUI: library browser (`exlibrust-tui`)
 
-- [ ] Book table (title, author, series #, format, language) with sort and vim-style navigation
-- [ ] Detail pane: cover (`ratatui-image`, protocol detected once at startup), synopsis, identifiers
-- [ ] Incremental search / filter (FTS)
-- [ ] Import dialog (path input with completion), progress in the status bar
-- [ ] Metadata edit form
-- [ ] Background work on `tokio` with a channel back to the UI loop; UI never blocks
-- [ ] Log to a file (stdout belongs to the UI)
-- [ ] Rendering tests with `TestBackend`
+- [x] Book table (title, author, series #, format, language) with sort (title / author / series / date
+      added, reversible) and vim-style navigation; missing files flagged with `!`
+- [x] Detail pane: cover (`ratatui-image` without chafa; protocol detected once at startup, half
+      blocks as fallback; resize + encode off the UI thread with `ThreadProtocol`), synopsis, ISBN,
+      tags, locked fields, files
+- [x] Incremental search / filter (FTS), stale answers dropped by generation number
+- [x] Import dialog (path input with Tab completion), progress in the status bar
+- [x] Metadata edit form (validation of number and ISBN, edited fields locked)
+- [x] Remove with confirmation (keep or delete files), missing-file check
+- [x] Background work on `tokio` with a channel back to the UI loop; UI never blocks
+- [x] Log to a file (stdout belongs to the UI): `~/.local/state/exlibrust/exlibrust.log`, level from
+      `EXLIBRUST_LOG`
+- [x] Rendering tests with `TestBackend`
+- [x] `--config` / `--library` options; default configuration written on first run
+- [ ] Known gaps: the detail pane does not scroll (long synopses are cut); characters are assumed one
+      column wide in text inputs (CJK input scrolls imprecisely); path completion reads the folder on
+      the UI thread
 
 ## 4 Readers (`exlibrust-tui`)
 

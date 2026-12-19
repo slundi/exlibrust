@@ -58,9 +58,14 @@ cargo install --path crates/tui
 ## Usage
 
 ```sh
-exlibrust            # open the library
+exlibrust                       # open the library (created on first run)
+exlibrust --library ~/Books     # use another library folder
 exlibrust --help
 ```
+
+Press `i` to import a file or folder, `/` to search, `e` to edit metadata and `?` for every key.
+Covers are drawn with kitty, sixel or iTerm2 graphics when the terminal supports them, half blocks
+otherwise. See [docs/CLI.md](docs/CLI.md) for options, files and keys.
 
 ## Project layout
 

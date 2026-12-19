@@ -1,0 +1,377 @@
+//! Application state and updates (Elm architecture): key presses and worker
+//! answers update the state and queue [`Request`]s for the worker; `view`
+//! (in [`view`]) renders the state.
+
+mod keys;
+mod popup;
+mod view;
+
+use std::{
+    cell::{Cell, RefCell},
+    fmt, mem,
+};
+
+use exlibrust_core::{Book, BookId, BookQuery, BookSummary, ImportProgress, SortKey};
+use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use ratatui_image::thread::ThreadProtocol;
+
+use crate::{
+    form::EditForm,
+    input::Input,
+    worker::{Message, Request, Response},
+};
+
+/// Rows moved by Page Up / Page Down before the first render.
+const DEFAULT_PAGE: usize = 10;
+
+/// Whole TUI state.
+#[derive(Debug, Default)]
+pub struct App {
+    should_quit: bool,
+    /// Library location shown in the title.
+    library: String,
+    books: Vec<BookSummary>,
+    selected: Option<usize>,
+    query: BookQuery,
+    /// Number of the latest book-list request; older answers are dropped.
+    generation: u64,
+    /// Full record of the selected book, once loaded.
+    detail: Option<Book>,
+    /// Cover of the selected book. Rendering resizes it, hence the cell.
+    cover: RefCell<Option<Cover>>,
+    mode: Mode,
+    status: Option<Status>,
+    progress: Option<ImportProgress>,
+    /// First visible row, kept between renders so scrolling is stable.
+    offset: Cell<usize>,
+    /// Visible rows, measured at render time.
+    page: Cell<usize>,
+    requests: Vec<Request>,
+}
+
+/// What has the keyboard.
+#[derive(Debug, Default)]
+enum Mode {
+    /// Book table.
+    #[default]
+    Browse,
+    /// Typing a search; the table filters as you type.
+    Search(Input),
+    /// Import dialog: path input with completion.
+    Import {
+        input: Input,
+        candidates: Vec<String>,
+    },
+    /// Metadata edit form.
+    Edit(Box<EditForm>),
+    /// Remove confirmation.
+    ConfirmRemove { id: BookId, title: String },
+    /// Key help.
+    Help,
+}
+
+/// Message shown in the status line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Status {
+    text: String,
+    error: bool,
+}
+
+/// Cover being displayed, with the book it belongs to.
+struct Cover {
+    id: BookId,
+    protocol: ThreadProtocol,
+}
+
+impl fmt::Debug for Cover {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Cover")
+            .field("id", &self.id)
+            .finish_non_exhaustive()
+    }
+}
+
+impl App {
+    /// State for the library at `library` (shown in the title); queues the
+    /// first book listing.
+    pub fn new(library: String) -> Self {
+        let mut app = Self {
+            library,
+            ..Self::default()
+        };
+        app.reload();
+        app
+    }
+
+    /// `true` once the user asked to leave.
+    pub fn should_quit(&self) -> bool {
+        self.should_quit
+    }
+
+    /// Takes the requests queued for the worker.
+    pub fn take_requests(&mut self) -> Vec<Request> {
+        mem::take(&mut self.requests)
+    }
+
+    /// Updates the state for a terminal event or a worker answer.
+    pub fn on_message(&mut self, message: Message) {
+        match message {
+            Message::Terminal(Event::Key(key)) if key.kind != KeyEventKind::Release => {
+                self.on_key_event(key);
+            }
+            Message::Terminal(_) => {}
+            Message::InputClosed => self.should_quit = true,
+            Message::Worker(response) => self.on_response(response),
+        }
+    }
+
+    /// Updates the state for a pressed key without modifiers.
+    #[cfg(test)]
+    pub fn on_key(&mut self, code: KeyCode) {
+        self.on_key_event(KeyEvent::from(code));
+    }
+
+    /// Updates the state for a pressed key.
+    pub fn on_key_event(&mut self, key: KeyEvent) {
+        if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
+            self.should_quit = true;
+            return;
+        }
+        match mem::take(&mut self.mode) {
+            Mode::Browse => self.on_browse_key(key),
+            Mode::Search(input) => self.on_search_key(input, key),
+            Mode::Import { input, candidates } => self.on_import_key(input, candidates, key),
+            Mode::Edit(form) => self.on_edit_key(form, key),
+            Mode::ConfirmRemove { id, title } => self.on_confirm_key(id, title, key),
+            Mode::Help => {}
+        }
+    }
+
+    /// Updates the state for a worker answer.
+    pub fn on_response(&mut self, response: Response) {
+        match response {
+            Response::Books { generation, books } if generation == self.generation => {
+                self.set_books(books);
+            }
+            Response::Books { .. } => {}
+            Response::Book { book, cover } => {
+                if Some(book.id) == self.selected_id() {
+                    *self.cover.get_mut() = cover.map(|protocol| Cover {
+                        id: book.id,
+                        protocol,
+                    });
+                    self.detail = Some(*book);
+                }
+            }
+            Response::Progress(progress) => self.progress = Some(progress),
+            Response::Imported {
+                added,
+                duplicates,
+                failures,
+            } => {
+                self.progress = None;
+                let mut text = format!("Imported {added} {}", plural(added, "book"));
+                if duplicates > 0 {
+                    text.push_str(&format!(
+                        ", skipped {duplicates} {}",
+                        plural(duplicates, "duplicate")
+                    ));
+                }
+                if failures > 0 {
+                    text.push_str(&format!(
+                        ", {failures} {} (see the log)",
+                        plural(failures, "failure")
+                    ));
+                }
+                self.status = Some(Status {
+                    text,
+                    error: failures > 0,
+                });
+                self.reload();
+            }
+            Response::ImportFailed(message) => {
+                self.progress = None;
+                self.error(&format!("Import failed: {message}"));
+            }
+            Response::Saved(id) => {
+                self.info("Saved");
+                self.reload();
+                if self.selected_id() == Some(id) {
+                    self.requests.push(Request::Book(id));
+                }
+            }
+            Response::Removed(id) => {
+                self.info("Removed");
+                if self.detail.as_ref().is_some_and(|book| book.id == id) {
+                    self.detail = None;
+                    *self.cover.get_mut() = None;
+                }
+                self.reload();
+            }
+            Response::Checked { missing, restored } => {
+                let text = format!(
+                    "{missing} missing {}, {restored} found again",
+                    plural(missing, "file")
+                );
+                self.status = Some(Status {
+                    text,
+                    error: missing > 0,
+                });
+                self.reload();
+            }
+            Response::Resized(resized) => {
+                if let Some(cover) = self.cover.get_mut() {
+                    cover.protocol.update_resized_protocol(resized);
+                }
+            }
+            Response::Failed(message) => self.error(&message),
+        }
+    }
+
+    /// Replaces the listing, keeping the selected book when it is still
+    /// there, and loads the selected book if it changed.
+    fn set_books(&mut self, books: Vec<BookSummary>) {
+        let previous = self.selected_id();
+        let previous_index = self.selected.unwrap_or(0);
+        self.books = books;
+        self.selected = previous
+            .and_then(|id| self.books.iter().position(|book| book.id == id))
+            .or_else(|| (!self.books.is_empty()).then(|| previous_index.min(self.books.len() - 1)));
+        if self.selected_id() != previous {
+            self.selection_changed();
+        }
+    }
+
+    fn move_selection(&mut self, delta: isize) {
+        let current = self.selected.unwrap_or(0);
+        self.select(current.saturating_add_signed(delta));
+    }
+
+    fn select(&mut self, index: usize) {
+        if self.books.is_empty() {
+            return;
+        }
+        let index = index.min(self.books.len() - 1);
+        if self.selected != Some(index) {
+            self.selected = Some(index);
+            self.selection_changed();
+        }
+    }
+
+    fn selection_changed(&mut self) {
+        self.detail = None;
+        *self.cover.get_mut() = None;
+        if let Some(id) = self.selected_id() {
+            self.requests.push(Request::Book(id));
+        }
+    }
+
+    fn selected_book(&self) -> Option<&BookSummary> {
+        self.selected.and_then(|index| self.books.get(index))
+    }
+
+    fn selected_id(&self) -> Option<BookId> {
+        self.selected_book().map(|book| book.id)
+    }
+
+    fn page(&self) -> usize {
+        match self.page.get() {
+            0 => DEFAULT_PAGE,
+            rows => rows,
+        }
+    }
+
+    fn reload(&mut self) {
+        self.generation += 1;
+        self.requests.push(Request::Books {
+            generation: self.generation,
+            query: self.query.clone(),
+        });
+    }
+
+    fn info(&mut self, text: &str) {
+        self.status = Some(Status {
+            text: text.to_owned(),
+            error: false,
+        });
+    }
+
+    fn error(&mut self, text: &str) {
+        self.status = Some(Status {
+            text: text.to_owned(),
+            error: true,
+        });
+    }
+}
+
+fn next_sort(sort: SortKey) -> SortKey {
+    match sort {
+        SortKey::Title => SortKey::Author,
+        SortKey::Author => SortKey::Series,
+        SortKey::Series => SortKey::Added,
+        SortKey::Added => SortKey::Title,
+    }
+}
+
+fn display_title(book: &BookSummary) -> &str {
+    book.title.as_deref().unwrap_or("Untitled")
+}
+
+fn plural(count: usize, word: &str) -> String {
+    if count == 1 {
+        word.to_owned()
+    } else {
+        format!("{word}s")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ratatui::{Terminal, backend::TestBackend};
+
+    use super::*;
+
+    fn render(app: &App) -> String {
+        let mut terminal = Terminal::new(TestBackend::new(60, 8)).unwrap();
+        terminal.draw(|frame| app.view(frame)).unwrap();
+        terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|cell| cell.symbol())
+            .collect()
+    }
+
+    #[test]
+    fn test_quit_keys_set_should_quit() {
+        for code in [KeyCode::Char('q'), KeyCode::Esc] {
+            let mut app = App::default();
+            app.on_key(code);
+            assert!(app.should_quit(), "{code:?}");
+        }
+    }
+
+    #[test]
+    fn test_other_keys_are_ignored() {
+        let mut app = App::default();
+        app.on_key(KeyCode::Char('x'));
+        app.on_key(KeyCode::Enter);
+        assert!(!app.should_quit());
+    }
+
+    #[test]
+    fn test_view_shows_title_formats_and_help() {
+        let screen = render(&App::default());
+        assert!(screen.contains("exlibrust"));
+        assert!(screen.contains("Your library is empty."));
+        assert!(screen.contains("epub, cbz, cbr, cb7"));
+        assert!(screen.contains("quit"));
+    }
+}
+
+#[cfg(test)]
+mod render_tests;
+#[cfg(test)]
+mod update_tests;
