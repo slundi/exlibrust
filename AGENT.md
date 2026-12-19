@@ -24,12 +24,18 @@ metadata matching against online databases, and sending books to e-readers with 
 │   │   ├── src/
 │   │   │   ├── lib.rs       # module declarations + re-exports only
 │   │   │   ├── error.rs     # Error enum (thiserror) + Result alias
-│   │   │   ├── format.rs    # BookFormat (epub/cbz/cbr/cb7) detection
+│   │   │   ├── format.rs    # BookFormat (epub/cbz/cbr/cb7): extension + magic-byte detection
+│   │   │   ├── limits.rs    # Limits: entry count / size caps for untrusted archives
+│   │   │   ├── archive.rs   # (internal) zip / 7z / RAR read access enforcing Limits
+│   │   │   ├── epub.rs      # EpubRecord (rbook): OPF metadata, cover
+│   │   │   ├── comic.rs     # ComicRecord: pages (natural order), cover, ComicInfo
+│   │   │   ├── comic_info.rs # (internal) ComicInfo.xml parsing, ReadingDirection
+│   │   │   ├── sort.rs      # natural_cmp ("page2" < "page10")
 │   │   │   ├── isbn.rs      # Isbn: ISBN-10/13 parsing, check digits, conversion
 │   │   │   ├── metadata.rs  # BookMetadata, Cover, MediaKind
-│   │   │   ├── record.rs    # BookRecord trait (implemented by format readers)
+│   │   │   ├── record.rs    # BookRecord trait, AnyRecord, open() / open_with_limits()
 │   │   │   └── provider.rs  # SearchQuery, Candidate, Search/Comment/CoverProvider traits
-│   │   ├── tests/           # Integration tests (public API only)
+│   │   ├── tests/           # Integration tests (public API only); tests/common builds fixtures
 │   │   ├── benches/         # Criterion benchmarks
 │   │   └── examples/        # `cargo run -p exlibrust-core --example basic`
 │   └── tui/                 # exlibrust-tui — binary `exlibrust` (ratatui)
@@ -62,7 +68,9 @@ metadata matching against online databases, and sending books to e-readers with 
   not object-safe: built-in providers are dispatched with an enum, not `Box<dyn …>`.
 - Merge metadata with `BookMetadata::fill_missing_from`, highest-priority source first.
 - Files are untrusted input: bound archive entry counts/sizes, never use archive entry names as
-  filesystem paths.
+  filesystem paths. All archive access goes through `archive::Archive`, which enforces `Limits`.
+- Test fixtures are generated in code (`crates/core/tests/common`), never committed as binaries.
+  CBR fixtures are hand-built RAR 4 "stored" archives (no RAR encoder exists in Rust).
 - TUI follows the Elm architecture: `App::on_key` mutates state, `App::view` renders; slow work runs
   in background tasks and reports back through a channel, the UI loop never blocks.
 

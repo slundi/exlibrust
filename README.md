@@ -92,6 +92,10 @@ Licensed under either of:
 
 at your option.
 
+The `cbr` cargo feature (on by default) compiles the UnRAR library, distributed under the
+[unRAR licence](https://www.rarlab.com/license.htm): free to use, but it forbids using the code to
+re-create the RAR compression algorithm. Build with `--no-default-features` for a binary without it.
+
 Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in
 the work by you, as defined in the Apache-2.0 license, shall be dual licensed as above, without any
 additional terms or conditions.

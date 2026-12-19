@@ -20,7 +20,7 @@ rust-version = "1.93" # highest MSRV among the selected crates (sevenz-rust2)
 # compiled before it is used. Entries listed but not used by any member are
 # not resolved into Cargo.lock.
 [workspace.dependencies]
-exlibrust-core = { path = "crates/core", version = "0.1.0" }
+exlibrust-core = { path = "crates/core", version = "0.1.0", default-features = false } # members pick features
 
 # --- In use ---
 anyhow = "1.0"
@@ -35,15 +35,17 @@ bpaf = "0.9.29"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "gif", "webp"] }
 # Logging (library code uses the `log` facade only)
 log = "0.4.35"
+quick-xml = "0.42.0" # ComicInfo.xml (phase 1)
 ratatui-image = "12.0.0"
-rbook = "0.7.13" # EPUB (phase 1)
+rbook = { version = "0.7.13", default-features = false, features = ["threadsafe"] } # EPUB (phase 1)
 # Async runtime (phase 3: background tasks) and online metadata (phase 5)
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "json", "http2"] }
 # Persistence (phase 2)
 rusqlite = { version = "0.44.0", features = ["bundled"] }
-sevenz-rust2 = "0.28.0" # CB7 (phase 1)
+sevenz-rust2 = { version = "0.28.0", default-features = false } # CB7 (phase 1)
 tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros", "fs", "sync"] }
-zip = { version = "9.10.0", default-features = false, features = ["deflate"] } # CBZ (phase 1)
+unrar = "0.5.8" # CBR (phase 1), behind the `cbr` feature: bundles the non-free UnRAR source
+zip = { version = "9.10.0", default-features = false, features = ["deflate-flate2-zlib-rs"] } # CBZ (phase 1)
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

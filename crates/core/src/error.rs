@@ -26,9 +26,61 @@ pub enum Error {
         message: String,
     },
 
+    /// The file could not be parsed (corrupt archive, invalid EPUB, encrypted
+    /// entry…). `message` comes from the underlying reader.
+    #[error("malformed {}: {message}", path.display())]
+    Malformed {
+        /// File being read.
+        path: PathBuf,
+        /// Human-readable cause.
+        message: String,
+    },
+
+    /// The file exceeds one of the configured [`Limits`](crate::Limits);
+    /// usually a sign of a hostile file (zip bomb).
+    #[error("{}: {what} exceeds the limit ({actual} > {max})", path.display())]
+    LimitExceeded {
+        /// File being read.
+        path: PathBuf,
+        /// Which limit (e.g. `"entry count"`).
+        what: &'static str,
+        /// Value found in the file.
+        actual: u64,
+        /// Configured maximum.
+        max: u64,
+    },
+
+    /// A page index past the end of a comic.
+    #[error("page {index} out of range (the comic has {count} pages)")]
+    PageOutOfRange {
+        /// Requested page index (0-based).
+        index: usize,
+        /// Number of pages.
+        count: usize,
+    },
+
+    /// The format is recognised but support for it was compiled out.
+    #[error("{}: support for this format is disabled (cargo feature `{feature}`)", path.display())]
+    FeatureDisabled {
+        /// File being read.
+        path: PathBuf,
+        /// Cargo feature that enables it.
+        feature: &'static str,
+    },
+
     /// Underlying I/O failure.
     #[error(transparent)]
     Io(#[from] std::io::Error),
+}
+
+impl Error {
+    /// Builds an [`Error::Malformed`] from any displayable reader error.
+    pub(crate) fn malformed(path: &std::path::Path, cause: impl std::fmt::Display) -> Self {
+        Self::Malformed {
+            path: path.to_path_buf(),
+            message: cause.to_string(),
+        }
+    }
 }
 
 #[cfg(test)]

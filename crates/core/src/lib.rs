@@ -3,18 +3,34 @@
 //!
 //! Front-ends (`exlibrust-tui`, and later `exlibrust-gui`) depend on this
 //! crate only; it never touches the terminal or a window.
+//!
+//! # Cargo features
+//!
+//! - `cbr` (default): CBR support through the `unrar` crate, which bundles
+//!   the UnRAR C++ source under the non-free unRAR licence.
 #![warn(missing_docs)]
 
+mod archive;
+pub mod comic;
+mod comic_info;
+pub mod epub;
 pub mod error;
 pub mod format;
 pub mod isbn;
+pub mod limits;
 pub mod metadata;
 pub mod provider;
 pub mod record;
+pub mod sort;
 
+pub use comic::{ComicRecord, Page};
+pub use comic_info::ReadingDirection;
+pub use epub::EpubRecord;
 pub use error::{Error, Result};
 pub use format::BookFormat;
 pub use isbn::Isbn;
+pub use limits::Limits;
 pub use metadata::{BookMetadata, Cover, MediaKind};
 pub use provider::{Candidate, CommentProvider, CoverProvider, SearchProvider, SearchQuery};
-pub use record::BookRecord;
+pub use record::{AnyRecord, BookRecord, open, open_with_limits};
+pub use sort::natural_cmp;

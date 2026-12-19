@@ -13,11 +13,24 @@ repository.workspace = true
 rust-version.workspace = true
 description = "Core library of exlibrust: e-book/comic formats, metadata, library and e-reader transfer"
 
+[features]
+default = ["cbr"]
+# CBR support links the UnRAR C++ library (non-free unRAR licence, needs a C++ compiler).
+cbr = ["dep:unrar"]
+
 [dependencies]
+log.workspace = true
+quick-xml.workspace = true
+rbook.workspace = true
+sevenz-rust2.workspace = true
 thiserror.workspace = true
+unrar = { workspace = true, optional = true }
+zip.workspace = true
 
 [dev-dependencies]
 criterion = { version = "0.8.2", features = ["html_reports"] }
+# Fixture generation: write EPUB/CBZ (zip) and CB7 archives in tests and benches.
+sevenz-rust2 = { workspace = true, features = ["compress"] }
 
 [[bench]]
 name = "bench"

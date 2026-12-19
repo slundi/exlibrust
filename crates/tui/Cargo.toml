@@ -17,6 +17,11 @@ description = "Terminal e-book and manga library manager and reader"
 name = "exlibrust"
 path = "src/main.rs"
 
+[features]
+default = ["cbr"]
+# CBR support (UnRAR, non-free licence); see exlibrust-core.
+cbr = ["exlibrust-core/cbr"]
+
 [dependencies]
 anyhow.workspace = true
 exlibrust-core.workspace = true

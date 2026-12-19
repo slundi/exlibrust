@@ -17,17 +17,17 @@ conversion zoo, no content server, no plugin system.
 
 **Open decisions** (resolve before starting the phase that needs them)
 
-| Phase | Decision                  | Options                                                                                    | Leaning                                   |
-| ----- | ------------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------- |
-| 1     | CBR backend               | `unrar` crate (bundles UnRAR C++, non-free licence) / `compress-tools` (system libarchive) | `unrar` behind a default-on `cbr` feature |
-| 1     | XHTML parser              | `quick-xml` (strict, fast) / `html5ever` (lenient, heavy)                                  | `quick-xml`, lenient fallback if needed   |
-| 2     | Library layout            | managed (copy into `Author/Title/`) / referenced (index files in place) / both             | both, managed by default                  |
-| 2     | Config & data directories | `xdg` (Unix only) / `directories` (Linux, macOS, Windows)                                  | `directories` if Windows/macOS matter     |
-| 4     | Reader text rendering     | own XHTML → `ratatui::Text` / existing crate                                               | own, limited to common tags               |
-| 9     | GUI front-end             | TypeScript (Svelte / vanilla) / Rust WASM (Leptos)                                         | —                                         |
+| Phase | Decision                  | Options                                                                        | Leaning                                 |
+| ----- | ------------------------- | ------------------------------------------------------------------------------ | --------------------------------------- |
+| 2     | Library layout            | managed (copy into `Author/Title/`) / referenced (index files in place) / both | both, managed by default                |
+| 2     | Config & data directories | `xdg` (Unix only) / `directories` (Linux, macOS, Windows)                      | `directories` if Windows/macOS matter   |
+| 4     | XHTML parser              | `quick-xml` (strict, fast) / `html5ever` (lenient, heavy)                      | `quick-xml`, lenient fallback if needed |
+| 4     | Reader text rendering     | own XHTML → `ratatui::Text` / existing crate                                   | own, limited to common tags             |
+| 9     | GUI front-end             | TypeScript (Svelte / vanilla) / Rust WASM (Leptos)                             | —                                       |
 
 Decided: providers use native `async fn` in traits with enum dispatch (no `async-trait`); errors use
-`thiserror` in `exlibrust-core` and `anyhow` in front-ends; library code logs through `log`.
+`thiserror` in `exlibrust-core` and `anyhow` in front-ends; library code logs through `log`. CBR uses the
+`unrar` crate behind the default-on `cbr` feature (phase 1).
 
 ---
 
@@ -48,28 +48,37 @@ Decided: providers use native `async fn` in traits with enum dispatch (no `async
 
 ## 1 Formats (`exlibrust-core`)
 
-- [ ] Content sniffing by magic bytes (`PK\x03\x04`, `Rar!\x1a\x07`, `7z\xbc\xaf\x27\x1c`): many
-      `.cbr` files are really zips and vice versa
-- [ ] `open(path)` returning a record for any supported format (enum over the readers)
-- [ ] EPUB reader with `rbook`
-  - [ ] OPF metadata: title, creators, description, language, publisher, subjects
-  - [ ] ISBN from every `dc:identifier` (`Isbn::parse` handles `urn:isbn:`, `ISBN-13:`…)
-  - [ ] Series from `calibre:series` / `calibre:series_index` and EPUB 3 `belongs-to-collection`
-  - [ ] Cover: EPUB 3 `properties="cover-image"`, EPUB 2 `<meta name="cover">`, first image fallback
-- [ ] Comic archive abstraction shared by CBZ/CBR/CB7
-  - [ ] List image entries (jpg, png, webp, gif, avif), skip `__MACOSX/` and dotfiles
-  - [ ] Natural sort of page names (`page2` before `page10`)
-  - [ ] `ComicInfo.xml` (`quick-xml`): Series, Number, Title, Writer, Summary, LanguageISO, GTIN (ISBN),
-        `Manga=YesAndRightToLeft` → reading direction, `MediaKind::Manga`
-  - [ ] Cover = first page
-- [ ] CBZ with `zip`
-- [ ] CB7 with `sevenz-rust2`
-- [ ] CBR (see open decision), behind a `cbr` cargo feature
-- [ ] Hardening against hostile files: max entry count / uncompressed size (zip bombs), never use entry
-      names as filesystem paths, no XML external entities
-- [ ] Test fixtures generated in tests (tiny EPUB / CBZ / CB7 written with the format crates) instead of
-      committed binaries, plus a few real-world samples for regression
-- [ ] Benchmark: metadata + cover extraction per format
+- [x] Content sniffing by magic bytes (`PK\x03\x04`, `Rar!\x1a\x07`, `7z\xbc\xaf\x27\x1c`): many
+      `.cbr` files are really zips and vice versa — `BookFormat::sniff` / `BookFormat::detect`
+      (an EPUB is a zip whose first entry is the stored `mimetype`)
+- [x] `open(path)` / `open_with_limits` returning `AnyRecord` (enum over the readers)
+- [x] EPUB reader with `rbook` (`EpubRecord`)
+  - [x] OPF metadata: title, creators (role `aut`, else all), description, language, publisher, subjects
+  - [x] ISBN from every `dc:identifier` (`Isbn::parse` handles `urn:isbn:`, `ISBN-13:`…)
+  - [x] Series from EPUB 3 `belongs-to-collection` (+ `group-position`), then `calibre:series` /
+        `calibre:series_index`
+  - [x] Cover: EPUB 3 `properties="cover-image"`, EPUB 2 `<meta name="cover">`, first image fallback
+- [x] Comic archive abstraction shared by CBZ/CBR/CB7 (`ComicRecord`, internal `archive` module)
+  - [x] List image entries (jpg, png, webp, gif, avif, bmp), skip `__MACOSX/`, dotfiles and `..`
+  - [x] Natural sort of page names (`page2` before `page10`) — public `natural_cmp`
+  - [x] `ComicInfo.xml` (`quick-xml`): Series, Number/Volume, Title, Writer/Penciller, Summary,
+        LanguageISO, Publisher, Genre/Tags, GTIN (ISBN), `Manga` → `ReadingDirection` + `MediaKind`;
+        malformed or oversized files are logged and ignored
+  - [x] Cover = first page
+- [x] CBZ with `zip`
+- [x] CB7 with `sevenz-rust2`
+- [x] CBR with `unrar`, behind the default-on `cbr` cargo feature (`Error::FeatureDisabled` without it)
+- [x] Hardening against hostile files (`Limits`): max entry count, max entry size checked on the
+      declared size _and_ while decompressing (zip), metadata size cap, entry names only used as lookup
+      keys, no DTD/entity expansion (quick-xml, also used by rbook)
+- [x] Test fixtures generated in tests (`tests/common`: EPUB/CBZ via `zip`, CB7 via `sevenz-rust2`,
+      CBR as hand-built RAR 4 "stored" archives) instead of committed binaries
+- [x] Benchmark: open + metadata + cover per format (`scan_*` in `benches/bench.rs`)
+- [ ] Regression corpus of real-world files (smoke-tested by hand: 38/38 local EPUBs open, 37 with a
+      cover)
+- [ ] Known gaps, revisit when the reader needs them: 7z solid archives decode every preceding page
+      (cache decoded pages in phase 4); UnRAR and the EPUB reader (`rbook`) only bound reads by the
+      declared size; ZIP entries are re-opened per page
 
 ## 2 Local library (`exlibrust-core`)
 
