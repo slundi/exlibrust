@@ -17,17 +17,17 @@ conversion zoo, no content server, no plugin system.
 
 **Open decisions** (resolve before starting the phase that needs them)
 
-| Phase | Decision                  | Options                                                                        | Leaning                                 |
-| ----- | ------------------------- | ------------------------------------------------------------------------------ | --------------------------------------- |
-| 2     | Library layout            | managed (copy into `Author/Title/`) / referenced (index files in place) / both | both, managed by default                |
-| 2     | Config & data directories | `xdg` (Unix only) / `directories` (Linux, macOS, Windows)                      | `directories` if Windows/macOS matter   |
-| 4     | XHTML parser              | `quick-xml` (strict, fast) / `html5ever` (lenient, heavy)                      | `quick-xml`, lenient fallback if needed |
-| 4     | Reader text rendering     | own XHTML → `ratatui::Text` / existing crate                                   | own, limited to common tags             |
-| 9     | GUI front-end             | TypeScript (Svelte / vanilla) / Rust WASM (Leptos)                             | —                                       |
+| Phase | Decision              | Options                                                   | Leaning                                 |
+| ----- | --------------------- | --------------------------------------------------------- | --------------------------------------- |
+| 4     | XHTML parser          | `quick-xml` (strict, fast) / `html5ever` (lenient, heavy) | `quick-xml`, lenient fallback if needed |
+| 4     | Reader text rendering | own XHTML → `ratatui::Text` / existing crate              | own, limited to common tags             |
+| 9     | GUI front-end         | TypeScript (Svelte / vanilla) / Rust WASM (Leptos)        | —                                       |
 
 Decided: providers use native `async fn` in traits with enum dispatch (no `async-trait`); errors use
 `thiserror` in `exlibrust-core` and `anyhow` in front-ends; library code logs through `log`. CBR uses the
-`unrar` crate behind the default-on `cbr` feature (phase 1).
+`unrar` crate behind the default-on `cbr` feature (phase 1). The library supports both managed and
+referenced layouts, chosen at creation, managed by default; config and data directories come from
+`etcetera` (`directories` pulls in the MPL-2.0 `option-ext`) (phase 2).
 
 ---
 
@@ -82,17 +82,26 @@ Decided: providers use native `async fn` in traits with enum dispatch (no `async
 
 ## 2 Local library (`exlibrust-core`)
 
-- [ ] SQLite storage with `rusqlite` (`bundled`): books, authors, series, tags, identifiers, files
-      (path, format, size, hash), reading progress, device copies
-- [ ] Schema migrations with `PRAGMA user_version`
-- [ ] Full-text search with FTS5 (title, authors, series, tags, synopsis)
-- [ ] Import: recursive scan (`walkdir`), parallel extraction (`rayon`), progress reporting
-- [ ] Duplicate detection: content hash (`twox-hash` XXH3), then ISBN, then normalised title + author
-- [ ] Managed mode: copy into `<library>/<Author>/<Title>/`, rename when metadata changes,
-      sanitise names; referenced mode: index files in place, detect moved/missing files
-- [ ] Cover thumbnail cache on disk
-- [ ] Edit metadata, lock fields against automatic overwrites, delete books
-- [ ] Configuration file (TOML; `toml-span` to read with spans for good errors, `toml` to write)
+- [x] SQLite storage with `rusqlite` (`bundled`, WAL): books (series as columns), authors, tags (ordered
+      links), files (path, format, size, hash, missing); catalogue in `<library>/.exlibrust/library.db`
+- [x] Schema migrations with `PRAGMA user_version`; newer schemas are refused
+      (`Error::UnsupportedSchema`). Identifiers beyond ISBN, reading progress (phase 4) and device copies
+      (phase 6) come as later migrations
+- [x] Full-text search with FTS5 (title, authors, series, tags, synopsis): prefix match on every word,
+      case- and accent-insensitive, FTS syntax neutralised; sort by title / author / series / date
+      added with a natural-order collation
+- [x] Import: recursive scan (`walkdir`, hidden entries skipped, no symlink following), parallel
+      extraction (`rayon`), progress reporting by stage; per-file failures do not stop the import
+- [x] Duplicate detection: content hash (`twox-hash` XXH3-128), then ISBN, then normalised title + author
+- [x] Managed mode: copy into `<library>/<Author>/<Title> (<id>)/<Title> - <Author>.<ext>` (temp file +
+      rename), rename when metadata changes (undone if the commit fails), prune empty folders,
+      sanitise names (Windows-safe); referenced mode: index files in place, `check_files` flags
+      missing/restored files, `relocate_missing` re-links moved ones by size + hash
+- [x] Cover thumbnail cache on disk (`.exlibrust/covers/<id>.jpg`, JPEG, never upscaled)
+- [x] Edit metadata (`set_metadata` locks the edited fields), automatic merge respecting locks
+      (`merge_metadata`), `set_locked`, delete books with or without their files
+- [x] Configuration file (TOML read with `toml-span`, `line:col` errors, unknown keys rejected; default
+      file written from a commented template, so `toml` is not needed)
 - [ ] Optional: write edited metadata back into the EPUB OPF
 
 ## 3 TUI: library browser (`exlibrust-tui`)

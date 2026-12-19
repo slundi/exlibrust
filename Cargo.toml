@@ -31,20 +31,25 @@ thiserror = "2.0.21"
 # Formats
 # CLI (phase 7, once argument parsing outgrows the hand-written parser)
 bpaf = "0.9.29"
+# Library (phase 2)
+etcetera = "0.11.0" # config / data directories (XDG on Linux, native on macOS / Windows)
 # Images (phases 3, 4 and 6)
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "gif", "webp"] }
 # Logging (library code uses the `log` facade only)
 log = "0.4.35"
 quick-xml = "0.42.0" # ComicInfo.xml (phase 1)
 ratatui-image = "12.0.0"
+rayon = "1.12.0" # parallel metadata extraction on import
 rbook = { version = "0.7.13", default-features = false, features = ["threadsafe"] } # EPUB (phase 1)
 # Async runtime (phase 3: background tasks) and online metadata (phase 5)
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "json", "http2"] }
-# Persistence (phase 2)
-rusqlite = { version = "0.44.0", features = ["bundled"] }
+rusqlite = { version = "0.44.0", features = ["bundled", "collation"] }
 sevenz-rust2 = { version = "0.28.0", default-features = false } # CB7 (phase 1)
 tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros", "fs", "sync"] }
+toml-span = "0.7.2" # config file (read only, spans in errors)
+twox-hash = { version = "2.1.5", default-features = false, features = ["std", "xxhash3_128"] } # duplicate detection
 unrar = "0.5.8" # CBR (phase 1), behind the `cbr` feature: bundles the non-free UnRAR source
+walkdir = "3.1.1" # import scan
 zip = { version = "9.10.0", default-features = false, features = ["deflate-flate2-zlib-rs"] } # CBZ (phase 1)
 
 [workspace.lints.rust]

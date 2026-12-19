@@ -19,12 +19,19 @@ default = ["cbr"]
 cbr = ["dep:unrar"]
 
 [dependencies]
+etcetera.workspace = true
+image.workspace = true
 log.workspace = true
 quick-xml.workspace = true
+rayon.workspace = true
 rbook.workspace = true
+rusqlite.workspace = true
 sevenz-rust2.workspace = true
 thiserror.workspace = true
+toml-span.workspace = true
+twox-hash.workspace = true
 unrar = { workspace = true, optional = true }
+walkdir.workspace = true
 zip.workspace = true
 
 [dev-dependencies]

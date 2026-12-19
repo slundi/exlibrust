@@ -1,0 +1,162 @@
+//! Metadata edits: user edits (which lock fields), automatic merges (which
+//! respect locks) and lock management.
+
+use rusqlite::params;
+
+use super::{
+    BookId, FieldSet, Library,
+    files::{commit_or_undo, relocate},
+    store::{locked_fields, write_metadata},
+};
+use crate::{BookMetadata, Error, Result};
+
+impl Library {
+    /// Replaces the metadata of a book (user edit) and adds `lock` to its
+    /// locked fields. In managed mode the files are renamed to match.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::BookNotFound`], database or I/O errors (nothing is changed).
+    pub fn set_metadata(
+        &mut self,
+        id: BookId,
+        metadata: &BookMetadata,
+        lock: FieldSet,
+    ) -> Result<()> {
+        let transaction = self.connection.transaction()?;
+        let locked = locked_fields(&transaction, id)?;
+        write_metadata(&transaction, id, metadata, true)?;
+        transaction.execute(
+            "UPDATE books SET locked = ?1 WHERE id = ?2",
+            params![(locked | lock).bits(), id.0],
+        )?;
+        let moves = relocate(&transaction, &self.root, self.mode, id, metadata)?;
+        commit_or_undo(transaction, &self.root, &moves)
+    }
+
+    /// Applies metadata from an automatic source (embedded file, online
+    /// match): every non-empty incoming field replaces the current value,
+    /// except locked fields. Returns the fields that changed.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::BookNotFound`], database or I/O errors.
+    pub fn merge_metadata(&mut self, id: BookId, incoming: &BookMetadata) -> Result<FieldSet> {
+        let book = self.book(id)?;
+        let mut merged = book.metadata;
+        let mut merge = Merge {
+            locked: book.locked,
+            changed: FieldSet::EMPTY,
+        };
+        merge.option(FieldSet::TITLE, &incoming.title, &mut merged.title);
+        merge.list(FieldSet::AUTHORS, &incoming.authors, &mut merged.authors);
+        merge.option(FieldSet::SYNOPSIS, &incoming.synopsis, &mut merged.synopsis);
+        merge.option(FieldSet::ISBN, &incoming.isbn, &mut merged.isbn);
+        merge.option(FieldSet::LANGUAGE, &incoming.language, &mut merged.language);
+        merge.option(
+            FieldSet::PUBLISHER,
+            &incoming.publisher,
+            &mut merged.publisher,
+        );
+        let series = differs(&incoming.series, &merged.series)
+            || (incoming.series.is_some() && differs(&incoming.series_index, &merged.series_index));
+        if merge.allows(FieldSet::SERIES, series) {
+            merged.series.clone_from(&incoming.series);
+            merged.series_index = incoming.series_index;
+        }
+        merge.list(FieldSet::TAGS, &incoming.tags, &mut merged.tags);
+
+        if !merge.changed.is_empty() {
+            let transaction = self.connection.transaction()?;
+            write_metadata(&transaction, id, &merged, true)?;
+            let moves = relocate(&transaction, &self.root, self.mode, id, &merged)?;
+            commit_or_undo(transaction, &self.root, &moves)?;
+        }
+        Ok(merge.changed)
+    }
+
+    /// Replaces the set of locked fields.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::BookNotFound`], database errors.
+    pub fn set_locked(&mut self, id: BookId, locked: FieldSet) -> Result<()> {
+        let updated = self.connection.execute(
+            "UPDATE books SET locked = ?1 WHERE id = ?2",
+            params![locked.bits(), id.0],
+        )?;
+        if updated == 0 {
+            return Err(Error::BookNotFound(id.0));
+        }
+        Ok(())
+    }
+}
+
+/// Field-by-field merge state: which fields are locked, which changed.
+struct Merge {
+    locked: FieldSet,
+    changed: FieldSet,
+}
+
+impl Merge {
+    /// Whether `field` may take a different incoming value; records it as changed.
+    fn allows(&mut self, field: FieldSet, different: bool) -> bool {
+        let allowed = different && !self.locked.contains(field);
+        if allowed {
+            self.changed |= field;
+        }
+        allowed
+    }
+
+    fn option<T: Clone + PartialEq>(
+        &mut self,
+        field: FieldSet,
+        incoming: &Option<T>,
+        current: &mut Option<T>,
+    ) {
+        if self.allows(field, differs(incoming, current)) {
+            current.clone_from(incoming);
+        }
+    }
+
+    fn list(&mut self, field: FieldSet, incoming: &[String], current: &mut Vec<String>) {
+        let different = !incoming.is_empty() && incoming != current.as_slice();
+        if self.allows(field, different) {
+            *current = incoming.to_vec();
+        }
+    }
+}
+
+/// An empty incoming value never replaces the current one.
+fn differs<T: PartialEq>(incoming: &Option<T>, current: &Option<T>) -> bool {
+    incoming.is_some() && incoming != current
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_differs_ignores_empty_incoming() {
+        assert!(differs(&Some(1), &None));
+        assert!(differs(&Some(1), &Some(2)));
+        assert!(!differs(&Some(1), &Some(1)));
+        assert!(!differs::<i32>(&None, &Some(1)));
+    }
+
+    #[test]
+    fn test_merge_skips_locked_fields() {
+        let mut merge = Merge {
+            locked: FieldSet::TITLE,
+            changed: FieldSet::EMPTY,
+        };
+        let mut title = Some("Kept".to_owned());
+        merge.option(FieldSet::TITLE, &Some("New".to_owned()), &mut title);
+        let mut tags = vec!["old".to_owned()];
+        merge.list(FieldSet::TAGS, &["new".to_owned()], &mut tags);
+        merge.list(FieldSet::AUTHORS, &[], &mut Vec::new());
+        assert_eq!(title.as_deref(), Some("Kept"));
+        assert_eq!(tags, ["new"]);
+        assert_eq!(merge.changed, FieldSet::TAGS);
+    }
+}

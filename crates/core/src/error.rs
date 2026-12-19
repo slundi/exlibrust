@@ -68,9 +68,49 @@ pub enum Error {
         feature: &'static str,
     },
 
+    /// No library at this location (missing database).
+    #[error("no library at {}", .0.display())]
+    NotALibrary(PathBuf),
+
+    /// A library already exists at this location.
+    #[error("a library already exists at {}", .0.display())]
+    LibraryExists(PathBuf),
+
+    /// The database was written by a newer exlibrust.
+    #[error("library schema version {found} is newer than supported version {supported}")]
+    UnsupportedSchema {
+        /// Version found in the database.
+        found: i64,
+        /// Highest version this build understands.
+        supported: i64,
+    },
+
+    /// No book with this id in the library.
+    #[error("no book with id {0}")]
+    BookNotFound(i64),
+
+    /// The path cannot be stored (not valid UTF-8).
+    #[error("path is not valid UTF-8: {}", .0.display())]
+    InvalidPath(PathBuf),
+
+    /// SQLite failure.
+    #[error("database error: {0}")]
+    Database(String),
+
+    /// Invalid configuration file; the message includes `line:column`.
+    #[error("invalid configuration: {0}")]
+    Config(String),
+
     /// Underlying I/O failure.
     #[error(transparent)]
     Io(#[from] std::io::Error),
+}
+
+// Kept out of the public type so a rusqlite upgrade is not a breaking change.
+impl From<rusqlite::Error> for Error {
+    fn from(error: rusqlite::Error) -> Self {
+        Self::Database(error.to_string())
+    }
 }
 
 impl Error {

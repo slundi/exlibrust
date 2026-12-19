@@ -8,15 +8,24 @@
 //!
 //! - `cbr` (default): CBR support through the `unrar` crate, which bundles
 //!   the UnRAR C++ source under the non-free unRAR licence.
+//!
+//! # Overview
+//!
+//! - [`open`] reads any supported file into a [`BookRecord`] (metadata, cover);
+//! - [`Library`] is the catalogue: [`Library::import`], [`Library::books`],
+//!   metadata edits with [`FieldSet`] locks;
+//! - [`Config`] loads the user configuration.
 #![warn(missing_docs)]
 
 mod archive;
 pub mod comic;
 mod comic_info;
+pub mod config;
 pub mod epub;
 pub mod error;
 pub mod format;
 pub mod isbn;
+pub mod library;
 pub mod limits;
 pub mod metadata;
 pub mod provider;
@@ -25,10 +34,16 @@ pub mod sort;
 
 pub use comic::{ComicRecord, Page};
 pub use comic_info::ReadingDirection;
+pub use config::Config;
 pub use epub::EpubRecord;
 pub use error::{Error, Result};
 pub use format::BookFormat;
 pub use isbn::Isbn;
+pub use library::{
+    Book, BookFile, BookId, BookQuery, BookSummary, Duplicate, DuplicateReason, FieldSet,
+    FileCheck, ImportFailure, ImportOptions, ImportProgress, ImportReport, ImportStage, Library,
+    LibraryMode, RemoveFiles, SortKey,
+};
 pub use limits::Limits;
 pub use metadata::{BookMetadata, Cover, MediaKind};
 pub use provider::{Candidate, CommentProvider, CoverProvider, SearchProvider, SearchQuery};

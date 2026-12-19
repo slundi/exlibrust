@@ -34,7 +34,19 @@ metadata matching against online databases, and sending books to e-readers with 
 │   │   │   ├── isbn.rs      # Isbn: ISBN-10/13 parsing, check digits, conversion
 │   │   │   ├── metadata.rs  # BookMetadata, Cover, MediaKind
 │   │   │   ├── record.rs    # BookRecord trait, AnyRecord, open() / open_with_limits()
-│   │   │   └── provider.rs  # SearchQuery, Candidate, Search/Comment/CoverProvider traits
+│   │   │   ├── provider.rs  # SearchQuery, Candidate, Search/Comment/CoverProvider traits
+│   │   │   ├── config.rs    # Config: TOML file (toml-span), default dirs (etcetera)
+│   │   │   └── library/     # Library: SQLite catalogue (rusqlite), import, search, edits
+│   │   │       ├── mod.rs   # Library (create/open/books/book/remove), Book, BookQuery, modes
+│   │   │       ├── schema.rs # migrations (PRAGMA user_version), NATSORT collation, FTS5
+│   │   │       ├── store.rs # row ↔ Book mapping, metadata writes, FTS sync
+│   │   │       ├── import.rs # scan (walkdir) → parallel extract (rayon) → save, duplicates
+│   │   │       ├── edit.rs  # set_metadata / merge_metadata / set_locked (FieldSet locks)
+│   │   │       ├── files.rs # managed renames with undo, check_files, relocate_missing
+│   │   │       ├── layout.rs # managed path `Author/Title (id)/Title - Author.ext`, sanitising
+│   │   │       ├── fields.rs # FieldSet bit set
+│   │   │       ├── text.rs  # FTS query building, title/author normalisation
+│   │   │       └── thumbnail.rs # cover thumbnails (image crate, JPEG)
 │   │   ├── tests/           # Integration tests (public API only); tests/common builds fixtures
 │   │   ├── benches/         # Criterion benchmarks
 │   │   └── examples/        # `cargo run -p exlibrust-core --example basic`

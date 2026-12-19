@@ -207,3 +207,34 @@ pub fn write_full_epub3(path: &Path) {
         ],
     );
 }
+
+/// A real PNG (solid colour), for code that decodes covers.
+pub fn png(width: u32, height: u32) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
+        width,
+        height,
+        image::Rgb([200, 30, 30]),
+    ))
+    .write_to(&mut Cursor::new(&mut bytes), image::ImageFormat::Png)
+    .unwrap();
+    bytes
+}
+
+/// An EPUB 3 with the given title, author, optional ISBN and a real PNG cover.
+pub fn write_simple_epub(path: &Path, title: &str, author: &str, isbn: Option<&str>) {
+    let identifier = isbn.map_or_else(String::new, |isbn| {
+        format!("<dc:identifier>urn:isbn:{isbn}</dc:identifier>")
+    });
+    let metadata = format!(
+        r#"<dc:identifier id="uid">urn:uuid:{title}</dc:identifier>{identifier}
+        <dc:title>{title}</dc:title><dc:creator>{author}</dc:creator><dc:language>en</dc:language>"#
+    );
+    let manifest =
+        r#"<item id="cover" href="cover.png" media-type="image/png" properties="cover-image"/>"#;
+    write_epub(
+        path,
+        &opf("3.0", &metadata, manifest),
+        &[("cover.png", &png(60, 90))],
+    );
+}
