@@ -1,0 +1,90 @@
+[workspace]
+resolver = "3"
+members = ["crates/core", "crates/tui"]
+# "crates/gui" (Tauri 2) joins the workspace in phase 9 — see docs/Roadmap.md.
+# It stays out until then so CI does not need the WebKitGTK system libraries.
+
+[workspace.package]
+version = "0.1.0"
+authors = ["Sébastien LUNDI"]
+edition = "2024" # requires Rust >= 1.85
+homepage = "https://codeberg.org/slundi/exlibrust"
+license = "MIT OR Apache-2.0"
+publish = false # set to true once the crates are ready for crates.io
+repository = "https://codeberg.org/slundi/exlibrust"
+rust-version = "1.93" # highest MSRV among the selected crates (sevenz-rust2)
+
+# Single source of truth for dependency versions.
+# A member opts in with `<crate>.workspace = true` when the feature that needs
+# it lands, so `cargo machete` never sees an unused dependency and nothing is
+# compiled before it is used. Entries listed but not used by any member are
+# not resolved into Cargo.lock.
+[workspace.dependencies]
+exlibrust-core = { path = "crates/core", version = "0.1.0" }
+
+# --- In use ---
+anyhow = "1.0"
+ratatui = "0.30.2"
+thiserror = "2.0.21"
+
+# --- Planned (see docs/Roadmap.md for the phase that adds each one) ---
+# Formats
+# CLI (phase 7, once argument parsing outgrows the hand-written parser)
+bpaf = "0.9.29"
+# Images (phases 3, 4 and 6)
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "gif", "webp"] }
+# Logging (library code uses the `log` facade only)
+log = "0.4.35"
+ratatui-image = "12.0.0"
+rbook = "0.7.13" # EPUB (phase 1)
+# Async runtime (phase 3: background tasks) and online metadata (phase 5)
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "json", "http2"] }
+# Persistence (phase 2)
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+sevenz-rust2 = "0.28.0" # CB7 (phase 1)
+tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros", "fs", "sync"] }
+zip = { version = "9.10.0", default-features = false, features = ["deflate"] } # CBZ (phase 1)
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+
+[workspace.metadata.cargo-machete]
+ignored = []
+
+# --- Profiles (must live in the workspace root) ---
+
+# Standard Dev Profile (Optimized for speed of compilation)
+[profile.dev]
+opt-level = 0
+debug = true
+
+# Production Release Profile
+# This ensures the Nix-built binary is highly optimized
+[profile.release]
+opt-level = 3 # Max optimizations
+lto = "fat" # Link Time Optimization (smaller, faster binary)
+codegen-units = 1 # Better optimizations at the cost of compile time
+panic = "abort" # Removes stack unwinding (smaller binary size)
+strip = true # Automatically strips symbols/debug info (like 'strip' command)
+
+# Profile for Benchmarking
+[profile.bench]
+inherits = "release"
+debug = false
+
+# --- cargo-dist ---
+# This project uses its own release workflow (release.just + .github/workflows/release.yaml);
+# set dist = true here only if you want cargo-dist to manage releases instead.
+[workspace.metadata.dist]
+dist = false
+targets = [
+  "x86_64-unknown-linux-gnu",
+  "aarch64-unknown-linux-gnu",
+  "x86_64-apple-darwin",
+  "aarch64-apple-darwin",
+  "x86_64-pc-windows-msvc",
+]

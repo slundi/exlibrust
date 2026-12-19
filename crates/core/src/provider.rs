@@ -1,0 +1,222 @@
+//! Traits implemented by online metadata sources (OpenLibrary, Google Books,
+//! Comic Vine, AniList, MangaDex, Jikan…).
+//!
+//! The traits use native `async fn` in traits (no `async-trait` crate). They
+//! are not object-safe, so the set of built-in providers is dispatched through
+//! an enum rather than `Box<dyn SearchProvider>`.
+
+use std::future::Future;
+
+use crate::{BookMetadata, Cover, Isbn, MediaKind, Result};
+
+/// What to look for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SearchQuery {
+    /// Exact lookup by ISBN — the most reliable match when available.
+    Isbn(Isbn),
+    /// Fuzzy lookup by title and optional author.
+    Text {
+        /// Title to search for.
+        title: String,
+        /// Author to narrow the search.
+        author: Option<String>,
+    },
+}
+
+impl SearchQuery {
+    /// Builds the best query for `metadata`: by ISBN when known, otherwise by
+    /// title and first author. Returns `None` when there is nothing to search.
+    #[must_use]
+    pub fn from_metadata(metadata: &BookMetadata) -> Option<Self> {
+        if let Some(isbn) = &metadata.isbn {
+            return Some(Self::Isbn(isbn.clone()));
+        }
+        let title = metadata
+            .title
+            .as_ref()
+            .filter(|title| !title.trim().is_empty())?;
+        Some(Self::Text {
+            title: title.clone(),
+            author: metadata.authors.first().cloned(),
+        })
+    }
+}
+
+/// One search result from a provider.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Candidate {
+    /// Name of the provider that produced it.
+    pub provider: &'static str,
+    /// Provider-specific identifier, used for follow-up requests.
+    pub provider_id: String,
+    /// Metadata as reported by the provider.
+    pub metadata: BookMetadata,
+    /// URL of the cover image, when the provider exposes one.
+    pub cover_url: Option<String>,
+}
+
+/// Searches an online database for books matching a query.
+pub trait SearchProvider: Send + Sync {
+    /// Stable identifier (e.g. `"openlibrary"`), shown to the user and stored
+    /// alongside matched books.
+    fn name(&self) -> &'static str;
+
+    /// Whether the provider is worth querying for this kind of media.
+    fn supports(&self, kind: MediaKind) -> bool;
+
+    /// Returns candidates, best match first.
+    ///
+    /// # Errors
+    ///
+    /// Network, HTTP or decoding failures.
+    fn search(&self, query: &SearchQuery) -> impl Future<Output = Result<Vec<Candidate>>> + Send;
+}
+
+/// Fetches the synopsis (calibre's "comments") of a candidate when the search
+/// endpoint does not include it.
+pub trait CommentProvider: Send + Sync {
+    /// Returns the synopsis, or `None` if the provider has none.
+    ///
+    /// # Errors
+    ///
+    /// Network, HTTP or decoding failures.
+    fn comment(&self, candidate: &Candidate)
+    -> impl Future<Output = Result<Option<String>>> + Send;
+}
+
+/// Downloads the cover of a candidate.
+pub trait CoverProvider: Send + Sync {
+    /// Returns the cover, or `None` if the provider has none.
+    ///
+    /// # Errors
+    ///
+    /// Network, HTTP or decoding failures.
+    fn cover(&self, candidate: &Candidate) -> impl Future<Output = Result<Option<Cover>>> + Send;
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{
+        pin::pin,
+        task::{Context, Poll, Waker},
+    };
+
+    use super::*;
+
+    /// Polls a future that never suspends (no runtime needed in core tests).
+    fn ready<F: Future>(future: F) -> F::Output {
+        match pin!(future).poll(&mut Context::from_waker(Waker::noop())) {
+            Poll::Ready(output) => output,
+            Poll::Pending => panic!("future was expected to be ready"),
+        }
+    }
+
+    struct Fake;
+
+    impl SearchProvider for Fake {
+        fn name(&self) -> &'static str {
+            "fake"
+        }
+
+        fn supports(&self, kind: MediaKind) -> bool {
+            kind == MediaKind::Manga
+        }
+
+        async fn search(&self, query: &SearchQuery) -> Result<Vec<Candidate>> {
+            let title = match query {
+                SearchQuery::Isbn(isbn) => isbn.to_string(),
+                SearchQuery::Text { title, .. } => title.clone(),
+            };
+            Ok(vec![Candidate {
+                provider: self.name(),
+                provider_id: "1".into(),
+                metadata: BookMetadata {
+                    title: Some(title),
+                    ..Default::default()
+                },
+                cover_url: None,
+            }])
+        }
+    }
+
+    impl CommentProvider for Fake {
+        async fn comment(&self, candidate: &Candidate) -> Result<Option<String>> {
+            Ok(candidate.metadata.title.clone())
+        }
+    }
+
+    impl CoverProvider for Fake {
+        async fn cover(&self, _candidate: &Candidate) -> Result<Option<Cover>> {
+            Ok(Some(Cover {
+                media_type: "image/png".into(),
+                data: vec![0x89],
+            }))
+        }
+    }
+
+    #[test]
+    fn test_from_metadata_prefers_isbn() {
+        let isbn = Isbn::parse("9780306406157").unwrap();
+        let metadata = BookMetadata {
+            title: Some("Title".into()),
+            isbn: Some(isbn.clone()),
+            ..Default::default()
+        };
+        assert_eq!(
+            SearchQuery::from_metadata(&metadata),
+            Some(SearchQuery::Isbn(isbn))
+        );
+    }
+
+    #[test]
+    fn test_from_metadata_falls_back_to_title_and_first_author() {
+        let metadata = BookMetadata {
+            title: Some("Berserk".into()),
+            authors: vec!["Kentaro Miura".into(), "Studio Gaga".into()],
+            ..Default::default()
+        };
+        assert_eq!(
+            SearchQuery::from_metadata(&metadata),
+            Some(SearchQuery::Text {
+                title: "Berserk".into(),
+                author: Some("Kentaro Miura".into())
+            })
+        );
+    }
+
+    #[test]
+    fn test_from_metadata_without_title_or_isbn_returns_none() {
+        let blank = BookMetadata {
+            title: Some("  ".into()),
+            ..Default::default()
+        };
+        assert_eq!(SearchQuery::from_metadata(&blank), None);
+        assert_eq!(SearchQuery::from_metadata(&BookMetadata::default()), None);
+    }
+
+    #[test]
+    fn test_traits_are_implementable_with_async_fn() {
+        let provider = Fake;
+        assert!(provider.supports(MediaKind::Manga));
+        assert!(!provider.supports(MediaKind::Book));
+
+        let query = SearchQuery::Text {
+            title: "Monster".into(),
+            author: None,
+        };
+        let candidates = ready(provider.search(&query)).unwrap();
+        assert_eq!(candidates[0].provider, "fake");
+        assert_eq!(
+            ready(provider.comment(&candidates[0])).unwrap().as_deref(),
+            Some("Monster")
+        );
+        assert!(ready(provider.cover(&candidates[0])).unwrap().is_some());
+
+        let by_isbn = SearchQuery::Isbn(Isbn::parse("9780306406157").unwrap());
+        let candidates = ready(provider.search(&by_isbn)).unwrap();
+        assert_eq!(
+            candidates[0].metadata.title.as_deref(),
+            Some("9780306406157")
+        );
+    }
+}

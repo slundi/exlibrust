@@ -1,0 +1,4 @@
+[default.extend-words]
+ratatui = "ratatui"
+# EPUB Open Packaging Format (the metadata file inside an EPUB)
+OPF = "OPF"

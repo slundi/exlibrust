@@ -1,0 +1,180 @@
+# Roadmap
+
+exlibrust is a small, fast alternative to calibre with a narrow scope: a local library, an EPUB
+reader, a comic/manga reader, metadata matching, and sending books to e-readers. No format
+conversion zoo, no content server, no plugin system.
+
+**Milestones**
+
+| Version | Content                                         | Phases |
+| ------- | ----------------------------------------------- | ------ |
+| v0.1    | Read formats, manage a library, browse it (TUI) | 1–3    |
+| v0.2    | Read books and comics in the terminal           | 4      |
+| v0.3    | Match metadata from online databases            | 5      |
+| v0.4    | Send to e-readers with image optimisation       | 6      |
+| v1.0    | Headless CLI, polish, packaging                 | 7–8    |
+| v1.x    | Desktop GUI (Tauri 2)                           | 9      |
+
+**Open decisions** (resolve before starting the phase that needs them)
+
+| Phase | Decision                  | Options                                                                                    | Leaning                                   |
+| ----- | ------------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------- |
+| 1     | CBR backend               | `unrar` crate (bundles UnRAR C++, non-free licence) / `compress-tools` (system libarchive) | `unrar` behind a default-on `cbr` feature |
+| 1     | XHTML parser              | `quick-xml` (strict, fast) / `html5ever` (lenient, heavy)                                  | `quick-xml`, lenient fallback if needed   |
+| 2     | Library layout            | managed (copy into `Author/Title/`) / referenced (index files in place) / both             | both, managed by default                  |
+| 2     | Config & data directories | `xdg` (Unix only) / `directories` (Linux, macOS, Windows)                                  | `directories` if Windows/macOS matter     |
+| 4     | Reader text rendering     | own XHTML → `ratatui::Text` / existing crate                                               | own, limited to common tags               |
+| 9     | GUI front-end             | TypeScript (Svelte / vanilla) / Rust WASM (Leptos)                                         | —                                         |
+
+Decided: providers use native `async fn` in traits with enum dispatch (no `async-trait`); errors use
+`thiserror` in `exlibrust-core` and `anyhow` in front-ends; library code logs through `log`.
+
+---
+
+## 0 Project setup
+
+- [x] Choose licence: MIT OR Apache-2.0 (`LICENSE-MIT`, `LICENSE-Apache-2.0`)
+- [x] Cargo workspace: `crates/core` (`exlibrust-core`), `crates/tui` (`exlibrust-tui`, binary
+      `exlibrust`); GUI reserved for phase 9
+- [x] Central dependency versions in `[workspace.dependencies]`, workspace lints (`unsafe_code` forbidden)
+- [x] Core skeleton: `Error`, `BookFormat`, `Isbn` (ISBN-10/13 parsing + check digits), `BookMetadata`,
+      `Cover`, `MediaKind`, traits `BookRecord`, `SearchProvider`, `CommentProvider`, `CoverProvider`
+- [x] TUI skeleton (ratatui, `--version` / `--help`, quit with `q`)
+- [x] Update `justfile`, `flake.nix`, release workflow, README, `AGENT.md` for the workspace
+- [x] Coverage gate raised to 85 %
+- [x] Fill in the contact e-mail in `SECURITY.md`
+- [x] Create the Codeberg repository (+ GitHub mirror), set description and topics
+- [ ] Enable Woodpecker CI and Renovate Bot on Codeberg
+
+## 1 Formats (`exlibrust-core`)
+
+- [ ] Content sniffing by magic bytes (`PK\x03\x04`, `Rar!\x1a\x07`, `7z\xbc\xaf\x27\x1c`): many
+      `.cbr` files are really zips and vice versa
+- [ ] `open(path)` returning a record for any supported format (enum over the readers)
+- [ ] EPUB reader with `rbook`
+  - [ ] OPF metadata: title, creators, description, language, publisher, subjects
+  - [ ] ISBN from every `dc:identifier` (`Isbn::parse` handles `urn:isbn:`, `ISBN-13:`…)
+  - [ ] Series from `calibre:series` / `calibre:series_index` and EPUB 3 `belongs-to-collection`
+  - [ ] Cover: EPUB 3 `properties="cover-image"`, EPUB 2 `<meta name="cover">`, first image fallback
+- [ ] Comic archive abstraction shared by CBZ/CBR/CB7
+  - [ ] List image entries (jpg, png, webp, gif, avif), skip `__MACOSX/` and dotfiles
+  - [ ] Natural sort of page names (`page2` before `page10`)
+  - [ ] `ComicInfo.xml` (`quick-xml`): Series, Number, Title, Writer, Summary, LanguageISO, GTIN (ISBN),
+        `Manga=YesAndRightToLeft` → reading direction, `MediaKind::Manga`
+  - [ ] Cover = first page
+- [ ] CBZ with `zip`
+- [ ] CB7 with `sevenz-rust2`
+- [ ] CBR (see open decision), behind a `cbr` cargo feature
+- [ ] Hardening against hostile files: max entry count / uncompressed size (zip bombs), never use entry
+      names as filesystem paths, no XML external entities
+- [ ] Test fixtures generated in tests (tiny EPUB / CBZ / CB7 written with the format crates) instead of
+      committed binaries, plus a few real-world samples for regression
+- [ ] Benchmark: metadata + cover extraction per format
+
+## 2 Local library (`exlibrust-core`)
+
+- [ ] SQLite storage with `rusqlite` (`bundled`): books, authors, series, tags, identifiers, files
+      (path, format, size, hash), reading progress, device copies
+- [ ] Schema migrations with `PRAGMA user_version`
+- [ ] Full-text search with FTS5 (title, authors, series, tags, synopsis)
+- [ ] Import: recursive scan (`walkdir`), parallel extraction (`rayon`), progress reporting
+- [ ] Duplicate detection: content hash (`twox-hash` XXH3), then ISBN, then normalised title + author
+- [ ] Managed mode: copy into `<library>/<Author>/<Title>/`, rename when metadata changes,
+      sanitise names; referenced mode: index files in place, detect moved/missing files
+- [ ] Cover thumbnail cache on disk
+- [ ] Edit metadata, lock fields against automatic overwrites, delete books
+- [ ] Configuration file (TOML; `toml-span` to read with spans for good errors, `toml` to write)
+- [ ] Optional: write edited metadata back into the EPUB OPF
+
+## 3 TUI: library browser (`exlibrust-tui`)
+
+- [ ] Book table (title, author, series #, format, language) with sort and vim-style navigation
+- [ ] Detail pane: cover (`ratatui-image`, protocol detected once at startup), synopsis, identifiers
+- [ ] Incremental search / filter (FTS)
+- [ ] Import dialog (path input with completion), progress in the status bar
+- [ ] Metadata edit form
+- [ ] Background work on `tokio` with a channel back to the UI loop; UI never blocks
+- [ ] Log to a file (stdout belongs to the UI)
+- [ ] Rendering tests with `TestBackend`
+
+## 4 Readers (`exlibrust-tui`)
+
+- [ ] Comic/manga reader
+  - [ ] Page rendering with `ratatui-image` (kitty, sixel, iTerm2, half-blocks fallback)
+  - [ ] Prefetch and decode neighbouring pages in the background
+  - [ ] Fit width / fit height / fit page, zoom and pan
+  - [ ] Right-to-left navigation for manga, double-page spreads
+  - [ ] Go to page, thumbnails strip
+- [ ] EPUB reader
+  - [ ] XHTML → styled text: headings, paragraphs, emphasis, lists, blockquotes, links, tables (basic)
+  - [ ] Pagination for the terminal size, re-flow on resize
+  - [ ] Table of contents (EPUB 3 `nav.xhtml`, EPUB 2 NCX)
+  - [ ] Inline images
+  - [ ] Search inside the book, bookmarks
+  - [ ] Theme (margins, width cap for readability)
+- [ ] Reading progress saved in the library and restored on open
+
+## 5 Online metadata (`exlibrust-core`)
+
+- [ ] Shared `reqwest` client: `exlibrust/<version>` user agent, timeouts, retry with backoff on 429/5xx,
+      per-provider rate limiting
+- [ ] On-disk response cache with TTL (stay within quotas, work offline)
+- [ ] Providers (enum dispatch, selected by `MediaKind`)
+  - [ ] OpenLibrary — books; ISBN + search + covers; no key
+  - [ ] Google Books — books; key optional
+  - [ ] Comic Vine — comics; API key required (from config)
+  - [ ] AniList — manga; GraphQL; no key
+  - [ ] MangaDex — manga; REST; no key
+  - [ ] Jikan — MyAnimeList data without the official API's client ID
+- [ ] Matching
+  - [ ] Normalise titles (case, punctuation, diacritics, leading articles) and author names
+        (`Last, First`)
+  - [ ] Volume numbers from file names (`v01`, `Vol. 1`, `#001`, `T01`)
+  - [ ] Score candidates; auto-apply above a threshold, otherwise let the user choose
+  - [ ] Merge with `BookMetadata::fill_missing_from` in source priority order, respecting locked fields
+- [ ] Sanitise HTML synopses (Google Books, AniList) to plain text
+- [ ] Tests on recorded JSON fixtures; live tests `#[ignore]`d
+- [ ] TUI: "fetch metadata" action with a candidate picker showing covers
+
+## 6 Send to e-reader (`exlibrust-core` + TUI)
+
+- [ ] Device profiles (TOML, built-in presets): resolution, colour or greyscale, supported formats,
+      target folder; Kobo, Kindle, PocketBook, Boox, generic
+- [ ] Detect mounted USB mass-storage readers (`.kobo/`, Kindle `documents/` + `system/`…)
+- [ ] Optimisation pipeline (`image`, run off the UI thread)
+  - [ ] Greyscale for e-ink screens without colour
+  - [ ] Resize to the device resolution (keep aspect ratio, never upscale)
+  - [ ] Re-encode / compress (JPEG quality), quantise to 16 grey levels with `quantette` or
+        `color_quant` — **not** `imagequant` (GPL-3.0)
+  - [ ] Remove images except the cover (EPUB: manifest items + `<img>` references)
+  - [ ] Rebuild the container (EPUB: `mimetype` first and stored; CBR/CB7 → CBZ for readers that only
+        support zip)
+  - [ ] Size estimate before / after
+- [ ] Copy with progress (`tokio::fs`), temp file + rename, free-space check, FAT/exFAT-safe names
+- [ ] Remember which books are on which device; skip unchanged ones
+- [ ] TUI: device panel, send action with per-send options
+- [ ] Later: MTP (recent Kindles and Android readers), Send-to-Kindle by e-mail, Kobo KEPUB
+
+## 7 Headless CLI and polish
+
+- [ ] Switch argument parsing to `bpaf` once sub-commands exist: `import`, `list [--json]`, `info`,
+      `fetch-metadata`, `send`
+- [ ] Shell completions
+- [ ] Configurable key bindings and colours
+- [ ] User documentation (`docs/CLI.md`, reader keys, device profiles)
+
+## 8 Release 1.0
+
+- [ ] Check cross builds with C/C++ code (`rusqlite` bundled SQLite, UnRAR) under `cargo zigbuild`
+- [ ] `.deb` metadata (`[package.metadata.deb]` in `crates/tui`)
+- [ ] Verify `nix build`
+- [ ] Publish `exlibrust-core` on crates.io + docs.rs
+- [ ] Replace the placeholder example and benchmarks with real-world ones
+
+## 9 GUI (`crates/gui`, Tauri 2)
+
+- [ ] Add `crates/gui` to the workspace; WebKitGTK & co in the flake dev shell and CI
+- [ ] Library grid with covers, detail view, search
+- [ ] EPUB reader rendered by the webview (native XHTML/CSS)
+- [ ] Comic/manga reader
+- [ ] Metadata matching and send-to-device screens reusing `exlibrust-core`

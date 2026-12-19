@@ -1,0 +1,97 @@
+# exlibrust
+
+[![CI](https://ci.codeberg.org/api/badges/slundi/exlibrust/status.svg)](https://ci.codeberg.org/slundi/exlibrust)
+[![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
+
+<!-- [![crates.io](https://img.shields.io/crates/v/exlibrust-core.svg)](https://crates.io/crates/exlibrust-core) -->
+<!-- [![docs.rs](https://docs.rs/exlibrust-core/badge.svg)](https://docs.rs/exlibrust-core) -->
+
+A small, fast e-book and manga library manager for the terminal — the parts of calibre you use
+every day, without the rest.
+
+> **Status:** early development. See the [roadmap](docs/Roadmap.md).
+
+## Table of Contents
+
+- [Features](#features)
+- [Installation](#installation)
+- [Usage](#usage)
+- [Project layout](#project-layout)
+- [Contributing](#contributing)
+- [License](#license)
+
+## Features
+
+Planned for 1.0:
+
+- **Local library** — import, search, edit and deduplicate EPUB, CBZ, CBR and CB7 files
+- **EPUB reader** in the terminal, with table of contents, inline images and saved progress
+- **Comic / manga reader** with right-to-left mode, using terminal graphics (kitty, sixel, iTerm2)
+- **Book info** — title, authors, cover, synopsis, ISBN, language, series — from embedded OPF /
+  `ComicInfo.xml` and matched against OpenLibrary, Google Books, Comic Vine, AniList, MangaDex and
+  Jikan (MyAnimeList)
+- **Send to e-reader** with optional optimisation: greyscale for e-ink, resize to the screen,
+  compression / quantisation, image stripping (cover kept)
+- A desktop GUI (Tauri 2) will follow, built on the same core library
+
+## Installation
+
+### Pre-built binaries
+
+Download the latest binary for your platform from the
+[releases page](https://codeberg.org/slundi/exlibrust/releases).
+
+### With Nix
+
+```sh
+nix run git+https://codeberg.org/slundi/exlibrust.git
+```
+
+### From source
+
+```sh
+git clone https://codeberg.org/slundi/exlibrust.git
+cd exlibrust
+cargo install --path crates/tui
+```
+
+## Usage
+
+```sh
+exlibrust            # open the library
+exlibrust --help
+```
+
+## Project layout
+
+| Crate                            | Role                                                                    |
+| -------------------------------- | ----------------------------------------------------------------------- |
+| `crates/core` (`exlibrust-core`) | Formats, metadata, library, online providers, e-reader transfer. No UI. |
+| `crates/tui` (`exlibrust-tui`)   | Terminal front-end, binary `exlibrust` (ratatui).                       |
+| `crates/gui` (planned)           | Desktop front-end (Tauri 2).                                            |
+
+## Contributing
+
+Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines on
+submitting issues, feature requests, and merge requests.
+
+```sh
+nix develop        # enter the dev shell (all tools included)
+just ci-all        # run the full pipeline before opening a MR
+```
+
+No Nix? You need Rust (via [rustup](https://rustup.rs/)) and the tools listed in `flake.nix`, then
+`just ci-all` works the same way.
+
+## License
+
+Licensed under either of:
+
+- [Apache License, Version 2.0](LICENSE-Apache-2.0)
+- [MIT License](LICENSE-MIT)
+
+at your option.
+
+Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in
+the work by you, as defined in the Apache-2.0 license, shall be dual licensed as above, without any
+additional terms or conditions.

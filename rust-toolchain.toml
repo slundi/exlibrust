@@ -1,0 +1,19 @@
+[toolchain]
+# 'stable' is good, but pinning a specific version (e.g., "1.85.0")
+# ensures total reproducibility across different machines.
+channel = "1.96.0"
+components = [
+  "rustfmt",
+  "clippy",
+  "rust-src", # needed by rust-analyzer and many tools (replaces deprecated rust-analysis)
+  "llvm-tools", # renamed from llvm-tools-preview
+]
+# Host target only: every target listed here is downloaded by every developer
+# and CI job. Release cross targets live in `releaseToolchain` (flake.nix) and
+# are only fetched by the release shell (`nix develop .#release`).
+# Uncomment wasm32 for WebAssembly targets, or add others as needed.
+targets = [
+  "x86_64-unknown-linux-gnu",
+  # "wasm32-unknown-unknown",
+]
+profile = "default"

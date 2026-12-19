@@ -1,0 +1,255 @@
+# Agent Context: exlibrust
+
+## Project Identity
+
+**exlibrust** is a small, fast e-book and manga library manager (a narrow-scope calibre
+alternative) written in Rust: local library, EPUB reader, comic/manga reader (CBZ/CBR/CB7),
+metadata matching against online databases, and sending books to e-readers with image optimisation.
+
+- **Primary target**: Linux (x86_64, aarch64); Windows and macOS supported via CI
+- **Type**: Cargo workspace — library (`exlibrust-core`) + TUI binary (`exlibrust`), GUI (Tauri 2) later
+- **Crates.io**: internal for now; `exlibrust-core` may be published at 1.0
+- **Licence**: MIT OR Apache-2.0 — every new dependency must be compatible (no GPL: e.g. use
+  `quantette`/`color_quant`, never `imagequant`)
+- **Roadmap**: `docs/Roadmap.md` (phases, open decisions)
+
+---
+
+## Project Structure
+
+```
+.
+├── crates/
+│   ├── core/                # exlibrust-core — all logic, no UI code
+│   │   ├── src/
+│   │   │   ├── lib.rs       # module declarations + re-exports only
+│   │   │   ├── error.rs     # Error enum (thiserror) + Result alias
+│   │   │   ├── format.rs    # BookFormat (epub/cbz/cbr/cb7) detection
+│   │   │   ├── isbn.rs      # Isbn: ISBN-10/13 parsing, check digits, conversion
+│   │   │   ├── metadata.rs  # BookMetadata, Cover, MediaKind
+│   │   │   ├── record.rs    # BookRecord trait (implemented by format readers)
+│   │   │   └── provider.rs  # SearchQuery, Candidate, Search/Comment/CoverProvider traits
+│   │   ├── tests/           # Integration tests (public API only)
+│   │   ├── benches/         # Criterion benchmarks
+│   │   └── examples/        # `cargo run -p exlibrust-core --example basic`
+│   └── tui/                 # exlibrust-tui — binary `exlibrust` (ratatui)
+│       └── src/
+│           ├── main.rs      # entry point + event loop (keep thin)
+│           ├── cli.rs       # argument parsing
+│           └── app.rs       # App state: on_key (update) + view (render)
+├── docs/                    # Roadmap.md, CLI.md, Nix.md
+├── .cargo/config.toml       # Cargo aliases
+├── .forgejo/                # Issue/PR templates for Codeberg
+├── .github/workflows/       # Forgejo Actions: CI (rust.yaml), audit; manual macOS release (release.yaml)
+├── .woodpecker.yml          # Woodpecker CI (mirrors Forgejo Actions CI jobs)
+├── Cargo.toml               # Workspace: members, [workspace.dependencies], lints, profiles
+├── deny.toml                # cargo-deny: licence, advisory, and ban rules
+├── cliff.toml               # git-cliff: changelog generation from conventional commits
+├── bacon.toml               # bacon: background check/clippy/test jobs
+├── justfile                 # Task runner — always use `just <recipe>` over raw cargo
+├── release.just             # Release recipes imported by the justfile (same file in every project)
+├── flake.nix                # Nix devShell (all tools) + packages.default (nix build/run)
+└── shell.nix                # Thin shim delegating to flake.nix (for nix-shell users)
+```
+
+### Architecture rules
+
+- **All logic lives in `exlibrust-core`.** Front-ends (TUI now, GUI later) only translate user
+  input into core calls and render results. If the GUI would need to duplicate it, it belongs in core.
+- Core never prints, never touches the terminal, and logs through the `log` facade only.
+- Format readers implement `BookRecord`; online sources implement `SearchProvider` (+ optionally
+  `CommentProvider` / `CoverProvider`). The provider traits use native `async fn` in traits and are
+  not object-safe: built-in providers are dispatched with an enum, not `Box<dyn …>`.
+- Merge metadata with `BookMetadata::fill_missing_from`, highest-priority source first.
+- Files are untrusted input: bound archive entry counts/sizes, never use archive entry names as
+  filesystem paths.
+- TUI follows the Elm architecture: `App::on_key` mutates state, `App::view` renders; slow work runs
+  in background tasks and reports back through a channel, the UI loop never blocks.
+
+---
+
+## Available Commands
+
+Always use `just` recipes rather than raw `cargo` commands.
+
+### Daily development
+
+| Command           | Description                                                |
+| ----------------- | ---------------------------------------------------------- |
+| `just build`      | Debug build                                                |
+| `just run [ARGS]` | Run the binary                                             |
+| `just test`       | Run tests with cargo-nextest                               |
+| `just lint`       | `cargo clippy --all-targets --all-features -- -D warnings` |
+| `just fmt`        | `cargo fmt --all`                                          |
+| `just watch`      | Rebuild on file changes                                    |
+
+### Quality
+
+| Command               | Description                                                    |
+| --------------------- | -------------------------------------------------------------- |
+| `just ci`             | Quick pipeline: fmt + lint + test                              |
+| `just ci-all`         | Full pipeline: fmt + lint + test + health-check + scan-secrets |
+| `just ci-local`       | Full pipeline via `nix develop` (no prior shell entry needed)  |
+| `just health-check`   | `cargo deny check` + `cargo machete`                           |
+| `just outdated`       | List direct dependencies with newer releases (never fails)     |
+| `just coverage-check` | Run llvm-cov and fail if line coverage < 85%                   |
+| `just scan-secrets`   | gitleaks secret scan                                           |
+
+### Release
+
+Recipes that cross-compile enter the release shell (`nix develop .#release`) on their own.
+
+| Command                           | Description                                                    |
+| --------------------------------- | -------------------------------------------------------------- |
+| `just changelog`                  | Regenerate `CHANGELOG.md` from conventional commits            |
+| `just changelog-unreleased`       | Preview unreleased entries                                     |
+| `just build-release`              | Native release binary                                          |
+| `just build-release-cross TARGET` | Cross-compile via `cargo zigbuild`                             |
+| `just package-all v1.2.3`         | Build all release targets + .debs into `dist/` with SHA256SUMS |
+| `just release v1.2.3`             | Build, tag, publish to Codeberg + GitHub                       |
+| `just tag v1.2.3`                 | Tag HEAD and push to every release remote (no build)           |
+
+---
+
+## Technical Standards
+
+### Language and edition
+
+- Rust edition **2024** (requires ≥ 1.85)
+- Stable toolchain only — no nightly features
+
+### Safety
+
+- **No `unsafe` code** without explicit written justification in a comment
+- **No `unwrap()` or `expect()`** in library code — propagate errors with `?`
+- `unwrap()` is acceptable only in tests and in `main()` for unrecoverable setup errors
+
+### Error handling
+
+- **`thiserror`** in `exlibrust-core`: one typed `Error` enum (`#[non_exhaustive]`) in `error.rs`
+- **`anyhow`** in front-ends (`exlibrust-tui`, later `exlibrust-gui`) only
+- Always use `?` to propagate; never silently discard errors with `let _ =`
+
+### Dependencies
+
+- Versions live in the root `[workspace.dependencies]`; members use `<crate>.workspace = true`
+- Planned crates are already pinned there (see comments) — enable them in the member that needs them
+- Check licence compatibility against `deny.toml` before adding; update `[licenses] allow` if needed
+- Prefer crates with: recent activity, `no_std` support where relevant, minimal transitive deps
+- **Ask before adding** any new dependency — prefer solving with `std` first
+
+### Performance
+
+- Avoid unnecessary allocations in hot paths
+- Prefer iterators over index loops
+- Profile before optimising — do not guess
+
+---
+
+## Code Organisation
+
+### File size
+
+- If a file exceeds **~500 lines**, split it:
+  - Move related functions into a new `mod` (e.g. `src/parser.rs` or `src/parser/mod.rs`)
+  - If tests make up > 70% of the file, move them to `tests/<module>_test.rs`
+
+### Module structure
+
+```
+src/
+├── lib.rs           # module declarations + re-exports only; no logic here
+├── config.rs        # configuration types and parsing
+├── error.rs         # custom error types (thiserror)
+└── <feature>/
+    ├── mod.rs       # public API for the feature
+    └── ...
+```
+
+### Tests
+
+- **Unit tests**: `#[cfg(test)]` module at the bottom of the file they test
+- **Integration tests**: `tests/<name>.rs` — test the public API only, no `use crate::internal`
+- **Benchmarks**: `benches/bench.rs` using criterion
+- Every public function should have at least one unit test
+- Test names: `test_<what>_<expected_outcome>` (e.g. `test_parse_empty_input_returns_error`)
+
+### Documentation
+
+- Every public item (`pub fn`, `pub struct`, etc.) must have a `///` doc comment
+- Include an `# Examples` section for non-trivial public functions
+- At the top of each file, add a one-line `//!` module doc describing its purpose
+
+---
+
+## Development Workflow
+
+After every change:
+
+1. **Write or update tests** for any new or modified behaviour
+2. **Format and lint**: `just fmt && just lint` — fix all warnings before proceeding
+3. **Run tests**: `just test`
+4. **Full pipeline** (before opening a MR): `just ci-all`
+5. **Suggest a commit message** following [Conventional Commits](https://www.conventionalcommits.org/):
+   - `feat(scope): add X` — new feature
+   - `fix(scope): correct Y` — bug fix
+   - `refactor(scope): simplify Z` — no behaviour change
+   - `test(scope): add tests for W` — tests only
+   - `docs(scope): update readme` — documentation only
+   - `chore(scope): bump deps` — maintenance
+6. **Update `docs/Roadmap.md`**: mark completed items with `[x]`
+
+---
+
+## Do Not
+
+- **Do not** add dependencies without being asked
+- **Do not** use `unsafe`
+- **Do not** commit directly — suggest commit messages; the human commits
+- **Do not** modify CI configuration (`.woodpecker.yml`, `.github/workflows/`) unless explicitly asked
+- **Do not** modify `flake.nix` or `Cargo.toml` profiles without being asked
+- **Do not** create files outside the established structure without asking
+- **Do not** remove or alter existing tests — add new ones instead
+- **Do not** use `eprintln!` or `println!` for logging in library code — use the `log` crate facade
+- **Do not** leave `TODO` or `FIXME` comments in committed code — resolve them or open an issue
+
+---
+
+## CI and Release
+
+### CI (runs on every push and pull request)
+
+- **Woodpecker** (`.woodpecker.yml`): lint → test → security → coverage
+- **Forgejo Actions** (`.github/workflows/rust.yaml`): mirrors the same jobs
+
+Both call `just` recipes, so local and CI behaviour are identical.
+
+### Release process
+
+```sh
+just changelog            # update CHANGELOG.md
+git add CHANGELOG.md
+git commit -m "chore(release): prepare for vX.Y.Z"
+just release vX.Y.Z       # build, tag, publish (Codeberg, GitHub)
+```
+
+`just release` cross-compiles Linux (static musl) and Windows locally with
+`cargo zigbuild`. macOS binaries are added afterwards by running the manual
+`Release (macOS)` workflow (`.github/workflows/release.yaml`) on the GitHub mirror.
+
+---
+
+## Knowledge Base
+
+- **Roadmap and open decisions**: `docs/Roadmap.md`
+- **EPUB**: https://www.w3.org/TR/epub-33/ — OPF metadata, `nav.xhtml`; EPUB 2 NCX still common
+- **ComicInfo.xml**: https://anansi-project.github.io/docs/comicinfo/intro
+- **Metadata APIs** (respect rate limits, send the `exlibrust/<version>` user agent):
+  - OpenLibrary https://openlibrary.org/developers/api (no key)
+  - Google Books https://developers.google.com/books (key optional)
+  - Comic Vine https://comicvine.gamespot.com/api/ (key required)
+  - AniList https://docs.anilist.co (GraphQL, no key)
+  - MangaDex https://api.mangadex.org/docs/ (no key)
+  - Jikan https://docs.api.jikan.moe (unofficial MyAnimeList, no key)
+- **Licensing traps**: `imagequant` is GPL-3.0 (do not use); the `unrar` crate bundles UnRAR
+  source under the non-free unRAR licence (keep it behind the `cbr` feature)
