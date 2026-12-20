@@ -124,6 +124,10 @@ pub enum Error {
         needed: u64,
     },
 
+    /// Metadata can only be written into EPUB files.
+    #[error("{}: metadata can only be written into EPUB files", .0.display())]
+    MetadataNotWritable(PathBuf),
+
     /// Underlying I/O failure.
     #[error(transparent)]
     Io(#[from] std::io::Error),
@@ -181,6 +185,10 @@ mod tests {
             "not enough space on KOBOeReader (1024 bytes needed)"
         );
         assert_eq!(Error::Image("bad".into()).to_string(), "image error: bad");
+        assert_eq!(
+            Error::MetadataNotWritable(PathBuf::from("a.cbz")).to_string(),
+            "a.cbz: metadata can only be written into EPUB files"
+        );
     }
 
     #[test]

@@ -41,6 +41,7 @@ pub(super) const CONFIRM_KEYS: &[(&str, &str)] = &[
     ("D", "remove and delete files"),
     ("n", "cancel"),
 ];
+pub(super) const WRITE_KEYS: &[(&str, &str)] = &[("y", "write into the file"), ("n", "cancel")];
 const HELP_KEYS: &[(&str, &str)] = &[("any key", "close")];
 const SEND_KEYS: &[(&str, &str)] = &[
     ("Enter", "send"),
@@ -268,6 +269,7 @@ impl App {
             Mode::Import { .. } => IMPORT_KEYS,
             Mode::Edit(_) => EDIT_KEYS,
             Mode::ConfirmRemove { .. } => CONFIRM_KEYS,
+            Mode::ConfirmWrite { .. } => WRITE_KEYS,
             Mode::Help => HELP_KEYS,
             Mode::Send(_) => SEND_KEYS,
             Mode::Devices(_) => DEVICE_KEYS,

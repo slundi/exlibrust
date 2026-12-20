@@ -17,6 +17,7 @@ mod schema;
 mod store;
 pub(crate) mod text;
 mod thumbnail;
+mod write_back;
 
 use std::{
     fmt, fs,

@@ -59,6 +59,8 @@ pub enum Request {
         /// Whether its files are deleted too.
         files: RemoveFiles,
     },
+    /// Write the library metadata into the book's EPUB file.
+    WriteMetadata(BookId),
     /// Refresh the missing-file flags.
     CheckFiles,
     /// Open a book in the reader (it becomes the session).
@@ -238,6 +240,13 @@ pub enum Response {
     Saved(BookId),
     /// Book removed.
     Removed(BookId),
+    /// Metadata written into the EPUB file at `path`.
+    MetadataWritten {
+        /// Book.
+        id: BookId,
+        /// Updated file.
+        path: PathBuf,
+    },
     /// Missing-file check done.
     Checked {
         /// Files currently missing.

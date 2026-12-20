@@ -1,5 +1,5 @@
 //! Popups drawn over the main screen: import dialog, edit form, remove
-//! confirmation, send dialog, device panel and key help.
+//! and write-back confirmations, send dialog, device panel and key help.
 
 use ratatui::{
     Frame,
@@ -11,7 +11,7 @@ use ratatui::{
 
 use super::{
     App, Mode,
-    view::{CONFIRM_KEYS, key_hints, render_input},
+    view::{CONFIRM_KEYS, WRITE_KEYS, key_hints, render_input},
 };
 
 /// Completion candidates shown in the import dialog.
@@ -29,6 +29,7 @@ const ALL_KEYS: &[(&str, &str)] = &[
     ("e", "edit metadata (edited fields get locked)"),
     ("d  Del", "remove the selected book"),
     ("c", "check for missing files"),
+    ("w", "write the metadata into the EPUB file"),
     ("p", "send to an e-reader (optimise, remove images)"),
     ("P", "e-readers: books sent, delete them"),
     ("r  ^l", "reload"),
@@ -73,6 +74,30 @@ impl App {
                 ];
                 frame.render_widget(Paragraph::new(text), inner);
             }
+            Mode::ConfirmWrite {
+                title,
+                path,
+                managed,
+                ..
+            } => {
+                let width = width.min(80);
+                let height = if *managed { 5 } else { 6 };
+                let inner = open_popup(frame, popup(area, width, height), " Write metadata ");
+                let path = path.display().to_string();
+                let mut text = vec![
+                    Line::from(format!(
+                        "Write the library metadata of “{title}” into its EPUB file?"
+                    )),
+                    Line::from(tail(&path, usize::from(inner.width)).dim()),
+                ];
+                if !*managed {
+                    text.push(Line::from(
+                        "This changes your original file (it is outside the library).".yellow(),
+                    ));
+                }
+                text.push(key_hints(WRITE_KEYS));
+                frame.render_widget(Paragraph::new(text), inner);
+            }
             Mode::Help => {
                 let height = u16::try_from(ALL_KEYS.len() + 2).unwrap_or(u16::MAX);
                 let inner = open_popup(frame, popup(area, width.min(70), height), " Keys ");
@@ -86,6 +111,16 @@ impl App {
             }
         }
     }
+}
+
+/// The end of `text` in at most `width` characters (`…` marks the cut).
+fn tail(text: &str, width: usize) -> String {
+    let count = text.chars().count();
+    if count <= width {
+        return text.to_owned();
+    }
+    let kept: String = text.chars().skip(count + 1 - width.max(1)).collect();
+    format!("…{kept}")
 }
 
 /// Clears `rect`, draws a titled border and returns the inner area.
@@ -111,6 +146,13 @@ pub(crate) fn popup(area: Rect, width: u16, height: u16) -> Rect {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_tail_keeps_the_end() {
+        assert_eq!(tail("/books/dune.epub", 40), "/books/dune.epub");
+        assert_eq!(tail("/books/dune.epub", 10), "…dune.epub");
+        assert_eq!(tail("abc", 0), "…");
+    }
 
     #[test]
     fn test_popup_is_centred_and_clamped() {

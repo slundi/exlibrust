@@ -1,9 +1,13 @@
 //! Key handling, one method per [`Mode`].
 
-use exlibrust_core::{BookId, ImportProgress, ImportStage, RemoveFiles, config::expand_home};
+use std::path::PathBuf;
+
+use exlibrust_core::{
+    BookFormat, BookId, ImportProgress, ImportStage, RemoveFiles, config::expand_home,
+};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
-use super::{App, Mode, display_title, next_sort};
+use super::{App, Mode, display_title, file_name, next_sort};
 use crate::{
     completion,
     form::{EditForm, FormAction},
@@ -75,6 +79,13 @@ impl App {
                     let text = format!("Opening {}…", display_title(book));
                     self.requests.push(Request::Open(book.id));
                     self.info(&text);
+                }
+            }
+            (KeyCode::Char('w'), false) => {
+                match self.selected_id().map(|id| self.write_confirmation(id)) {
+                    Some(Ok(mode)) => self.mode = mode,
+                    Some(Err(message)) => self.error(message),
+                    None => self.error("No book selected"),
                 }
             }
             (KeyCode::Char('p'), false) => self.open_send_dialog(),
@@ -170,5 +181,60 @@ impl App {
         };
         self.info(&format!("Removing {title}…"));
         self.requests.push(Request::Remove { id, files });
+    }
+}
+
+impl App {
+    /// The confirmation popup for writing a book's metadata into its EPUB
+    /// file, or why it cannot be written. Needs the loaded detail.
+    pub(super) fn write_confirmation(&self, id: BookId) -> Result<Mode, &'static str> {
+        let book = self
+            .detail
+            .as_ref()
+            .filter(|book| book.id == id)
+            .ok_or("The book is still loading")?;
+        let file = book
+            .files
+            .iter()
+            .find(|file| file.format == BookFormat::Epub)
+            .ok_or("Only EPUB files can hold the metadata")?;
+        if file.missing {
+            return Err("The file of this book is missing");
+        }
+        Ok(Mode::ConfirmWrite {
+            id,
+            title: book
+                .metadata
+                .title
+                .clone()
+                .unwrap_or_else(|| "Untitled".to_owned()),
+            path: file.path.clone(),
+            managed: file.managed,
+        })
+    }
+
+    pub(super) fn on_confirm_write_key(
+        &mut self,
+        id: BookId,
+        title: String,
+        path: PathBuf,
+        managed: bool,
+        key: KeyEvent,
+    ) {
+        match key.code {
+            KeyCode::Char('y') | KeyCode::Enter => {
+                self.info(&format!("Writing the metadata into {}…", file_name(&path)));
+                self.requests.push(Request::WriteMetadata(id));
+            }
+            KeyCode::Char('n') | KeyCode::Esc => {}
+            _ => {
+                self.mode = Mode::ConfirmWrite {
+                    id,
+                    title,
+                    path,
+                    managed,
+                };
+            }
+        }
     }
 }

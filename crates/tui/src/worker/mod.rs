@@ -14,10 +14,10 @@ use std::{
 };
 
 use anyhow::{Context, Result, anyhow};
-use exlibrust_core::{DeviceProfile, ImportOptions, Library};
+use exlibrust_core::{BookId, DeviceProfile, ImportOptions, Library, Limits};
 // Names the worker tests reach through `use super::*`.
 #[cfg(test)]
-use exlibrust_core::{BookId, BookQuery, BookSummary, FieldSet, RemoveFiles};
+use exlibrust_core::{BookQuery, BookSummary, FieldSet, RemoveFiles};
 pub use messages::{LoadedChapter, Message, OpenedBook, OpenedContent, Picture, Request, Response};
 pub use pages::{Fit, PageView};
 use ratatui_image::{
@@ -124,6 +124,17 @@ impl Worker {
             return;
         }
         let library = Arc::clone(&self.library);
+        if let Request::WriteMetadata(id) = request {
+            let limits = self.options.limits;
+            tokio::task::spawn_blocking(move || {
+                let response = write_metadata(&library, id, limits).unwrap_or_else(|error| {
+                    log::error!("{error:#}");
+                    Response::Failed(format!("{error:#}"))
+                });
+                send(&messages, response);
+            });
+            return;
+        }
         let picker = Arc::clone(&self.picker);
         let resize = self.resize.clone();
         tokio::task::spawn_blocking(move || {
@@ -134,6 +145,18 @@ impl Worker {
             send(&messages, response);
         });
     }
+}
+
+/// Writes the library metadata of a book into its EPUB file.
+fn write_metadata(library: &Mutex<Library>, id: BookId, limits: Limits) -> Result<Response> {
+    let mut library = library
+        .lock()
+        .map_err(|_| anyhow!("the library is unusable after a crash in another task"))?;
+    let path = library
+        .write_metadata_to_file(id, limits)
+        .context("cannot write the metadata into the file")?;
+    log::info!("book {id}: metadata written into {}", path.display());
+    Ok(Response::MetadataWritten { id, path })
 }
 
 /// Executes every request but imports, holding the library lock.
@@ -189,6 +212,7 @@ fn run(
             }
         }
         Request::Import(_) => return Err(anyhow!("imports run on their own connection")),
+        Request::WriteMetadata(_) => return Err(anyhow!("metadata writes are dispatched apart")),
         other => return Err(anyhow!("reader request without a session: {other:?}")),
     })
 }
@@ -263,3 +287,6 @@ mod session_tests;
 
 #[cfg(test)]
 mod devices_tests;
+
+#[cfg(test)]
+mod write_tests;

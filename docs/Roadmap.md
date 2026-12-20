@@ -106,7 +106,13 @@ name (no reference rewriting), comic pages become `0001.jpg`… in a CBZ; a devi
       (`merge_metadata`), `set_locked`, delete books with or without their files
 - [x] Configuration file (TOML read with `toml-span`, `line:col` errors, unknown keys rejected; default
       file written from a commented template, so `toml` is not needed)
-- [ ] Optional: write edited metadata back into the EPUB OPF
+- [x] Write edited metadata back into the EPUB OPF (`Library::write_metadata_to_file`): managed
+      elements replaced (title, authors, language, publisher, ISBN, synopsis, tags, series as EPUB 3
+      collection + calibre metas), everything else kept (other identifiers, contributors, cover,
+      unknown metas), other entries copied byte for byte, temp file + rename, new size and hash recorded;
+      the TUI asks before writing (`w`, and after saving an edit)
+- [ ] Known gaps: comics (`ComicInfo.xml`) are not written; an ISBN used as the package's
+      unique identifier cannot be removed, only replaced
 
 ## 3 TUI: library browser (`exlibrust-tui`)
 
@@ -180,7 +186,7 @@ name (no reference rewriting), comic pages become `0001.jpg`… in a CBZ; a devi
 - [x] Optimisation pipeline (`image`, run off the UI thread, pages and images in parallel)
   - [x] Greyscale for e-ink screens without colour
   - [x] Resize to the device resolution (keep aspect ratio, never upscale)
-  - [x] Re-encode / compress (JPEG quality), quantise PNGs to 16 grey levels (`image`'s dithering
+  - [x] Re-encode / compress (JPEG quality), quantise PNG images to 16 grey levels (`image`'s dithering
         with a grey palette, no extra crate) — **not** `imagequant` (GPL-3.0)
   - [x] Remove images except the cover (EPUB: manifest items + `<img>` / SVG `<image>` references)
   - [x] Rebuild the container (EPUB: `mimetype` first and stored; CBR/CB7 → CBZ for readers that only

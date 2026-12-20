@@ -80,14 +80,17 @@ Press `?` in the application for the same list.
 | `e`                             | Edit metadata; edited fields are locked against automatic updates                        |
 | `d` `Del`                       | Remove the selected book (`y` keep its files, `D` delete them too)                       |
 | `c`                             | Check for missing files (marked `!` in the table)                                        |
+| `w`                             | Write the metadata into the EPUB file (asks first; also offered after an edit)           |
 | `p`                             | Send to an e-reader: `j` `k` choose it, `o` optimise, `x` remove images, `f` send anyway |
 | `P`                             | E-readers: books sent (`Tab` next reader, `d` delete from it)                            |
 | `r` `Ctrl-l`                    | Reload                                                                                   |
 | `q` `Ctrl-c`                    | Quit                                                                                     |
 
 In the edit form, `Tab` / `↓` and `Shift-Tab` / `↑` move between fields, `Enter` saves and `Esc`
-cancels; authors and tags are separated by `;`. Text inputs support the usual readline shortcuts
-(`Ctrl-a`, `Ctrl-e`, `Ctrl-u`, `Ctrl-k`, `Ctrl-w`).
+cancels; authors and tags are separated by `;`. After saving an EPUB, a popup offers to write the
+metadata into the file too (`y` writes, `n` keeps the file as it is); in a referenced library this
+changes your original file. Other identifiers, contributors and the cover are kept. Text inputs
+support the usual readline shortcuts (`Ctrl-a`, `Ctrl-e`, `Ctrl-u`, `Ctrl-k`, `Ctrl-w`).
 
 ### Reader
 

@@ -29,6 +29,7 @@ metadata matching against online databases, and sending books to e-readers with 
 │   │   │   ├── archive.rs   # (internal) zip / 7z / RAR read access enforcing Limits
 │   │   │   ├── epub.rs      # EpubRecord (rbook): OPF metadata, cover
 │   │   │   ├── epub_content.rs # chapters (spine), toc (nav/NCX), read_chapter, search, reading_fraction
+│   │   │   ├── epub_write/  # write_epub_metadata: OPF rewrite (opf.rs), raw copy of other entries
 │   │   │   ├── document.rs  # Document model: blocks of styled inlines, images, tables; find()
 │   │   │   ├── xhtml/       # (internal) tolerant XHTML → Document parser (quick-xml); tests.rs
 │   │   │   ├── comic.rs     # ComicRecord: pages (natural order), cover, ComicInfo
@@ -58,6 +59,7 @@ metadata matching against online databases, and sending books to e-readers with 
 │   │   │       ├── fields.rs # FieldSet bit set
 │   │   │       ├── reading.rs # reading progress (Position, Progress) and bookmarks
 │   │   │       ├── devices.rs # send_to_device, estimate_send, device_copies (migration 3)
+│   │   │       ├── write_back.rs # write_metadata_to_file (EPUB OPF, new size + hash)
 │   │   │       ├── text.rs  # FTS query building, title/author normalisation
 │   │   │       └── thumbnail.rs # cover thumbnails (image crate, JPEG)
 │   │   ├── tests/           # Integration tests (public API only); tests/common builds fixtures

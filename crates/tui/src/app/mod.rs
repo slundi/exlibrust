@@ -10,6 +10,7 @@ pub(crate) mod view;
 use std::{
     cell::{Cell, RefCell},
     fmt, mem,
+    path::PathBuf,
 };
 
 use exlibrust_core::{
@@ -76,6 +77,14 @@ enum Mode {
     Edit(Box<EditForm>),
     /// Remove confirmation.
     ConfirmRemove { id: BookId, title: String },
+    /// Confirmation before writing the metadata into the EPUB file.
+    ConfirmWrite {
+        id: BookId,
+        title: String,
+        path: PathBuf,
+        /// The file belongs to the library (managed mode).
+        managed: bool,
+    },
     /// Key help.
     Help,
     /// Send dialog: reader, options, size estimate.
@@ -174,6 +183,12 @@ impl App {
             Mode::Import { input, candidates } => self.on_import_key(input, candidates, key),
             Mode::Edit(form) => self.on_edit_key(form, key),
             Mode::ConfirmRemove { id, title } => self.on_confirm_key(id, title, key),
+            Mode::ConfirmWrite {
+                id,
+                title,
+                path,
+                managed,
+            } => self.on_confirm_write_key(id, title, path, managed, key),
             Mode::Help => {}
             Mode::Send(dialog) => self.on_send_key(dialog, key),
             Mode::Devices(panel) => self.on_devices_key(panel, key),
@@ -260,6 +275,17 @@ impl App {
             Response::Saved(id) => {
                 self.info("Saved");
                 self.reload();
+                if self.selected_id() == Some(id) {
+                    self.requests.push(Request::Book(id));
+                }
+                if matches!(self.mode, Mode::Browse)
+                    && let Ok(mode) = self.write_confirmation(id)
+                {
+                    self.mode = mode;
+                }
+            }
+            Response::MetadataWritten { id, path } => {
+                self.info(&format!("Metadata written into {}", file_name(&path)));
                 if self.selected_id() == Some(id) {
                     self.requests.push(Request::Book(id));
                 }
@@ -402,6 +428,14 @@ fn display_title(book: &BookSummary) -> &str {
     book.title.as_deref().unwrap_or("Untitled")
 }
 
+/// The last component of `path`, for messages.
+fn file_name(path: &std::path::Path) -> String {
+    path.file_name().map_or_else(
+        || path.display().to_string(),
+        |name| name.to_string_lossy().into_owned(),
+    )
+}
+
 fn plural(count: usize, word: &str) -> String {
     if count == 1 {
         word.to_owned()
@@ -463,3 +497,5 @@ mod reader_tests;
 mod render_tests;
 #[cfg(test)]
 mod update_tests;
+#[cfg(test)]
+mod write_tests;

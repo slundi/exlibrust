@@ -13,7 +13,8 @@
 //!
 //! - [`open`] reads any supported file into a [`BookRecord`] (metadata, cover);
 //! - [`Library`] is the catalogue: [`Library::import`], [`Library::books`],
-//!   metadata edits with [`FieldSet`] locks;
+//!   metadata edits with [`FieldSet`] locks, written back into EPUB files
+//!   with [`Library::write_metadata_to_file`];
 //! - [`device`] finds mounted e-readers, and [`Library::send_to_device`]
 //!   prepares (format, images) and copies books to them;
 //! - [`Config`] loads the user configuration.
@@ -27,6 +28,7 @@ pub mod device;
 pub mod document;
 pub mod epub;
 pub mod epub_content;
+mod epub_write;
 pub mod error;
 pub mod format;
 pub mod isbn;
@@ -47,6 +49,7 @@ pub use device::{
 pub use document::{Block, BlockKind, Document, DocumentMatch, Inline, TableRow, TextStyle};
 pub use epub::EpubRecord;
 pub use epub_content::{Chapter, SearchHit, TocEntry, reading_fraction};
+pub use epub_write::write_epub_metadata;
 pub use error::{Error, Result};
 pub use format::BookFormat;
 pub use isbn::Isbn;
