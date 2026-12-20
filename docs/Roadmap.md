@@ -17,9 +17,11 @@ conversion zoo, no content server, no plugin system.
 
 **Open decisions** (resolve before starting the phase that needs them)
 
-| Phase | Decision      | Options                                            | Leaning |
-| ----- | ------------- | -------------------------------------------------- | ------- |
-| 9     | GUI front-end | TypeScript (Svelte / vanilla) / Rust WASM (Leptos) | —       |
+| Phase | Decision                          | Options                                                                                                                                                        | Leaning |
+| ----- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| 2     | Rename pattern syntax and default | `<field>` placeholders, `[…]` optional groups dropped when a field is empty; default `[<saga> - ]<author>/<title>[ <year>]` or `<title> - <author>[ (<year>)]` | —       |
+| 3     | NFO generation                    | which consumer (Kodi-style XML, scene-style text), one per book or per folder, or drop it                                                                      | —       |
+| 9     | GUI front-end                     | TypeScript (Svelte / vanilla) / Rust WASM (Leptos)                                                                                                             | —       |
 
 Decided: providers use native `async fn` in traits with enum dispatch (no `async-trait`); errors use
 `thiserror` in `exlibrust-core` and `anyhow` in front-ends; library code logs through `log`. CBR uses the
@@ -113,6 +115,15 @@ ones; global options go before the sub-command (phase 7).
       collection + calibre metas), everything else kept (other identifiers, contributors, cover,
       unknown metas), other entries copied byte for byte, temp file + rename, new size and hash recorded;
       the TUI asks before writing (`w`, and after saving an edit)
+- [ ] Publication year (OPF `dc:date`, ComicInfo `Year`): new metadata field + schema migration, needed
+      by `<year>` in rename patterns
+- [ ] File renamer from a configured pattern (`[library] pattern`): placeholders `<author>`, `<title>`,
+      `<saga>` (series), `<number>`, `<year>`, `<language>`, `<publisher>`, `/` for folders; optional
+      groups vanish when their field is empty; sanitized like today's layout; collisions resolved
+      without the `(<id>)` folder (numbered suffix); dry-run returning old → new paths; rename with
+      undo on failure; replaces the fixed managed layout and works on referenced files on request
+- [ ] Bulk edit in core: apply the same partial edit (authors, series, language, publisher, tags…)
+      to many books in one transaction, locking the edited fields
 - [ ] Known gaps: comics (`ComicInfo.xml`) are not written; an ISBN used as the package's
       unique identifier cannot be removed, only replaced
 
@@ -132,6 +143,10 @@ ones; global options go before the sub-command (phase 7).
       `EXLIBRUST_LOG`
 - [x] Rendering tests with `TestBackend`
 - [x] `--config` / `--library` options; default configuration written on first run
+- [ ] Multi-selection (mark / unmark, mark all matching the filter) and bulk actions on the marked
+      books: edit common fields (author, series, language, publisher, tags), rename from the configured
+      pattern with a preview of old → new paths, match and fill from ISBN (needs phase 5), write
+      metadata back, generate NFO files (see open decisions)
 - [ ] Known gaps: the detail pane does not scroll (long synopses are cut); characters are assumed one
       column wide in text inputs (CJK input scrolls imprecisely); path completion reads the folder on
       the UI thread
@@ -153,6 +168,9 @@ ones; global options go before the sub-command (phase 7).
   - [x] Search inside the book (accent- and case-insensitive), bookmarks
   - [x] Theme (margins, width cap for readability): `[reader]` in the configuration, `+`/`-` keys
 - [x] Reading progress saved in the library and restored on open (schema migration 2)
+- [ ] EPUB scrolling: `Up`/`Down` and `j`/`k` scroll by line, `Left`/`Right` and `h`/`l` turn pages
+      (today all of them turn pages); optional page separator line (`─────`) where a page would end,
+      `[reader] page_separator` in the configuration
 - [ ] Known gaps: links are styled but cannot be followed; search matches are not highlighted inside
       the line (the block is marked); SVG images show their alt text; CSS is ignored; the reader width
       set with `+`/`-` is not saved
@@ -198,6 +216,9 @@ ones; global options go before the sub-command (phase 7).
       partial file is left (std I/O on the blocking pool: core stays runtime-free)
 - [x] Remember which books are on which device; skip unchanged ones (schema migration 3)
 - [x] TUI: device panel (`P`), send action with per-send options (`p`)
+- [ ] Choose which images to keep when sending: checklist of the book's images (cover and the others,
+      with thumbnails and sizes), all / none / cover only shortcuts; the size estimate follows the
+      selection (core: `Preparation` takes the set of kept images instead of a cover-only flag)
 - [ ] Known gaps: no free-space check before copying (a full device fails cleanly instead); the
       Kindle preset accepts no format until MOBI/AZW3 conversion or Send-to-Kindle exists; a processed
       image that is neither smaller nor resized keeps the original
@@ -214,6 +235,8 @@ ones; global options go before the sub-command (phase 7).
 - [x] Configurable key bindings (`[keys.library]`, `[keys.epub]`, `[keys.comic]`: actions of the main
       screens; dialogs, lists, `Esc` and `Ctrl-c` stay fixed) and colours (`[colours]`: accent, success,
       warning, error, muted, selection); help popups and hints show the keys in use
+- [ ] Extend key bindings to dialogs and lists (import, edit form, send dialog, ToC, bookmarks), which
+      still use fixed keys
 - [x] User documentation (`docs/CLI.md`: commands, completions, reader keys, device profiles, key
       bindings, colours)
 
