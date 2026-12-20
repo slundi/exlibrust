@@ -1,8 +1,8 @@
 //! Database schema and migrations, versioned with `PRAGMA user_version`.
 //!
 //! Migrations are append-only: never edit a released one, add a new entry.
-//! Tables for later phases (identifiers, reading progress, device copies)
-//! arrive as new migrations with the features that use them.
+//! Tables for later phases (identifiers, device copies) arrive as new
+//! migrations with the features that use them.
 
 use rusqlite::{Connection, OptionalExtension};
 
@@ -78,6 +78,26 @@ const MIGRATIONS: &[&str] = &[
         title, authors, series, tags, synopsis,
         tokenize = 'unicode61 remove_diacritics 2'
     );
+    ",
+    // 2: reading progress and bookmarks (phase 4).
+    r"
+    CREATE TABLE reading_progress (
+        book_id    INTEGER PRIMARY KEY REFERENCES books (id) ON DELETE CASCADE,
+        chapter    INTEGER NOT NULL,
+        chapter_offset INTEGER NOT NULL,
+        percent    REAL NOT NULL,
+        updated_at INTEGER NOT NULL
+    ) STRICT;
+
+    CREATE TABLE bookmarks (
+        id         INTEGER PRIMARY KEY,
+        book_id    INTEGER NOT NULL REFERENCES books (id) ON DELETE CASCADE,
+        chapter    INTEGER NOT NULL,
+        chapter_offset INTEGER NOT NULL,
+        label      TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX bookmarks_book ON bookmarks (book_id, chapter, chapter_offset);
     ",
 ];
 

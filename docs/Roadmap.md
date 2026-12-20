@@ -17,17 +17,18 @@ conversion zoo, no content server, no plugin system.
 
 **Open decisions** (resolve before starting the phase that needs them)
 
-| Phase | Decision              | Options                                                   | Leaning                                 |
-| ----- | --------------------- | --------------------------------------------------------- | --------------------------------------- |
-| 4     | XHTML parser          | `quick-xml` (strict, fast) / `html5ever` (lenient, heavy) | `quick-xml`, lenient fallback if needed |
-| 4     | Reader text rendering | own XHTML → `ratatui::Text` / existing crate              | own, limited to common tags             |
-| 9     | GUI front-end         | TypeScript (Svelte / vanilla) / Rust WASM (Leptos)        | —                                       |
+| Phase | Decision      | Options                                            | Leaning |
+| ----- | ------------- | -------------------------------------------------- | ------- |
+| 9     | GUI front-end | TypeScript (Svelte / vanilla) / Rust WASM (Leptos) | —       |
 
 Decided: providers use native `async fn` in traits with enum dispatch (no `async-trait`); errors use
 `thiserror` in `exlibrust-core` and `anyhow` in front-ends; library code logs through `log`. CBR uses the
 `unrar` crate behind the default-on `cbr` feature (phase 1). The library supports both managed and
 referenced layouts, chosen at creation, managed by default; config and data directories come from
-`etcetera` (`directories` pulls in the MPL-2.0 `option-ext`) (phase 2).
+`etcetera` (`directories` pulls in the MPL-2.0 `option-ext`) (phase 2). EPUB chapters are parsed with `quick-xml`
+in tolerant mode (unclosed and mismatched tags accepted, HTML entities resolved, a broken chapter keeps
+what was read) into a neutral `Document` model in core; the TUI lays it out itself (word wrap,
+pagination) rather than using a crate, so the GUI can reuse the model (phase 4).
 
 ---
 
@@ -126,20 +127,24 @@ referenced layouts, chosen at creation, managed by default; config and data dire
 
 ## 4 Readers (`exlibrust-tui`)
 
-- [ ] Comic/manga reader
-  - [ ] Page rendering with `ratatui-image` (kitty, sixel, iTerm2, half-blocks fallback)
-  - [ ] Prefetch and decode neighbouring pages in the background
-  - [ ] Fit width / fit height / fit page, zoom and pan
-  - [ ] Right-to-left navigation for manga, double-page spreads
-  - [ ] Go to page, thumbnails strip
-- [ ] EPUB reader
-  - [ ] XHTML → styled text: headings, paragraphs, emphasis, lists, blockquotes, links, tables (basic)
-  - [ ] Pagination for the terminal size, re-flow on resize
-  - [ ] Table of contents (EPUB 3 `nav.xhtml`, EPUB 2 NCX)
-  - [ ] Inline images
-  - [ ] Search inside the book, bookmarks
-  - [ ] Theme (margins, width cap for readability)
-- [ ] Reading progress saved in the library and restored on open
+- [x] Comic/manga reader
+  - [x] Page rendering with `ratatui-image` (kitty, sixel, iTerm2, half-blocks fallback)
+  - [x] Prefetch and decode neighbouring pages in the background (8-page decoded cache)
+  - [x] Fit width / fit height / fit page, zoom and pan (only the visible window is scaled)
+  - [x] Right-to-left navigation for manga (ComicInfo or media kind), double-page spreads (landscape
+        pages shown alone)
+  - [x] Go to page, thumbnails strip
+- [x] EPUB reader
+  - [x] XHTML → styled text: headings, paragraphs, emphasis, lists, blockquotes, links, tables (basic)
+  - [x] Pagination for the terminal size, re-flow on resize (position kept by block)
+  - [x] Table of contents (EPUB 3 `nav.xhtml`, EPUB 2 NCX), including in-chapter anchors
+  - [x] Inline images
+  - [x] Search inside the book (accent- and case-insensitive), bookmarks
+  - [x] Theme (margins, width cap for readability): `[reader]` in the configuration, `+`/`-` keys
+- [x] Reading progress saved in the library and restored on open (schema migration 2)
+- [ ] Known gaps: links are styled but cannot be followed; search matches are not highlighted inside
+      the line (the block is marked); SVG images show their alt text; CSS is ignored; the reader width
+      set with `+`/`-` is not saved
 
 ## 5 Online metadata (`exlibrust-core`)
 

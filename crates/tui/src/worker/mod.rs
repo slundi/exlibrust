@@ -1,20 +1,28 @@
-//! Background work: library queries, imports, edits and cover decoding run on
-//! tokio's blocking pool and report back to the UI loop through a channel, so
-//! the UI never waits on the disk.
+//! Background work: library queries, imports, edits, cover decoding and the
+//! reader's book access run on tokio's blocking pool and report back to the UI
+//! loop through a channel, so the UI never waits on the disk.
+
+mod pages;
+mod session;
 
 use std::{
+    collections::HashMap,
+    fmt,
     path::PathBuf,
     sync::{Arc, Mutex},
 };
 
 use anyhow::{Context, Result, anyhow};
 use exlibrust_core::{
-    Book, BookId, BookMetadata, BookQuery, BookSummary, FieldSet, ImportOptions, ImportProgress,
-    Library, RemoveFiles,
+    Book, BookId, BookMetadata, BookQuery, BookSummary, Bookmark, BookmarkId, Chapter, Document,
+    FieldSet, ImportOptions, ImportProgress, Library, Position, Progress, RemoveFiles, SearchHit,
+    TocEntry,
 };
+pub use pages::{Fit, PageView};
 use ratatui::crossterm::event::Event;
 use ratatui_image::{
     picker::Picker,
+    protocol::Protocol,
     thread::{ResizeRequest, ResizeResponse, ThreadProtocol},
 };
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
@@ -64,6 +72,117 @@ pub enum Request {
     },
     /// Refresh the missing-file flags.
     CheckFiles,
+    /// Open a book in the reader (it becomes the session).
+    Open(BookId),
+    /// Read a chapter of the open EPUB.
+    Chapter(usize),
+    /// Decode an image of the open EPUB for `size` cells (columns, rows).
+    EpubImage {
+        /// Root-relative location in the EPUB.
+        href: String,
+        /// Space reserved by the layout.
+        size: (u16, u16),
+    },
+    /// Search the open EPUB.
+    Search(String),
+    /// Draw pages of the open comic.
+    PageView(PageView),
+    /// Draw thumbnails of comic pages, each fitting `size` cells.
+    Thumbnails {
+        /// Page indexes.
+        pages: Vec<usize>,
+        /// Thumbnail size (columns, rows).
+        size: (u16, u16),
+    },
+    /// Save the reading position.
+    SaveProgress {
+        /// Book being read.
+        id: BookId,
+        /// Current place.
+        position: Position,
+        /// Estimated part read.
+        fraction: f32,
+    },
+    /// Add a bookmark.
+    AddBookmark {
+        /// Book being read.
+        id: BookId,
+        /// Bookmarked place.
+        position: Position,
+        /// Label shown in the list.
+        label: String,
+    },
+    /// Remove a bookmark.
+    RemoveBookmark {
+        /// Book being read.
+        id: BookId,
+        /// Bookmark to remove.
+        bookmark: BookmarkId,
+    },
+    /// Close the reader: save the position and drop the session.
+    Close {
+        /// Book being read.
+        id: BookId,
+        /// Last place.
+        position: Position,
+        /// Estimated part read.
+        fraction: f32,
+    },
+}
+
+/// An image encoded for the terminal, ready to draw at a fixed size.
+pub struct Picture(pub Protocol);
+
+impl fmt::Debug for Picture {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let size = self.0.size();
+        write!(formatter, "Picture({}x{})", size.width, size.height)
+    }
+}
+
+/// A book opened for reading.
+#[derive(Debug)]
+pub struct OpenedBook {
+    /// Book identifier.
+    pub id: BookId,
+    /// Title shown in the reader.
+    pub title: String,
+    /// Format-specific content.
+    pub content: OpenedContent,
+    /// Saved reading position.
+    pub progress: Option<Progress>,
+    /// Bookmarks, in reading order.
+    pub bookmarks: Vec<Bookmark>,
+    /// Terminal cell size in pixels (width, height), to size images.
+    pub font_size: (u16, u16),
+}
+
+/// What the reader needs to know about the opened book.
+#[derive(Debug)]
+pub enum OpenedContent {
+    /// Reflowable book.
+    Epub {
+        /// Reading order.
+        chapters: Vec<Chapter>,
+        /// Table of contents.
+        toc: Vec<TocEntry>,
+    },
+    /// Comic or manga.
+    Comic {
+        /// Number of pages.
+        pages: usize,
+        /// Manga order.
+        right_to_left: bool,
+    },
+}
+
+/// A chapter ready for layout.
+#[derive(Debug)]
+pub struct LoadedChapter {
+    /// Content.
+    pub document: Document,
+    /// Pixel size (width, height) of each decodable image, by href.
+    pub image_sizes: HashMap<String, (u32, u32)>,
 }
 
 /// Answer to a [`Request`].
@@ -108,6 +227,66 @@ pub enum Response {
     },
     /// A cover was resized for its new area.
     Resized(ResizeResponse),
+    /// A book was opened for reading.
+    Opened(Box<OpenedBook>),
+    /// A chapter of the open EPUB.
+    Chapter {
+        /// Open book.
+        book: BookId,
+        /// Chapter index.
+        index: usize,
+        /// Its content.
+        chapter: Box<LoadedChapter>,
+    },
+    /// An image of the open EPUB (`None` if it cannot be decoded).
+    EpubImage {
+        /// Open book.
+        book: BookId,
+        /// Requested image.
+        href: String,
+        /// Requested size.
+        size: (u16, u16),
+        /// Encoded image.
+        picture: Option<Picture>,
+    },
+    /// Search results in the open EPUB.
+    SearchResults {
+        /// Open book.
+        book: BookId,
+        /// Searched text.
+        query: String,
+        /// Matches, in reading order.
+        hits: Vec<SearchHit>,
+    },
+    /// Drawn comic pages (`picture` is `None` if a page cannot be decoded).
+    PageView {
+        /// Open book.
+        book: BookId,
+        /// Generation of the request.
+        generation: u64,
+        /// Pages drawn (a landscape page is drawn alone).
+        shown: Vec<usize>,
+        /// Encoded view.
+        picture: Option<Picture>,
+        /// Pan increment on each axis, 0 when the view does not overflow.
+        pan_step: (f32, f32),
+    },
+    /// A comic page thumbnail.
+    Thumbnail {
+        /// Open book.
+        book: BookId,
+        /// Page index.
+        page: usize,
+        /// Encoded thumbnail.
+        picture: Option<Picture>,
+    },
+    /// Bookmarks after a change.
+    Bookmarks {
+        /// Book.
+        book: BookId,
+        /// All its bookmarks, in reading order.
+        bookmarks: Vec<Bookmark>,
+    },
     /// A request failed.
     Failed(String),
 }
@@ -120,6 +299,7 @@ pub struct Worker {
     picker: Arc<Picker>,
     resize: UnboundedSender<ResizeRequest>,
     messages: UnboundedSender<Message>,
+    session: session::Shared,
 }
 
 impl Worker {
@@ -140,6 +320,7 @@ impl Worker {
             picker: Arc::new(picker),
             resize,
             messages,
+            session: session::Shared::default(),
         }
     }
 
@@ -154,6 +335,26 @@ impl Worker {
                 let response = import(&root, &paths, &options, &messages)
                     .unwrap_or_else(|error| Response::ImportFailed(format!("{error:#}")));
                 send(&messages, response);
+            });
+            return;
+        }
+        if session::is_reader_request(&request) {
+            let library = Arc::clone(&self.library);
+            let shared = Arc::clone(&self.session);
+            let picker = Arc::clone(&self.picker);
+            let limits = self.options.limits;
+            tokio::task::spawn_blocking(move || {
+                let resources = session::Resources {
+                    library: &library,
+                    session: &shared,
+                    picker: &picker,
+                    limits,
+                    messages: &messages,
+                };
+                if let Err(error) = session::handle(&resources, request) {
+                    log::error!("{error:#}");
+                    send(&messages, Response::Failed(format!("{error:#}")));
+                }
             });
             return;
         }
@@ -223,6 +424,7 @@ fn run(
             }
         }
         Request::Import(_) => return Err(anyhow!("imports run on their own connection")),
+        other => return Err(anyhow!("reader request without a session: {other:?}")),
     })
 }
 
@@ -289,189 +491,7 @@ fn send(messages: &UnboundedSender<Message>, response: Response) {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::{fs, io::Write};
+mod tests;
 
-    use exlibrust_core::{LibraryMode, SortKey};
-    use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
-
-    use super::*;
-
-    struct TempDir(PathBuf);
-
-    impl TempDir {
-        fn new(name: &str) -> Self {
-            let path = std::env::temp_dir().join(format!(
-                "exlibrust-tui-worker-{name}-{}",
-                std::process::id()
-            ));
-            if path.exists() {
-                fs::remove_dir_all(&path).unwrap();
-            }
-            fs::create_dir_all(&path).unwrap();
-            Self(path)
-        }
-    }
-
-    impl Drop for TempDir {
-        fn drop(&mut self) {
-            fs::remove_dir_all(&self.0).unwrap();
-        }
-    }
-
-    /// A CBZ with one PNG page and a ComicInfo.xml.
-    fn write_cbz(path: &std::path::Path, series: &str) {
-        let mut page = Vec::new();
-        image::RgbImage::from_pixel(30, 45, image::Rgb([200, 30, 30]))
-            .write_to(
-                &mut std::io::Cursor::new(&mut page),
-                image::ImageFormat::Png,
-            )
-            .unwrap();
-        let info = format!(
-            "<ComicInfo><Series>{series}</Series><Number>1</Number><Writer>Someone</Writer></ComicInfo>"
-        );
-        let mut zip = ZipWriter::new(fs::File::create(path).unwrap());
-        let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
-        for (name, content) in [
-            ("01.png", page.as_slice()),
-            ("ComicInfo.xml", info.as_bytes()),
-        ] {
-            zip.start_file(name, options).unwrap();
-            zip.write_all(content).unwrap();
-        }
-        zip.finish().unwrap();
-    }
-
-    async fn next(receiver: &mut UnboundedReceiver<Message>) -> Response {
-        loop {
-            match receiver.recv().await.expect("worker channel open") {
-                Message::Worker(Response::Progress(_)) => {}
-                Message::Worker(response) => return response,
-                Message::Terminal(_) | Message::InputClosed => panic!("unexpected input"),
-            }
-        }
-    }
-
-    fn worker(dir: &TempDir) -> (Worker, UnboundedReceiver<Message>) {
-        let library = Library::create(&dir.0.join("library"), LibraryMode::Managed).unwrap();
-        let (sender, receiver) = unbounded_channel();
-        let worker = Worker::new(
-            library,
-            ImportOptions::default(),
-            Picker::halfblocks(),
-            sender,
-        );
-        (worker, receiver)
-    }
-
-    async fn books(worker: &Worker, receiver: &mut UnboundedReceiver<Message>) -> Vec<BookSummary> {
-        worker.dispatch(Request::Books {
-            generation: 3,
-            query: BookQuery {
-                sort: SortKey::Title,
-                ..BookQuery::default()
-            },
-        });
-        match next(receiver).await {
-            Response::Books { generation, books } => {
-                assert_eq!(generation, 3);
-                books
-            }
-            _ => panic!("expected books"),
-        }
-    }
-
-    #[tokio::test]
-    async fn test_import_list_load_save_and_remove() {
-        let dir = TempDir::new("flow");
-        let sources = dir.0.join("sources");
-        fs::create_dir_all(&sources).unwrap();
-        write_cbz(&sources.join("saga.cbz"), "Saga");
-        fs::write(sources.join("broken.cbz"), b"PK\x03\x04 not a zip").unwrap();
-        let (worker, mut receiver) = worker(&dir);
-
-        worker.dispatch(Request::Import(vec![sources]));
-        let Response::Imported {
-            added,
-            duplicates,
-            failures,
-        } = next(&mut receiver).await
-        else {
-            panic!("expected an import report");
-        };
-        assert_eq!((added, duplicates, failures), (1, 0, 1));
-
-        let listed = books(&worker, &mut receiver).await;
-        assert_eq!(listed.len(), 1);
-        let id = listed[0].id;
-
-        worker.dispatch(Request::Book(id));
-        let Response::Book { book, cover } = next(&mut receiver).await else {
-            panic!("expected a book");
-        };
-        assert_eq!(book.metadata.series.as_deref(), Some("Saga"));
-        assert!(cover.is_some(), "the cover thumbnail is decoded");
-
-        let mut metadata = book.metadata.clone();
-        metadata.title = Some("Saga, the first".into());
-        worker.dispatch(Request::Save {
-            id,
-            metadata: Box::new(metadata),
-            lock: FieldSet::TITLE,
-        });
-        assert!(matches!(next(&mut receiver).await, Response::Saved(saved) if saved == id));
-        assert_eq!(
-            books(&worker, &mut receiver).await[0].title.as_deref(),
-            Some("Saga, the first")
-        );
-
-        worker.dispatch(Request::CheckFiles);
-        assert!(matches!(
-            next(&mut receiver).await,
-            Response::Checked {
-                missing: 0,
-                restored: 0
-            }
-        ));
-
-        worker.dispatch(Request::Remove {
-            id,
-            files: RemoveFiles::Delete,
-        });
-        assert!(matches!(next(&mut receiver).await, Response::Removed(removed) if removed == id));
-        worker.dispatch(Request::Book(id));
-        let Response::Failed(message) = next(&mut receiver).await else {
-            panic!("expected a failure");
-        };
-        assert!(message.contains("no book with id"), "{message}");
-    }
-
-    // Windows cannot delete the database while the worker holds it open.
-    #[cfg(unix)]
-    #[tokio::test]
-    async fn test_import_into_a_vanished_library_fails() {
-        let dir = TempDir::new("vanished");
-        let (worker, mut receiver) = worker(&dir);
-        fs::remove_dir_all(dir.0.join("library/.exlibrust")).unwrap();
-        worker.dispatch(Request::Import(vec![dir.0.clone()]));
-        let Response::ImportFailed(message) = next(&mut receiver).await else {
-            panic!("expected an import failure");
-        };
-        assert!(message.contains("cannot open the library"), "{message}");
-    }
-
-    #[test]
-    fn test_import_request_is_rejected_by_run() {
-        let dir = TempDir::new("run");
-        let library = Library::create(&dir.0.join("library"), LibraryMode::Managed).unwrap();
-        let (resize, _requests) = unbounded_channel();
-        let result = run(
-            &Mutex::new(library),
-            Request::Import(Vec::new()),
-            &Picker::halfblocks(),
-            &resize,
-        );
-        assert!(result.is_err());
-    }
-}
+#[cfg(test)]
+mod session_tests;

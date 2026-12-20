@@ -28,6 +28,9 @@ metadata matching against online databases, and sending books to e-readers with 
 │   │   │   ├── limits.rs    # Limits: entry count / size caps for untrusted archives
 │   │   │   ├── archive.rs   # (internal) zip / 7z / RAR read access enforcing Limits
 │   │   │   ├── epub.rs      # EpubRecord (rbook): OPF metadata, cover
+│   │   │   ├── epub_content.rs # chapters (spine), toc (nav/NCX), read_chapter, search, reading_fraction
+│   │   │   ├── document.rs  # Document model: blocks of styled inlines, images, tables; find()
+│   │   │   ├── xhtml/       # (internal) tolerant XHTML → Document parser (quick-xml); tests.rs
 │   │   │   ├── comic.rs     # ComicRecord: pages (natural order), cover, ComicInfo
 │   │   │   ├── comic_info.rs # (internal) ComicInfo.xml parsing, ReadingDirection
 │   │   │   ├── sort.rs      # natural_cmp ("page2" < "page10")
@@ -45,6 +48,7 @@ metadata matching against online databases, and sending books to e-readers with 
 │   │   │       ├── files.rs # managed renames with undo, check_files, relocate_missing
 │   │   │       ├── layout.rs # managed path `Author/Title (id)/Title - Author.ext`, sanitising
 │   │   │       ├── fields.rs # FieldSet bit set
+│   │   │       ├── reading.rs # reading progress (Position, Progress) and bookmarks
 │   │   │       ├── text.rs  # FTS query building, title/author normalisation
 │   │   │       └── thumbnail.rs # cover thumbnails (image crate, JPEG)
 │   │   ├── tests/           # Integration tests (public API only); tests/common builds fixtures
@@ -54,7 +58,19 @@ metadata matching against online databases, and sending books to e-readers with 
 │       └── src/
 │           ├── main.rs      # entry point: config, log, library, picker, event loop (keep thin)
 │           ├── cli.rs       # argument parsing (--config, --library)
-│           ├── worker.rs    # Request/Response/Message; Worker runs requests on tokio's blocking pool
+│           ├── worker/      # Request/Response/Message; Worker runs requests on tokio's blocking pool
+│           │   ├── mod.rs   # messages, dispatch, library requests, import, cover resizing
+│           │   ├── session.rs # open book (EPUB/comic record): chapters, images, search, pages, progress
+│           │   ├── pages.rs # comic page cache, spreads, fit / zoom / pan composition
+│           │   └── *tests.rs # worker and reader-session tests (fixtures built in code)
+│           ├── reader/      # readers, pure state like App: keys and answers → requests
+│           │   ├── mod.rs   # Reader (Epub/Comic), overlays, bookmarks list, Outcome
+│           │   ├── epub.rs, epub_keys.rs # EPUB navigation, ToC, search, bookmarks, width
+│           │   ├── comic.rs # page turns (manga order), spreads, fit, zoom, pan, thumbnails
+│           │   ├── layout.rs # Document → rows → pages (images unsplit, headings kept with text)
+│           │   ├── wrap.rs  # word wrap of styled inlines, preformatted text, tables
+│           │   ├── view.rs  # reader rendering and popups
+│           │   └── tests/   # reader state and TestBackend rendering tests
 │           ├── logger.rs    # file logger (the terminal belongs to the UI)
 │           ├── input.rs     # single-line text input (readline keys, horizontal scroll)
 │           ├── completion.rs # path Tab completion for the import dialog
@@ -64,7 +80,7 @@ metadata matching against online databases, and sending books to e-readers with 
 │               ├── keys.rs  # key handling per mode (browse, search, import, edit, confirm)
 │               ├── view.rs  # rendering: table, detail pane + cover, status and help lines
 │               ├── popup.rs # import dialog, remove confirmation, key help
-│               └── *_tests.rs # update and TestBackend rendering tests
+│               └── *_tests.rs # update and TestBackend rendering tests (+ reader open/close)
 ├── docs/                    # Roadmap.md, CLI.md, Nix.md
 ├── .cargo/config.toml       # Cargo aliases
 ├── .forgejo/                # Issue/PR templates for Codeberg
@@ -97,7 +113,9 @@ metadata matching against online databases, and sending books to e-readers with 
   (`App::take_requests`), `App::view` renders. `App` never touches the library or the disk: the
   `Worker` owns the `Library`, runs requests on tokio's blocking pool and answers with `Response`s
   through the same channel as terminal events, so the UI loop never blocks. Imports use their own
-  connection (SQLite WAL) so browsing continues meanwhile.
+  connection (SQLite WAL) so browsing continues meanwhile. The reader keeps the open book in a
+  worker session; its answers carry the book id (and a generation for comic pages) so stale ones
+  are dropped.
 
 ---
 

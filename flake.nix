@@ -23,15 +23,13 @@
       let
         overlays = [ (import rust-overlay) ];
         pkgs = import nixpkgs { inherit system overlays; };
-        extensions =
-          with pkgs.vscode-extensions;
-          [
-            rust-lang.rust-analyzer
-            tamasfe.even-better-toml
-            jnoortheen.nix-ide
-            vadimcn.vscode-lldb
-            redhat.vscode-yaml
-          ];
+        extensions = with pkgs.vscode-extensions; [
+          rust-lang.rust-analyzer
+          tamasfe.even-better-toml
+          jnoortheen.nix-ide
+          vadimcn.vscode-lldb
+          redhat.vscode-yaml
+        ];
 
         # Define the rust toolchain from your toml (host target only)
         rustToolchain = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;

@@ -238,3 +238,97 @@ pub fn write_simple_epub(path: &Path, title: &str, author: &str, isbn: Option<&s
         &[("cover.png", &png(60, 90))],
     );
 }
+
+const READING_NAV: &str = r#"<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
+<head><title>Contents</title></head><body>
+<nav epub:type="toc"><ol>
+  <li><a href="text/c1.xhtml">Chapter One</a>
+    <ol><li><a href="text/c1.xhtml#scene2">Scene  two</a></li></ol></li>
+  <li><a href="text/c2.xhtml">Chapter Two</a></li>
+</ol></nav></body></html>"#;
+
+const READING_NCX: &str = r#"<?xml version="1.0" encoding="utf-8"?>
+<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
+<head><meta name="dtb:uid" content="reading"/></head>
+<docTitle><text>Reading</text></docTitle>
+<navMap>
+  <navPoint id="n1" playOrder="1"><navLabel><text>Chapter One</text></navLabel>
+    <content src="text/c1.xhtml"/>
+    <navPoint id="n2" playOrder="2"><navLabel><text>Scene two</text></navLabel>
+      <content src="text/c1.xhtml#scene2"/></navPoint>
+  </navPoint>
+  <navPoint id="n3" playOrder="3"><navLabel><text>Chapter Two</text></navLabel>
+    <content src="text/c2.xhtml"/></navPoint>
+</navMap></ncx>"#;
+
+const READING_C1: &str = r#"<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml"><head><title>One</title></head>
+<body>
+<h1>Chapter One</h1>
+<p>It was a <em>quiet</em> morning at the café&nbsp;Flore.</p>
+<p><img src="../images/pic.png" alt="A picture"/></p>
+<h2 id="scene2">Scene two</h2>
+<p>See <a href="c2.xhtml#end">the end</a>.</p>
+</body></html>"#;
+
+const READING_NOTES: &str = r#"<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Notes</title></head>
+<body><p>Non-linear notes.</p></body></html>"#;
+
+const READING_C2: &str = r#"<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Two</title></head>
+<body><h1>Chapter Two</h1><p>Another cafe, later.</p><p id="end">The end.</p></body></html>"#;
+
+/// A two-chapter book (plus a non-linear notes page) with a table of
+/// contents (EPUB 3 nav, or EPUB 2 NCX when `ncx`), an image and links.
+/// Returns the PNG bytes of the image.
+pub fn write_reading_epub(path: &Path, ncx: bool) -> Vec<u8> {
+    let picture = png(16, 24);
+    let (version, toc_item, spine_toc) = if ncx {
+        (
+            "2.0",
+            r#"<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>"#,
+            r#" toc="ncx""#,
+        )
+    } else {
+        (
+            "3.0",
+            r#"<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>"#,
+            "",
+        )
+    };
+    let package = format!(
+        r#"<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="{version}" unique-identifier="uid">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:identifier id="uid">urn:uuid:reading</dc:identifier>
+    <dc:title>Reading</dc:title><dc:language>en</dc:language>
+  </metadata>
+  <manifest>
+    {toc_item}
+    <item id="c1" href="text/c1.xhtml" media-type="application/xhtml+xml"/>
+    <item id="notes" href="text/notes.xhtml" media-type="application/xhtml+xml"/>
+    <item id="c2" href="text/c2.xhtml" media-type="application/xhtml+xml"/>
+    <item id="pic" href="images/pic.png" media-type="image/png"/>
+  </manifest>
+  <spine{spine_toc}>
+    <itemref idref="c1"/><itemref idref="notes" linear="no"/><itemref idref="c2"/>
+  </spine>
+</package>"#
+    );
+    write_epub(
+        path,
+        &package,
+        &[
+            ("nav.xhtml", READING_NAV.as_bytes()),
+            ("toc.ncx", READING_NCX.as_bytes()),
+            ("text/c1.xhtml", READING_C1.as_bytes()),
+            ("text/notes.xhtml", READING_NOTES.as_bytes()),
+            ("text/c2.xhtml", READING_C2.as_bytes()),
+            ("images/pic.png", &picture),
+        ],
+    );
+    picture
+}

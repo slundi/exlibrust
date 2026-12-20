@@ -6,6 +6,7 @@ mod completion;
 mod form;
 mod input;
 mod logger;
+mod reader;
 mod worker;
 
 use std::{thread, time::Duration};
@@ -59,7 +60,8 @@ fn start(arguments: Arguments) -> Result<()> {
     );
     let library = Library::open_or_create(&config.library_path, config.library_mode)
         .with_context(|| format!("cannot open the library {}", config.library_path.display()))?;
-    let app = App::new(library.root().display().to_string());
+    let mut app = App::new(library.root().display().to_string());
+    app.set_reader_options(config.reader);
 
     let runtime = tokio::runtime::Runtime::new()?;
     // `ratatui::run` restores the terminal on exit and on panic.
@@ -70,6 +72,8 @@ fn start(arguments: Arguments) -> Result<()> {
             Picker::halfblocks()
         });
         log::info!("image protocol: {:?}", picker.protocol_type());
+        let size = terminal.size()?;
+        app.resize(size.width, size.height);
         runtime.block_on(event_loop(terminal, app, library, config, picker))
     });
     runtime.shutdown_timeout(SHUTDOWN_GRACE);

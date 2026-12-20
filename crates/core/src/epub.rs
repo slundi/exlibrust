@@ -1,6 +1,10 @@
-//! EPUB 2/3 reading with `rbook`: OPF metadata and cover.
+//! EPUB 2/3 reading with `rbook`: OPF metadata and cover (content reading
+//! is in [`epub_content`](crate::epub_content)).
 
-use std::path::{Path, PathBuf};
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+};
 
 use rbook::Epub;
 
@@ -11,8 +15,10 @@ use crate::{
 
 /// An EPUB opened for reading.
 pub struct EpubRecord {
-    path: PathBuf,
-    epub: Epub,
+    pub(crate) path: PathBuf,
+    pub(crate) epub: Epub,
+    /// Uncompressed size of each zip entry, by entry name.
+    pub(crate) sizes: HashMap<String, u64>,
 }
 
 impl EpubRecord {
@@ -48,6 +54,11 @@ impl EpubRecord {
                 max: limits.max_entry_size,
             });
         }
+        let sizes = archive
+            .entries()
+            .iter()
+            .map(|entry| (entry.name.clone(), entry.size))
+            .collect();
         // The zip check above also guarantees `path` is a file: rbook would
         // otherwise happily open a directory (unpacked EPUB).
         drop(archive);
@@ -57,6 +68,7 @@ impl EpubRecord {
         Ok(Self {
             path: path.to_path_buf(),
             epub,
+            sizes,
         })
     }
 

@@ -70,6 +70,13 @@ impl App {
                 self.requests.push(Request::CheckFiles);
             }
             (KeyCode::Char('r'), false) | (KeyCode::Char('l'), true) => self.reload(),
+            (KeyCode::Enter, false) => {
+                if let Some(book) = self.selected_book() {
+                    let text = format!("Opening {}…", display_title(book));
+                    self.requests.push(Request::Open(book.id));
+                    self.info(&text);
+                }
+            }
             (KeyCode::Char('?'), false) => self.mode = Mode::Help,
             _ => {}
         }

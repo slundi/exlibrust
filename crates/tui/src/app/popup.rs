@@ -18,6 +18,7 @@ use super::{
 const MAX_CANDIDATES: usize = 8;
 /// Content of the help popup.
 const ALL_KEYS: &[(&str, &str)] = &[
+    ("Enter", "read the selected book"),
     ("j k ↓ ↑", "move"),
     ("g G Home End", "first / last book"),
     ("PgDn PgUp ^d ^u", "page down / up"),
@@ -37,7 +38,7 @@ impl App {
     pub(super) fn render_popup(&self, frame: &mut Frame, area: Rect) {
         let width = area.width.saturating_sub(4);
         match &self.mode {
-            Mode::Browse | Mode::Search(_) => {}
+            Mode::Browse | Mode::Search(_) | Mode::Reader(_) => {}
             Mode::Import { input, candidates } => {
                 let shown = candidates.len().min(MAX_CANDIDATES);
                 let more = usize::from(candidates.len() > MAX_CANDIDATES);
@@ -84,7 +85,7 @@ impl App {
 }
 
 /// Clears `rect`, draws a titled border and returns the inner area.
-fn open_popup(frame: &mut Frame, rect: Rect, title: &'static str) -> Rect {
+pub(crate) fn open_popup(frame: &mut Frame, rect: Rect, title: &'static str) -> Rect {
     let block = Block::bordered().title(title.bold().cyan());
     let inner = block.inner(rect);
     frame.render_widget(Clear, rect);
@@ -93,7 +94,7 @@ fn open_popup(frame: &mut Frame, rect: Rect, title: &'static str) -> Rect {
 }
 
 /// A `width` × `height` rectangle centred in `area` (clamped to it).
-fn popup(area: Rect, width: u16, height: u16) -> Rect {
+pub(crate) fn popup(area: Rect, width: u16, height: u16) -> Rect {
     let [row] = Layout::vertical([Constraint::Length(height.min(area.height))])
         .flex(Flex::Center)
         .areas(area);

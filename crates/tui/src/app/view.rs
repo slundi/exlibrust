@@ -23,6 +23,7 @@ const LABEL_WIDTH: usize = 10;
 
 const BROWSE_KEYS: &[(&str, &str)] = &[
     ("q", "quit"),
+    ("Enter", "read"),
     ("?", "help"),
     ("/", "search"),
     ("i", "import"),
@@ -55,6 +56,10 @@ const FIELD_NAMES: [(FieldSet, &str); 8] = [
 impl App {
     /// Renders the current state.
     pub fn view(&self, frame: &mut Frame) {
+        if let Mode::Reader(reader) = &self.mode {
+            reader.render(frame);
+            return;
+        }
         let [main, status, help] = Layout::vertical([
             Constraint::Fill(1),
             Constraint::Length(1),
@@ -246,6 +251,7 @@ impl App {
             Mode::Edit(_) => EDIT_KEYS,
             Mode::ConfirmRemove { .. } => CONFIRM_KEYS,
             Mode::Help => HELP_KEYS,
+            Mode::Reader(_) => &[],
         }
     }
 }
@@ -356,7 +362,7 @@ fn detail_text(book: &Book) -> Text<'static> {
     Text::from(lines)
 }
 
-pub(super) fn render_input(frame: &mut Frame, prompt: &'static str, input: &Input, area: Rect) {
+pub(crate) fn render_input(frame: &mut Frame, prompt: &'static str, input: &Input, area: Rect) {
     let prompt_width = u16::try_from(prompt.chars().count()).unwrap_or(0);
     let (text, column) = input.visible(area.width.saturating_sub(prompt_width + 1));
     let line = Line::from(vec![prompt.bold().cyan(), text.into()]);
@@ -364,7 +370,7 @@ pub(super) fn render_input(frame: &mut Frame, prompt: &'static str, input: &Inpu
     frame.set_cursor_position(Position::new(area.x + prompt_width + column, area.y));
 }
 
-pub(super) fn key_hints(keys: &[(&'static str, &'static str)]) -> Line<'static> {
+pub(crate) fn key_hints(keys: &[(&'static str, &'static str)]) -> Line<'static> {
     let mut spans = vec![Span::from(" ")];
     for (key, action) in keys {
         spans.push(key.bold().cyan());

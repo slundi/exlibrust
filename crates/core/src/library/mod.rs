@@ -11,9 +11,10 @@ mod fields;
 mod files;
 mod import;
 mod layout;
+mod reading;
 mod schema;
 mod store;
-mod text;
+pub(crate) mod text;
 mod thumbnail;
 
 use std::{
@@ -28,6 +29,7 @@ pub use import::{
     Duplicate, DuplicateReason, ImportFailure, ImportOptions, ImportProgress, ImportReport,
     ImportStage,
 };
+pub use reading::{Bookmark, BookmarkId, Position, Progress};
 use rusqlite::{Connection, OptionalExtension};
 use store::{delete_orphans, parse_kind, read_book, to_f32};
 

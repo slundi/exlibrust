@@ -3,21 +3,24 @@
 //! (in [`view`]) renders the state.
 
 mod keys;
-mod popup;
-mod view;
+pub(crate) mod popup;
+pub(crate) mod view;
 
 use std::{
     cell::{Cell, RefCell},
     fmt, mem,
 };
 
-use exlibrust_core::{Book, BookId, BookQuery, BookSummary, ImportProgress, SortKey};
+use exlibrust_core::{
+    Book, BookId, BookQuery, BookSummary, ImportProgress, ReaderOptions, SortKey,
+};
 use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui_image::thread::ThreadProtocol;
 
 use crate::{
     form::EditForm,
     input::Input,
+    reader::{Outcome, Reader},
     worker::{Message, Request, Response},
 };
 
@@ -47,6 +50,10 @@ pub struct App {
     /// Visible rows, measured at render time.
     page: Cell<usize>,
     requests: Vec<Request>,
+    /// Terminal size (columns, rows), for the reader layout.
+    screen: (u16, u16),
+    /// Reader settings from the configuration.
+    reader_options: ReaderOptions,
 }
 
 /// What has the keyboard.
@@ -68,6 +75,8 @@ enum Mode {
     ConfirmRemove { id: BookId, title: String },
     /// Key help.
     Help,
+    /// A book open in the reader.
+    Reader(Box<Reader>),
 }
 
 /// Message shown in the status line.
@@ -104,6 +113,19 @@ impl App {
         app
     }
 
+    /// Sets the reader settings (from the configuration).
+    pub fn set_reader_options(&mut self, options: ReaderOptions) {
+        self.reader_options = options;
+    }
+
+    /// Records the terminal size; the reader re-flows to it.
+    pub fn resize(&mut self, columns: u16, rows: u16) {
+        self.screen = (columns, rows);
+        if let Mode::Reader(reader) = &mut self.mode {
+            reader.resize(self.screen);
+        }
+    }
+
     /// `true` once the user asked to leave.
     pub fn should_quit(&self) -> bool {
         self.should_quit
@@ -120,8 +142,9 @@ impl App {
             Message::Terminal(Event::Key(key)) if key.kind != KeyEventKind::Release => {
                 self.on_key_event(key);
             }
+            Message::Terminal(Event::Resize(columns, rows)) => self.resize(columns, rows),
             Message::Terminal(_) => {}
-            Message::InputClosed => self.should_quit = true,
+            Message::InputClosed => self.quit(),
             Message::Worker(response) => self.on_response(response),
         }
     }
@@ -135,7 +158,7 @@ impl App {
     /// Updates the state for a pressed key.
     pub fn on_key_event(&mut self, key: KeyEvent) {
         if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
-            self.should_quit = true;
+            self.quit();
             return;
         }
         match mem::take(&mut self.mode) {
@@ -145,11 +168,42 @@ impl App {
             Mode::Edit(form) => self.on_edit_key(form, key),
             Mode::ConfirmRemove { id, title } => self.on_confirm_key(id, title, key),
             Mode::Help => {}
+            Mode::Reader(mut reader) => {
+                let outcome = reader.on_key(key);
+                self.requests.extend(reader.take_requests());
+                if outcome == Outcome::Stay {
+                    self.mode = Mode::Reader(reader);
+                }
+            }
         }
+    }
+
+    /// Leaves the program, saving the reading position first.
+    fn quit(&mut self) {
+        if let Mode::Reader(reader) = &self.mode {
+            self.requests.push(reader.save_request());
+        }
+        self.should_quit = true;
     }
 
     /// Updates the state for a worker answer.
     pub fn on_response(&mut self, response: Response) {
+        let response = match &mut self.mode {
+            Mode::Reader(reader) => {
+                let unhandled = reader.on_response(response);
+                self.requests.extend(reader.take_requests());
+                match unhandled {
+                    Some(Response::Failed(message)) => {
+                        log::warn!("{message}");
+                        reader.error(&message);
+                        return;
+                    }
+                    Some(response) => response,
+                    None => return,
+                }
+            }
+            _ => response,
+        };
         match response {
             Response::Books { generation, books } if generation == self.generation => {
                 self.set_books(books);
@@ -225,6 +279,21 @@ impl App {
                     cover.protocol.update_resized_protocol(resized);
                 }
             }
+            Response::Opened(opened) => {
+                if matches!(self.mode, Mode::Browse | Mode::Search(_)) {
+                    self.status = None;
+                    let mut reader = Reader::new(*opened, self.screen, self.reader_options);
+                    self.requests.extend(reader.take_requests());
+                    self.mode = Mode::Reader(Box::new(reader));
+                }
+            }
+            // Late answers for a closed reader.
+            Response::Chapter { .. }
+            | Response::EpubImage { .. }
+            | Response::SearchResults { .. }
+            | Response::PageView { .. }
+            | Response::Thumbnail { .. }
+            | Response::Bookmarks { .. } => {}
             Response::Failed(message) => self.error(&message),
         }
     }
@@ -371,6 +440,8 @@ mod tests {
     }
 }
 
+#[cfg(test)]
+mod reader_tests;
 #[cfg(test)]
 mod render_tests;
 #[cfg(test)]

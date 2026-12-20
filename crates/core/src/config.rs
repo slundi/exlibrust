@@ -43,6 +43,11 @@ pub const TEMPLATE: &str = r#"# exlibrust configuration. Every key is optional; 
 # max_entries = 10000
 # max_entry_size = 268435456      # 256 MiB per page / image
 # max_metadata_size = 1048576     # 1 MiB per ComicInfo.xml
+
+[reader]
+# EPUB text column: maximum width and side margins, in terminal cells.
+# max_width = 80
+# margin = 2
 "#;
 
 /// Parsed configuration with defaults applied.
@@ -54,6 +59,8 @@ pub struct Config {
     pub library_mode: LibraryMode,
     /// Import settings (includes the [`Limits`](crate::Limits)).
     pub import: ImportOptions,
+    /// Reader settings.
+    pub reader: ReaderOptions,
 }
 
 impl Config {
@@ -67,6 +74,7 @@ impl Config {
             library_path: strategy()?.data_dir().join("library"),
             library_mode: LibraryMode::default(),
             import: ImportOptions::default(),
+            reader: ReaderOptions::default(),
         })
     }
 
@@ -143,7 +151,7 @@ impl Config {
         let ValueInner::Table(root) = value.as_ref() else {
             return Err(reader.error(value.span, "expected a table"));
         };
-        reader.only_keys(root, "", &["library", "import", "limits"])?;
+        reader.only_keys(root, "", &["library", "import", "limits", "reader"])?;
 
         if let Some(library) = reader.table(root, "library")? {
             reader.only_keys(library, "library.", &["path", "mode"])?;
@@ -185,7 +193,34 @@ impl Config {
                 current.max_metadata_size = value;
             }
         }
+        if let Some(reader_table) = reader.table(root, "reader")? {
+            reader.only_keys(reader_table, "reader.", &["max_width", "margin"])?;
+            if let Some(width) = reader.integer::<u16>(reader_table, "max_width", 20)? {
+                config.reader.max_width = width;
+            }
+            if let Some(margin) = reader.integer::<u16>(reader_table, "margin", 0)? {
+                config.reader.margin = margin;
+            }
+        }
         Ok(config)
+    }
+}
+
+/// Reader layout settings (`[reader]`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ReaderOptions {
+    /// Maximum width of the EPUB text column, in cells (at least 20).
+    pub max_width: u16,
+    /// Blank cells on each side of the text column.
+    pub margin: u16,
+}
+
+impl Default for ReaderOptions {
+    fn default() -> Self {
+        Self {
+            max_width: 80,
+            margin: 2,
+        }
     }
 }
 
@@ -355,6 +390,9 @@ mod tests {
             max_entries = 5
             max_entry_size = 1024
             max_metadata_size = 64
+            [reader]
+            max_width = 100
+            margin = 0
             "#,
         )
         .unwrap();
@@ -368,6 +406,13 @@ mod tests {
                 max_entries: 5,
                 max_entry_size: 1024,
                 max_metadata_size: 64
+            }
+        );
+        assert_eq!(
+            config.reader,
+            ReaderOptions {
+                max_width: 100,
+                margin: 0
             }
         );
     }
@@ -393,6 +438,8 @@ mod tests {
         assert!(error_message("[limits]\nmax_entries = \"many\"").contains("must be an integer"));
         assert!(error_message("[import]\nthumbnail_height = 99999999999").contains("too large"));
         assert!(error_message("[library\n").starts_with("1:"));
+        assert!(error_message("[reader]\nmax_width = 10").contains("at least 20"));
+        assert!(error_message("[reader]\nmargin = 70000").contains("too large"));
     }
 
     #[test]

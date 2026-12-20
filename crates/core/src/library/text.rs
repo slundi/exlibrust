@@ -41,7 +41,7 @@ pub(crate) fn normalise(text: &str) -> String {
 }
 
 /// ASCII replacement for common accented Latin letters (already lowercase).
-fn fold(character: char) -> Option<&'static str> {
+pub(crate) fn fold(character: char) -> Option<&'static str> {
     Some(match character {
         'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ą' => "a",
         'æ' => "ae",

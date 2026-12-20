@@ -37,7 +37,7 @@ etcetera = "0.11.0" # config / data directories (XDG on Linux, native on macOS /
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "gif", "webp"] }
 # Logging (library code uses the `log` facade only)
 log = "0.4.35"
-quick-xml = "0.42.0" # ComicInfo.xml (phase 1)
+quick-xml = { version = "0.42.0", features = ["escape-html"] } # ComicInfo.xml (phase 1), EPUB XHTML (phase 4)
 ratatui-image = { version = "12.0.0", default-features = false, features = ["crossterm", "tokio"] } # covers (phase 3); no chafa (C library)
 rayon = "1.12.0" # parallel metadata extraction on import
 rbook = { version = "0.7.13", default-features = false, features = ["threadsafe"] } # EPUB (phase 1)

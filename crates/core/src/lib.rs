@@ -21,7 +21,9 @@ mod archive;
 pub mod comic;
 mod comic_info;
 pub mod config;
+pub mod document;
 pub mod epub;
+pub mod epub_content;
 pub mod error;
 pub mod format;
 pub mod isbn;
@@ -31,18 +33,21 @@ pub mod metadata;
 pub mod provider;
 pub mod record;
 pub mod sort;
+mod xhtml;
 
 pub use comic::{ComicRecord, Page};
 pub use comic_info::ReadingDirection;
-pub use config::Config;
+pub use config::{Config, ReaderOptions};
+pub use document::{Block, BlockKind, Document, DocumentMatch, Inline, TableRow, TextStyle};
 pub use epub::EpubRecord;
+pub use epub_content::{Chapter, SearchHit, TocEntry, reading_fraction};
 pub use error::{Error, Result};
 pub use format::BookFormat;
 pub use isbn::Isbn;
 pub use library::{
-    Book, BookFile, BookId, BookQuery, BookSummary, Duplicate, DuplicateReason, FieldSet,
-    FileCheck, ImportFailure, ImportOptions, ImportProgress, ImportReport, ImportStage, Library,
-    LibraryMode, RemoveFiles, SortKey,
+    Book, BookFile, BookId, BookQuery, BookSummary, Bookmark, BookmarkId, Duplicate,
+    DuplicateReason, FieldSet, FileCheck, ImportFailure, ImportOptions, ImportProgress,
+    ImportReport, ImportStage, Library, LibraryMode, Position, Progress, RemoveFiles, SortKey,
 };
 pub use limits::Limits;
 pub use metadata::{BookMetadata, Cover, MediaKind};

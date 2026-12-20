@@ -27,6 +27,10 @@ values can also be given as `--library=DIR`.
 | Log           | `~/.local/state/exlibrust/exlibrust.log` | the cache folder on macOS / Windows             |
 | Catalogue     | `<library>/.exlibrust/library.db`        | SQLite; cover thumbnails in `.exlibrust/covers` |
 
+Reading positions and bookmarks are stored in the catalogue. The `[reader]` section of the
+configuration sets the EPUB text column: `max_width` (cells, default 80) and `margin` (cells on each
+side, default 2).
+
 macOS and Windows use their native folders (`~/Library/…`, `%APPDATA%\…`).
 
 ## Keys
@@ -35,6 +39,7 @@ Press `?` in the application for the same list.
 
 | Key                             | Action                                                                                 |
 | ------------------------------- | -------------------------------------------------------------------------------------- |
+| `Enter`                         | Read the selected book                                                                 |
 | `j` `k` `↓` `↑`                 | Move                                                                                   |
 | `g` `G` `Home` `End`            | First / last book                                                                      |
 | `PgDn` `PgUp` `Ctrl-d` `Ctrl-u` | Page down / up                                                                         |
@@ -51,6 +56,36 @@ Press `?` in the application for the same list.
 In the edit form, `Tab` / `↓` and `Shift-Tab` / `↑` move between fields, `Enter` saves and `Esc`
 cancels; authors and tags are separated by `;`. Text inputs support the usual readline shortcuts
 (`Ctrl-a`, `Ctrl-e`, `Ctrl-u`, `Ctrl-k`, `Ctrl-w`).
+
+### Reader
+
+`q` or `Esc` goes back to the library; the position is saved (also on `Ctrl-c`) and restored the
+next time the book is opened. `?` shows the keys.
+
+| EPUB key                       | Action                                                            |
+| ------------------------------ | ----------------------------------------------------------------- |
+| `Space` `l` `j` `→` `↓` `PgDn` | Next page (continues into the next chapter)                       |
+| `h` `k` `←` `↑` `PgUp` `⌫`     | Previous page                                                     |
+| `]` `[`                        | Next / previous chapter                                           |
+| `g` `G` `Home` `End`           | Start / end of the book                                           |
+| `t`                            | Table of contents (`Enter` jumps)                                 |
+| `/` `n` `N`                    | Search the book (accents and case ignored), next / previous match |
+| `m` `b`                        | Add a bookmark / list bookmarks (`Enter` jumps, `d` removes)      |
+| `+` `-`                        | Wider / narrower text column                                      |
+
+| Comic key          | Action                                                          |
+| ------------------ | --------------------------------------------------------------- |
+| `Space` `PgDn` `→` | Next page (`←` in manga order)                                  |
+| `PgUp` `⌫` `←`     | Previous page (`→` in manga order)                              |
+| `j` `k` `↓` `↑`    | Scroll the zoomed page, or turn the page at the edge            |
+| `h` `l`            | Scroll sideways                                                 |
+| `f`                | Fit page / width / height                                       |
+| `+` `-` `0`        | Zoom in / out / reset                                           |
+| `d`                | Double pages (the cover and landscape pages stay alone)         |
+| `r`                | Toggle manga order (right to left), detected from ComicInfo.xml |
+| `t`                | Thumbnail strip                                                 |
+| `g` `Home` `End`   | Go to a page number / first / last page                         |
+| `m` `b`            | Add a bookmark / list bookmarks                                 |
 
 Headless sub-commands (`import`, `list`, `info`, `fetch-metadata`, `send`) are planned for phase 7
 of the [roadmap](Roadmap.md).
