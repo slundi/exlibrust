@@ -50,7 +50,7 @@ exlibrust send --device kobo 12 15
 ```
 
 `list` and `info` need an existing library; JSON field names are stable (`id`, `title`, `authors`,
-`series`, `series_index`, `language`, `kind`, `format`, `missing`; `info` adds `publisher`, `isbn`,
+`series`, `series_index`, `language`, `kind`, `format`, `missing`; `info` adds `publisher`, `year`, `isbn`,
 `tags`, `synopsis`, `locked`, `has_cover`, `added_at`, `updated_at`, `progress` and `files`).
 
 Fetching metadata from online databases (`fetch-metadata`) comes with phase 5 of the

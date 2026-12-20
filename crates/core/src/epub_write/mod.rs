@@ -20,7 +20,7 @@ use crate::{
 };
 
 /// Replaces the metadata of the EPUB at `path` (title, authors, language,
-/// publisher, ISBN, synopsis, tags, series) with `metadata`. Fields that are
+/// publisher, publication year, ISBN, synopsis, tags, series) with `metadata`. Fields that are
 /// `None` keep the title and language of the file (both are required) and
 /// remove the others. Other elements (identifiers, contributors, cover…)
 /// are kept; EPUB 3's `dcterms:modified` is updated.

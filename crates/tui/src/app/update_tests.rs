@@ -36,6 +36,7 @@ pub(super) fn book(id: i64) -> Book {
             series: Some("Dune".into()),
             series_index: Some(1.0),
             tags: vec!["sf".into()],
+            year: None,
         },
         media_kind: MediaKind::Manga,
         files: vec![BookFile {

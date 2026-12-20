@@ -24,6 +24,7 @@ const MIGRATIONS: &[&str] = &[
         isbn         TEXT,
         language     TEXT,
         publisher    TEXT,
+        year         INTEGER,
         series       TEXT,
         series_index REAL,
         media_kind   TEXT NOT NULL CHECK (media_kind IN ('book', 'comic', 'manga')),

@@ -123,3 +123,30 @@ fn test_cover_is_drawn_after_background_resize() {
         "cover dropped with the selection"
     );
 }
+
+#[test]
+fn test_detail_shows_the_year_and_its_lock() {
+    let mut app = loaded();
+    let mut dated = book(1);
+    dated.metadata.year = Some(1965);
+    dated.locked |= exlibrust_core::FieldSet::YEAR;
+    app.on_message(Message::Worker(Response::Book {
+        book: Box::new(dated),
+        cover: None,
+    }));
+    let rendered = screen(&app, 120, 30);
+    assert!(rendered.contains("1965"), "{rendered}");
+    assert!(
+        rendered.contains("title, year, tags"),
+        "locked fields: {rendered}"
+    );
+
+    app.on_message(Message::Worker(Response::Book {
+        book: Box::new(book(1)),
+        cover: None,
+    }));
+    assert!(
+        !screen(&app, 120, 30).contains("Year"),
+        "no empty year line"
+    );
+}

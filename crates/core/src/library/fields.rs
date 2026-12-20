@@ -31,8 +31,10 @@ impl FieldSet {
     pub const SERIES: Self = Self(1 << 6);
     /// `tags`.
     pub const TAGS: Self = Self(1 << 7);
+    /// `year`.
+    pub const YEAR: Self = Self(1 << 8);
     /// Every field.
-    pub const ALL: Self = Self((1 << 8) - 1);
+    pub const ALL: Self = Self((1 << 9) - 1);
 
     /// `true` if every field of `other` is in `self`.
     #[must_use]
@@ -85,6 +87,7 @@ impl FieldSet {
             Self::SERIES,
         );
         mark(old.tags != new.tags, Self::TAGS);
+        mark(old.year != new.year, Self::YEAR);
         changed
     }
 }
@@ -142,5 +145,17 @@ mod tests {
             FieldSet::TITLE | FieldSet::SERIES | FieldSet::TAGS
         );
         assert_eq!(FieldSet::changed(&old, &old), FieldSet::EMPTY);
+    }
+
+    #[test]
+    fn test_changed_includes_year_and_all_contains_it() {
+        let old = BookMetadata::default();
+        let new = BookMetadata {
+            year: Some(1965),
+            ..Default::default()
+        };
+        assert_eq!(FieldSet::changed(&old, &new), FieldSet::YEAR);
+        assert!(FieldSet::ALL.contains(FieldSet::YEAR));
+        assert_eq!(FieldSet::from_bits(FieldSet::YEAR.bits()), FieldSet::YEAR);
     }
 }

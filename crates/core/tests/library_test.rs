@@ -660,3 +660,52 @@ fn test_summaries_carry_the_language() {
         .unwrap();
     assert_eq!(berserk.language, None, "ComicInfo without LanguageISO");
 }
+
+#[test]
+fn test_year_is_imported_merged_and_locked() {
+    let dir = TempDir::new();
+    let source = dir.join("dated.epub");
+    let metadata = r#"
+    <dc:identifier id="uid">urn:uuid:dated</dc:identifier>
+    <dc:title>Dated</dc:title>
+    <dc:date>1969-05-01</dc:date>"#;
+    common::write_epub(&source, &common::opf("3.0", metadata, ""), &[]);
+    let mut library = Library::create(&dir.join("library"), LibraryMode::Referenced).unwrap();
+    import(&mut library, &[source], &ImportOptions::default());
+    let id = book_id(&library, "Dated");
+    assert_eq!(library.book(id).unwrap().metadata.year, Some(1969));
+
+    let incoming = BookMetadata {
+        year: Some(1970),
+        ..Default::default()
+    };
+    assert_eq!(
+        library.merge_metadata(id, &incoming).unwrap(),
+        FieldSet::YEAR
+    );
+    assert_eq!(library.book(id).unwrap().metadata.year, Some(1970));
+    assert_eq!(
+        library
+            .merge_metadata(id, &BookMetadata::default())
+            .unwrap(),
+        FieldSet::EMPTY,
+        "an empty year never clears the current one"
+    );
+
+    let mut edited = library.book(id).unwrap().metadata;
+    edited.year = Some(1965);
+    library.set_metadata(id, &edited, FieldSet::YEAR).unwrap();
+    let book = library.book(id).unwrap();
+    assert_eq!(book.metadata.year, Some(1965));
+    assert!(book.locked.contains(FieldSet::YEAR));
+    let incoming = BookMetadata {
+        year: Some(2000),
+        ..Default::default()
+    };
+    assert_eq!(
+        library.merge_metadata(id, &incoming).unwrap(),
+        FieldSet::EMPTY,
+        "locked"
+    );
+    assert_eq!(library.book(id).unwrap().metadata.year, Some(1965));
+}

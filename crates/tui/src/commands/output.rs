@@ -179,6 +179,13 @@ pub fn book_text(book: &Book, progress: Option<&Progress>) -> String {
     field("Language", metadata.language.clone().unwrap_or_default());
     field("Publisher", metadata.publisher.clone().unwrap_or_default());
     field(
+        "Year",
+        metadata
+            .year
+            .map(|year| year.to_string())
+            .unwrap_or_default(),
+    );
+    field(
         "ISBN",
         metadata
             .isbn
@@ -244,6 +251,7 @@ pub fn book_json(book: &Book, progress: Option<&Progress>) -> Json {
         ("kind", kind_json(book.media_kind)),
         ("language", metadata.language.clone().into()),
         ("publisher", metadata.publisher.clone().into()),
+        ("year", metadata.year.map(i64::from).into()),
         (
             "isbn",
             metadata

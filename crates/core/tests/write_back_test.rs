@@ -43,6 +43,7 @@ fn edited() -> BookMetadata {
         series: Some("Saga".into()),
         series_index: Some(2.0),
         tags: vec!["fantasy".into(), "adventure".into()],
+        year: Some(2003),
     }
 }
 

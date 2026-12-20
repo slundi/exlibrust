@@ -12,14 +12,29 @@ use ratatui::{
 
 use crate::{input::Input, theme::Themed};
 
+/// Input indices, in display order.
+mod index {
+    pub const TITLE: usize = 0;
+    pub const AUTHORS: usize = 1;
+    pub const SERIES: usize = 2;
+    pub const NUMBER: usize = 3;
+    pub const LANGUAGE: usize = 4;
+    pub const PUBLISHER: usize = 5;
+    pub const YEAR: usize = 6;
+    pub const ISBN: usize = 7;
+    pub const TAGS: usize = 8;
+    pub const SYNOPSIS: usize = 9;
+}
+
 /// Field labels, in display order, and the lock bit each one maps to.
-const FIELDS: [(&str, FieldSet); 9] = [
+const FIELDS: [(&str, FieldSet); 10] = [
     ("Title", FieldSet::TITLE),
     ("Authors", FieldSet::AUTHORS),
     ("Series", FieldSet::SERIES),
     ("Number", FieldSet::SERIES),
     ("Language", FieldSet::LANGUAGE),
     ("Publisher", FieldSet::PUBLISHER),
+    ("Year", FieldSet::YEAR),
     ("ISBN", FieldSet::ISBN),
     ("Tags", FieldSet::TAGS),
     ("Synopsis", FieldSet::SYNOPSIS),
@@ -76,6 +91,10 @@ impl EditForm {
             text(&metadata.language),
             text(&metadata.publisher),
             metadata
+                .year
+                .map(|year| year.to_string())
+                .unwrap_or_default(),
+            metadata
                 .isbn
                 .as_ref()
                 .map(|isbn| isbn.as_isbn13().to_owned())
@@ -128,12 +147,12 @@ impl EditForm {
     ///
     /// # Errors
     ///
-    /// A message for an invalid number or ISBN.
+    /// A message for an invalid number, year or ISBN.
     pub fn metadata(&self) -> Result<BookMetadata, String> {
         let mut metadata = self.original.clone();
-        let edited = |index: usize| -> Option<&str> {
-            let value = self.inputs[index].value();
-            (value != self.initial[index]).then_some(value.trim())
+        let edited = |position: usize| -> Option<&str> {
+            let value = self.inputs[position].value();
+            (value != self.initial[position]).then_some(value.trim())
         };
         let text = |value: &str| (!value.is_empty()).then(|| value.to_owned());
         let list = |value: &str| -> Vec<String> {
@@ -144,34 +163,37 @@ impl EditForm {
                 .map(str::to_owned)
                 .collect()
         };
-        if let Some(value) = edited(0) {
+        if let Some(value) = edited(index::TITLE) {
             metadata.title = text(value);
         }
-        if let Some(value) = edited(1) {
+        if let Some(value) = edited(index::AUTHORS) {
             metadata.authors = list(value);
         }
-        if let Some(value) = edited(2) {
+        if let Some(value) = edited(index::SERIES) {
             metadata.series = text(value);
         }
-        if let Some(value) = edited(3) {
+        if let Some(value) = edited(index::NUMBER) {
             metadata.series_index = parse_number(value)?;
         }
-        if let Some(value) = edited(4) {
+        if let Some(value) = edited(index::LANGUAGE) {
             metadata.language = text(value);
         }
-        if let Some(value) = edited(5) {
+        if let Some(value) = edited(index::PUBLISHER) {
             metadata.publisher = text(value);
         }
-        if let Some(value) = edited(6) {
+        if let Some(value) = edited(index::YEAR) {
+            metadata.year = parse_year(value)?;
+        }
+        if let Some(value) = edited(index::ISBN) {
             metadata.isbn = match text(value) {
                 Some(isbn) => Some(Isbn::parse(&isbn).map_err(|error| format!("ISBN: {error}"))?),
                 None => None,
             };
         }
-        if let Some(value) = edited(7) {
+        if let Some(value) = edited(index::TAGS) {
             metadata.tags = list(value);
         }
-        if let Some(value) = edited(8) {
+        if let Some(value) = edited(index::SYNOPSIS) {
             metadata.synopsis = text(value);
         }
         Ok(metadata)
@@ -226,6 +248,17 @@ impl EditForm {
     /// Height of the popup needed to show every field.
     pub fn height(&self) -> u16 {
         u16::try_from(self.inputs.len()).unwrap_or(u16::MAX) + 4
+    }
+}
+
+/// Parses a publication year (`1965`); empty means none.
+fn parse_year(value: &str) -> Result<Option<i32>, String> {
+    if value.is_empty() {
+        return Ok(None);
+    }
+    match value.parse::<i32>() {
+        Ok(year) if (1000..=9999).contains(&year) => Ok(Some(year)),
+        _ => Err(format!("Year: \"{value}\" is not a year (1000 to 9999)")),
     }
 }
 
@@ -300,15 +333,15 @@ mod tests {
     #[test]
     fn test_edited_fields_are_parsed_and_locked() {
         let mut form = EditForm::new(&book());
-        focus(&mut form, 1);
+        focus(&mut form, index::AUTHORS);
         clear(&mut form);
         type_text(&mut form, "Herbert, Frank ;  Brian Herbert;");
-        focus(&mut form, 3);
+        focus(&mut form, index::NUMBER);
         clear(&mut form);
         type_text(&mut form, "1,5");
-        focus(&mut form, 7);
+        focus(&mut form, index::TAGS);
         clear(&mut form);
-        focus(&mut form, 6);
+        focus(&mut form, index::ISBN);
         clear(&mut form);
         let FormAction::Save { metadata, lock, .. } = form.on_key(KeyEvent::from(KeyCode::Enter))
         else {
@@ -326,7 +359,7 @@ mod tests {
     #[test]
     fn test_invalid_values_keep_the_form_open() {
         let mut form = EditForm::new(&book());
-        focus(&mut form, 6);
+        focus(&mut form, index::ISBN);
         type_text(&mut form, "0");
         assert_eq!(
             form.on_key(KeyEvent::from(KeyCode::Enter)),
@@ -336,7 +369,7 @@ mod tests {
         type_text(&mut form, "x");
         assert!(form.error.is_none(), "typing clears the error");
         clear(&mut form);
-        focus(&mut form, 3);
+        focus(&mut form, index::NUMBER);
         clear(&mut form);
         type_text(&mut form, "-2");
         form.on_key(KeyEvent::from(KeyCode::Enter));
@@ -351,11 +384,55 @@ mod tests {
     fn test_focus_wraps_both_ways() {
         let mut form = EditForm::new(&book());
         form.on_key(KeyEvent::from(KeyCode::Up));
-        assert_eq!(form.focus, 8);
+        assert_eq!(form.focus, index::SYNOPSIS);
         form.on_key(KeyEvent::from(KeyCode::Down));
         assert_eq!(form.focus, 0);
         form.on_key(KeyEvent::from(KeyCode::BackTab));
-        assert_eq!(form.focus, 8);
+        assert_eq!(form.focus, index::SYNOPSIS);
+    }
+
+    #[test]
+    fn test_year_is_edited_and_locked() {
+        let mut form = EditForm::new(&book());
+        focus(&mut form, index::YEAR);
+        type_text(&mut form, "1965");
+        let FormAction::Save { metadata, lock, .. } = form.on_key(KeyEvent::from(KeyCode::Enter))
+        else {
+            panic!("expected a save");
+        };
+        assert_eq!(metadata.year, Some(1965));
+        assert_eq!(lock, FieldSet::YEAR);
+
+        let mut dated = book();
+        dated.metadata.year = Some(1965);
+        let mut form = EditForm::new(&dated);
+        focus(&mut form, index::YEAR);
+        clear(&mut form);
+        let FormAction::Save { metadata, .. } = form.on_key(KeyEvent::from(KeyCode::Enter)) else {
+            panic!("expected a save");
+        };
+        assert_eq!(metadata.year, None, "cleared");
+    }
+
+    #[test]
+    fn test_invalid_year_keeps_the_form_open() {
+        let mut form = EditForm::new(&book());
+        focus(&mut form, index::YEAR);
+        type_text(&mut form, "65");
+        assert_eq!(
+            form.on_key(KeyEvent::from(KeyCode::Enter)),
+            FormAction::Continue
+        );
+        assert!(form.error.as_deref().unwrap().starts_with("Year:"));
+    }
+
+    #[test]
+    fn test_parse_year() {
+        assert_eq!(parse_year(""), Ok(None));
+        assert_eq!(parse_year("1965"), Ok(Some(1965)));
+        for invalid in ["999", "10000", "-1965", "1965-08", "year"] {
+            assert!(parse_year(invalid).is_err(), "{invalid}");
+        }
     }
 
     #[test]
@@ -369,7 +446,7 @@ mod tests {
     #[test]
     fn test_render_shows_fields_locks_and_errors() {
         let mut form = EditForm::new(&book());
-        let mut terminal = Terminal::new(TestBackend::new(60, 14)).unwrap();
+        let mut terminal = Terminal::new(TestBackend::new(60, 15)).unwrap();
         let draw = |terminal: &mut Terminal<TestBackend>, form: &EditForm| {
             terminal
                 .draw(|frame| form.render(frame, frame.area()))
@@ -389,8 +466,8 @@ mod tests {
         assert!(screen.contains("Frank Herbert"));
         assert!(screen.contains("Line one. Line two."));
         assert!(screen.contains("locked field"));
-        assert_eq!(form.height(), 13);
-        focus(&mut form, 3);
+        assert_eq!(form.height(), 14);
+        focus(&mut form, index::NUMBER);
         type_text(&mut form, "x");
         form.on_key(KeyEvent::from(KeyCode::Enter));
         assert!(draw(&mut terminal, &form).contains("is not a positive number"));

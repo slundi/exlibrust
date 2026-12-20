@@ -115,8 +115,10 @@ ones; global options go before the sub-command (phase 7).
       collection + calibre metas), everything else kept (other identifiers, contributors, cover,
       unknown metas), other entries copied byte for byte, temp file + rename, new size and hash recorded;
       the TUI asks before writing (`w`, and after saving an edit)
-- [ ] Publication year (OPF `dc:date`, ComicInfo `Year`): new metadata field + schema migration, needed
-      by `<year>` in rename patterns
+- [x] Publication year (`BookMetadata::year`): read from the OPF publication `dc:date` and ComicInfo
+      `Year` (calibre's `0101` and ComicInfo's `-1` mean unknown), stored in the `books` table (no
+      migration: unreleased schema), lockable, edited in the form, shown in the detail pane and `info`,
+      written back as `dc:date` (a full date of the same year is kept)
 - [ ] File renamer from a configured pattern (`[library] pattern`): placeholders `<author>`, `<title>`,
       `<saga>` (series), `<number>`, `<year>`, `<language>`, `<publisher>`, `/` for folders; optional
       groups vanish when their field is empty; sanitized like today's layout; collisions resolved

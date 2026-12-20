@@ -13,7 +13,7 @@ use quick_xml::{
     events::{BytesStart, BytesText, Event},
 };
 
-use crate::{BookMetadata, Isbn};
+use crate::{BookMetadata, Isbn, metadata::parse_year};
 
 /// Indentation of added elements when the document has none to copy.
 const INDENT: &str = "\n    ";
@@ -30,6 +30,16 @@ enum Action {
     Drop,
     /// Keep the element with new text.
     Replace(String),
+}
+
+/// What the existing children tell about the managed values to add.
+#[derive(Debug, Default)]
+struct Found {
+    /// The ISBN was written in place, into the package's unique identifier.
+    isbn_written: bool,
+    /// Text of a dropped publication date of the book's year, re-added
+    /// instead of the bare year so a full date survives.
+    date: Option<String>,
 }
 
 /// Facts from `<package>`.
@@ -137,7 +147,7 @@ impl Edit<'_> {
             .last()
             .and_then(|child| child.leading.iter().rev().find_map(whitespace))
             .unwrap_or_else(|| INDENT.to_owned());
-        let (actions, isbn_written) = self.actions(&children);
+        let (actions, found) = self.actions(&children);
         let end = end.unwrap_or_else(|| Event::End(start.to_end().into_owned()));
         write(writer, Event::Start(start))?;
         for (child, action) in children.into_iter().zip(actions) {
@@ -174,7 +184,7 @@ impl Edit<'_> {
                 }
             }
         }
-        for element in self.additions(&meta_prefix, isbn_written) {
+        for element in self.additions(&meta_prefix, &found) {
             writer.get_mut().extend_from_slice(indent.as_bytes());
             writer.get_mut().extend_from_slice(element.as_bytes());
         }
@@ -187,9 +197,8 @@ impl Edit<'_> {
         write(writer, end)
     }
 
-    /// What to do with each child, and whether the ISBN was written in
-    /// place (into the package's unique identifier).
-    fn actions(&self, children: &[Child]) -> (Vec<Action>, bool) {
+    /// What to do with each child, and what it found about the values to add.
+    fn actions(&self, children: &[Child]) -> (Vec<Action>, Found) {
         let metadata = self.metadata;
         let namespaces = self.namespaces;
         // Refinements (EPUB 3): target id → (property, value).
@@ -211,7 +220,7 @@ impl Edit<'_> {
                 .map(|(_, value)| (*value).to_owned())
         };
 
-        let mut isbn_written = false;
+        let mut found = Found::default();
         let mut actions: Vec<Action> = children
             .iter()
             .map(|child| {
@@ -228,12 +237,14 @@ impl Edit<'_> {
                     keep_unless(metadata.language.is_some())
                 } else if dc("publisher") || dc("description") || dc("subject") {
                     Action::Drop
+                } else if dc("date") {
+                    self.date_action(child, &mut found)
                 } else if dc("identifier") && Isbn::parse(child.text.trim()).is_ok() {
                     let unique = child.id().is_some()
                         && child.id() == self.package.unique_identifier.as_deref();
                     match (&metadata.isbn, unique) {
                         (Some(isbn), true) => {
-                            isbn_written = true;
+                            found.isbn_written = true;
                             let urn = child
                                 .text
                                 .trim()
@@ -272,7 +283,31 @@ impl Edit<'_> {
                 *action = Action::Drop;
             }
         }
-        (actions, isbn_written)
+        (actions, found)
+    }
+
+    /// Publication dates (EPUB 3's only `dc:date`; EPUB 2 without
+    /// `opf:event` or with `opf:event="publication"`) are dropped and one is
+    /// added with the other managed elements, so writing twice gives the same
+    /// document; the first one of the book's year is remembered to keep its
+    /// full date. Other events (modification…) are kept.
+    fn date_action(&self, child: &Child, found: &mut Found) -> Action {
+        let publication = child
+            .attribute_local("event")
+            .is_none_or(|event| event.trim().eq_ignore_ascii_case("publication"));
+        if !publication {
+            return Action::Keep;
+        }
+        let text = child.text.trim();
+        if found.date.is_none()
+            && self
+                .metadata
+                .year
+                .is_some_and(|year| parse_year(text) == Some(year))
+        {
+            found.date = Some(text.to_owned());
+        }
+        Action::Drop
     }
 
     fn meta_action(
@@ -300,7 +335,7 @@ impl Edit<'_> {
     }
 
     /// New elements, as markup.
-    fn additions(&self, meta: &str, isbn_written: bool) -> Vec<String> {
+    fn additions(&self, meta: &str, found: &Found) -> Vec<String> {
         let metadata = self.metadata;
         let dc = self.namespaces.dc.first().map_or("dc", String::as_str);
         let element =
@@ -331,7 +366,11 @@ impl Edit<'_> {
         if let Some(publisher) = &metadata.publisher {
             added.push(element("publisher", publisher));
         }
-        if let Some(isbn) = metadata.isbn.as_ref().filter(|_| !isbn_written) {
+        if let Some(year) = metadata.year {
+            let date = found.date.clone().unwrap_or_else(|| year.to_string());
+            added.push(element("date", &date));
+        }
+        if let Some(isbn) = metadata.isbn.as_ref().filter(|_| !found.isbn_written) {
             added.push(element(
                 "identifier",
                 &format!("urn:isbn:{}", isbn.as_isbn13()),

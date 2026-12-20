@@ -211,3 +211,50 @@ fn test_epub_entry_size_limit_is_enforced_before_parsing() {
         }
     ));
 }
+
+#[test]
+fn test_publication_year_comes_from_the_publication_date() {
+    let dir = TempDir::new();
+    let epub2 = dir.join("dated2.epub");
+    let metadata = r#"
+    <dc:identifier id="uid">urn:uuid:dated</dc:identifier>
+    <dc:title>Dated</dc:title>
+    <dc:date opf:event="modification">2020-01-01</dc:date>
+    <dc:date opf:event="publication">1969-05-01</dc:date>"#;
+    write_epub(&epub2, &opf("2.0", metadata, ""), &[]);
+    let year = EpubRecord::open(&epub2).unwrap().metadata().unwrap().year;
+    assert_eq!(year, Some(1969));
+
+    let epub3 = dir.join("dated3.epub");
+    let metadata = r#"
+    <dc:identifier id="uid">urn:uuid:dated</dc:identifier>
+    <dc:title>Dated</dc:title>
+    <dc:date>2001-09-11T00:00:00Z</dc:date>"#;
+    write_epub(&epub3, &opf("3.0", metadata, ""), &[]);
+    let year = EpubRecord::open(&epub3).unwrap().metadata().unwrap().year;
+    assert_eq!(year, Some(2001));
+}
+
+#[test]
+fn test_unknown_publication_dates_give_no_year() {
+    let dir = TempDir::new();
+    let calibre = dir.join("calibre.epub");
+    let metadata = r#"
+    <dc:identifier id="uid">urn:uuid:undated</dc:identifier>
+    <dc:title>Undated</dc:title>
+    <dc:date>0101-01-01T00:00:00+00:00</dc:date>"#;
+    write_epub(&calibre, &opf("3.0", metadata, ""), &[]);
+    assert_eq!(
+        EpubRecord::open(&calibre).unwrap().metadata().unwrap().year,
+        None,
+        "calibre's undefined date"
+    );
+
+    let full = dir.join("full.epub");
+    write_full_epub3(&full);
+    assert_eq!(
+        EpubRecord::open(&full).unwrap().metadata().unwrap().year,
+        None,
+        "no dc:date"
+    );
+}

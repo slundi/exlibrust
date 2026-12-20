@@ -63,12 +63,13 @@ const DEVICE_KEYS: &[(&str, &str)] = &[
     ("Esc", "close"),
 ];
 /// Field names for the "Locked" line of the detail pane.
-pub(crate) const FIELD_NAMES: [(FieldSet, &str); 8] = [
+pub(crate) const FIELD_NAMES: [(FieldSet, &str); 9] = [
     (FieldSet::TITLE, "title"),
     (FieldSet::AUTHORS, "authors"),
     (FieldSet::SERIES, "series"),
     (FieldSet::LANGUAGE, "language"),
     (FieldSet::PUBLISHER, "publisher"),
+    (FieldSet::YEAR, "year"),
     (FieldSet::ISBN, "ISBN"),
     (FieldSet::TAGS, "tags"),
     (FieldSet::SYNOPSIS, "synopsis"),
@@ -365,6 +366,13 @@ fn detail_text(book: &Book) -> Text<'static> {
     field("Kind", media_kind_name(book.media_kind).to_owned());
     field("Language", metadata.language.clone().unwrap_or_default());
     field("Publisher", metadata.publisher.clone().unwrap_or_default());
+    field(
+        "Year",
+        metadata
+            .year
+            .map(|year| year.to_string())
+            .unwrap_or_default(),
+    );
     field(
         "ISBN",
         metadata

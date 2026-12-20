@@ -12,7 +12,7 @@ use quick_xml::{
     events::{BytesRef, Event},
 };
 
-use crate::{BookMetadata, Isbn, MediaKind};
+use crate::{BookMetadata, Isbn, MediaKind, metadata::parse_year};
 
 /// Page turning direction of a comic.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -145,6 +145,7 @@ impl ComicInfo {
             series_index: number.and_then(|number| number.parse().ok()),
             series,
             tags,
+            year: self.get("Year").and_then(parse_year),
         }
     }
 }
@@ -167,6 +168,7 @@ mod tests {
   <Title>The Black Swordsman</Title>
   <Series>Berserk</Series>
   <Number>1</Number>
+  <Year>1990</Year>
   <Summary>Guts &amp; Puck &#8212; part one.</Summary>
   <Writer>Kentaro Miura</Writer>
   <Penciller>Kentaro Miura</Penciller>
@@ -194,6 +196,7 @@ mod tests {
         assert_eq!(metadata.publisher.as_deref(), Some("Hakusensha"));
         assert_eq!(metadata.tags, ["Dark Fantasy", "Action", "Seinen"]);
         assert_eq!(metadata.language.as_deref(), Some("ja"));
+        assert_eq!(metadata.year, Some(1990));
         assert_eq!(metadata.isbn.unwrap().as_isbn13(), "9781593070205");
         assert_eq!(info.media_kind(), MediaKind::Manga);
         assert_eq!(info.reading_direction(), ReadingDirection::RightToLeft);
@@ -232,12 +235,13 @@ mod tests {
     #[test]
     fn test_invalid_gtin_and_number_are_ignored() {
         let info = ComicInfo::parse(
-            "<ComicInfo><GTIN>12345</GTIN><Number>Special</Number><Title>X</Title></ComicInfo>",
+            "<ComicInfo><GTIN>12345</GTIN><Number>Special</Number><Year>-1</Year><Title>X</Title></ComicInfo>",
         )
         .unwrap();
         let metadata = info.to_metadata();
         assert_eq!(metadata.isbn, None);
         assert_eq!(metadata.series_index, None);
+        assert_eq!(metadata.year, None);
     }
 
     #[test]

@@ -8,7 +8,7 @@ use std::{
 };
 
 use exlibrust_core::{
-    BookFormat, BookId, BookQuery, Config, Device, DeviceProfile, ImportOptions, Library,
+    BookFormat, BookId, BookQuery, Config, Device, DeviceProfile, FieldSet, ImportOptions, Library,
     LibraryMode, Limits, Position, SendOptions, SortKey,
 };
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
@@ -440,4 +440,32 @@ fn test_run_dispatches_and_needs_a_library() {
     };
     assert!(run(send_command, &config, &mut captured.output()).is_err());
     assert!(run(Command::Run, &config, &mut captured.output()).is_err());
+}
+
+#[test]
+fn test_info_shows_the_year() {
+    let dir = TempDir::new("info-year");
+    let (mut library, _) = library_with_books(&dir);
+    let saga = library.books(&BookQuery::default()).unwrap()[1].id;
+    let mut metadata = library.book(saga).unwrap().metadata;
+    assert!(metadata.year.is_none());
+    let mut out = Vec::new();
+    info(&library, saga, false, &mut out).unwrap();
+    assert!(!String::from_utf8(out).unwrap().contains("Year:"));
+
+    metadata.year = Some(2012);
+    library
+        .set_metadata(saga, &metadata, FieldSet::YEAR)
+        .unwrap();
+    let mut out = Vec::new();
+    info(&library, saga, false, &mut out).unwrap();
+    let text = String::from_utf8(out).unwrap();
+    assert!(text.contains("Year:      2012\n"), "{text}");
+    assert!(text.contains("Locked:    year\n"), "{text}");
+
+    let mut out = Vec::new();
+    info(&library, saga, true, &mut out).unwrap();
+    let json = String::from_utf8(out).unwrap();
+    assert!(json.contains("\"year\": 2012"), "{json}");
+    assert!(json.contains("\"locked\": [\n    \"year\"\n  ]"), "{json}");
 }

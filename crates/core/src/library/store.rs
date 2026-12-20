@@ -43,7 +43,7 @@ pub(crate) fn read_book(connection: &Connection, root: &Path, id: BookId) -> Res
     let mut book = connection
         .query_row(
             "SELECT title, synopsis, isbn, language, publisher, series, series_index,
-                    media_kind, locked, has_cover, added_at, updated_at
+                    media_kind, locked, has_cover, added_at, updated_at, year
                FROM books WHERE id = ?1",
             [id.0],
             |row| {
@@ -59,6 +59,7 @@ pub(crate) fn read_book(connection: &Connection, root: &Path, id: BookId) -> Res
                         publisher: row.get(4)?,
                         series: row.get(5)?,
                         series_index: row.get::<_, Option<f64>>(6)?.map(to_f32),
+                        year: row.get(12)?,
                         ..Default::default()
                     },
                     media_kind: parse_kind(&row.get::<_, String>(7)?),
@@ -126,8 +127,8 @@ pub(crate) fn write_metadata(
     );
     let updated = transaction.execute(
         "UPDATE books SET title = ?1, synopsis = ?2, isbn = ?3, language = ?4, publisher = ?5,
-                series = ?6, series_index = ?7, match_key = ?8, updated_at = ?9
-          WHERE id = ?10",
+                series = ?6, series_index = ?7, match_key = ?8, updated_at = ?9, year = ?10
+          WHERE id = ?11",
         params![
             metadata.title,
             metadata.synopsis,
@@ -138,6 +139,7 @@ pub(crate) fn write_metadata(
             metadata.series_index.map(f64::from),
             key,
             now(),
+            metadata.year,
             id.0,
         ],
     )?;

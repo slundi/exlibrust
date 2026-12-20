@@ -10,7 +10,7 @@ use rbook::Epub;
 
 use crate::{
     BookFormat, BookMetadata, BookRecord, Cover, Error, Isbn, Limits, MediaKind, Result,
-    archive::Archive,
+    archive::Archive, metadata::parse_year,
 };
 
 /// An EPUB opened for reading.
@@ -171,6 +171,11 @@ impl BookRecord for EpubRecord {
                 .tags()
                 .filter_map(|tag| non_empty(tag.value()))
                 .collect(),
+            // EPUB 3: the only `dc:date`; EPUB 2: `opf:event="publication"`, else
+            // the first undated-event one (rbook picks it).
+            year: metadata
+                .published_entry()
+                .and_then(|date| parse_year(date.value())),
         })
     }
 

@@ -36,6 +36,8 @@ pub struct BookMetadata {
     pub series_index: Option<f32>,
     /// Free-form tags / genres.
     pub tags: Vec<String>,
+    /// Year of publication of this edition.
+    pub year: Option<i32>,
 }
 
 impl BookMetadata {
@@ -79,7 +81,23 @@ impl BookMetadata {
         fill(&mut self.series, other.series);
         fill(&mut self.series_index, other.series_index);
         fill_vec(&mut self.tags, other.tags);
+        fill(&mut self.year, other.year);
     }
+}
+
+/// Earliest year accepted from files: calibre writes `0101-01-01` for an
+/// unknown date and `ComicInfo.xml` uses `-1`.
+const MIN_YEAR: i32 = 1000;
+
+/// Year at the start of a date: `2001`, `2001-05-12`, `2001-05-12T10:00:00Z`,
+/// `20010512`. `None` for anything else, or a year before 1000.
+pub(crate) fn parse_year(date: &str) -> Option<i32> {
+    let date = date.trim();
+    let digits = date.bytes().take_while(u8::is_ascii_digit).count();
+    if digits != 4 && digits != 8 {
+        return None;
+    }
+    date.get(..4)?.parse().ok().filter(|year| *year >= MIN_YEAR)
 }
 
 /// A cover image as raw encoded bytes.
@@ -106,6 +124,7 @@ mod tests {
             series: Some("Series".into()),
             series_index: Some(2.0),
             tags: vec!["tag".into()],
+            year: Some(1965),
         }
     }
 
@@ -126,6 +145,30 @@ mod tests {
             ..Default::default()
         });
         assert_eq!(metadata, full());
+    }
+
+    #[test]
+    fn test_parse_year_reads_the_start_of_iso_dates() {
+        assert_eq!(parse_year("2001"), Some(2001));
+        assert_eq!(parse_year(" 2001-05-12 "), Some(2001));
+        assert_eq!(parse_year("2001-05-12T10:00:00Z"), Some(2001));
+        assert_eq!(parse_year("20010512"), Some(2001));
+    }
+
+    #[test]
+    fn test_parse_year_rejects_unknown_and_malformed_dates() {
+        for date in [
+            "",
+            "0101-01-01T00:00:00+00:00",
+            "-1",
+            "0",
+            "999",
+            "12345",
+            "May 2001",
+            "unknown",
+        ] {
+            assert_eq!(parse_year(date), None, "{date:?}");
+        }
     }
 
     #[test]

@@ -65,6 +65,7 @@ impl Library {
             merged.series_index = incoming.series_index;
         }
         merge.list(FieldSet::TAGS, &incoming.tags, &mut merged.tags);
+        merge.option(FieldSet::YEAR, &incoming.year, &mut merged.year);
 
         if !merge.changed.is_empty() {
             let transaction = self.connection.transaction()?;

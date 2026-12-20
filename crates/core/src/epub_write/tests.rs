@@ -49,6 +49,7 @@ fn metadata() -> BookMetadata {
         series: Some("Dune".into()),
         series_index: Some(1.5),
         tags: vec!["sf".into(), "classic".into()],
+        year: None,
     }
 }
 
@@ -223,4 +224,55 @@ fn test_timestamp_is_utc_iso_8601() {
         timestamp(UNIX_EPOCH - Duration::from_secs(5)),
         "1970-01-01T00:00:00Z"
     );
+}
+
+const DATED: &str = r##"<?xml version="1.0"?>
+<package version="2.0" xmlns="http://www.idpf.org/2007/opf">
+<metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:opf="http://www.idpf.org/2007/opf"><dc:title>Old</dc:title><dc:date opf:event="publication">1965-08-01</dc:date><dc:date opf:event="modification">2020-01-01</dc:date><dc:date>1966</dc:date></metadata>
+<manifest/>
+</package>"##;
+
+fn with_year(year: Option<i32>) -> BookMetadata {
+    BookMetadata {
+        year,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn test_publication_date_of_the_same_year_is_kept_whole() {
+    let output = rewritten(DATED, &with_year(Some(1965)));
+    assert!(output.contains("<dc:date>1965-08-01</dc:date>"), "{output}");
+    assert_eq!(rewritten(&output, &with_year(Some(1965))), output, "stable");
+    assert!(
+        output.contains("<dc:date opf:event=\"modification\">2020-01-01</dc:date>"),
+        "other events stay"
+    );
+    assert!(
+        !output.contains(">1966<"),
+        "second publication date dropped"
+    );
+    assert_eq!(output.matches("<dc:date").count(), 2, "{output}");
+}
+
+#[test]
+fn test_publication_date_of_another_year_is_replaced_by_the_year() {
+    let output = rewritten(DATED, &with_year(Some(1984)));
+    assert!(output.contains("<dc:date>1984</dc:date>"), "{output}");
+    assert!(!output.contains("1965") && !output.contains(">1966<"));
+    assert!(output.contains("2020-01-01"), "modification date stays");
+    assert_eq!(rewritten(&output, &with_year(Some(1984))), output);
+}
+
+#[test]
+fn test_no_year_removes_publication_dates_only() {
+    let output = rewritten(DATED, &with_year(None));
+    assert!(!output.contains("1965") && !output.contains(">1966<"));
+    assert!(output.contains("<dc:date opf:event=\"modification\">2020-01-01</dc:date>"));
+}
+
+#[test]
+fn test_year_is_added_to_an_epub3_package() {
+    let output = rewritten(EPUB3, &with_year(Some(2001)));
+    assert!(output.contains("<dc:date>2001</dc:date>"), "{output}");
 }
