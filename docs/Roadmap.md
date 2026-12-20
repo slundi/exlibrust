@@ -126,6 +126,34 @@ ones; global options go before the sub-command (phase 7).
       undo on failure; replaces the fixed managed layout and works on referenced files on request
 - [ ] Bulk edit in core: apply the same partial edit (authors, series, language, publisher, tags…)
       to many books in one transaction, locking the edited fields
+- [ ] Duplicate finder over the whole library (import only checks each new file): books grouped
+      without comparing every pair
+  - [ ] Exact copies: same stored XXH3-128 hash (`GROUP BY hash`); for a folder that is not imported,
+        compare sizes with the library first and hash only the files whose size matches
+  - [ ] Likely duplicates: same ISBN, or same normalized title + first author + volume number +
+        language (comic volumes and translations are not duplicates); an ISBN shared by books with
+        different volume numbers or page counts lowers the confidence (reused or wrong GITNs)
+  - [ ] Confidence score per group (exact copy > same content > same metadata) kept separate from a
+        quality score per copy, shown with its reasons: metadata completeness (locked / edited fields
+        weigh more), cover present and its resolution, median comic page resolution (not file size),
+        format (EPUB 3 over EPUB 2, CBZ over CBR), table of contents, chapters that fail to parse,
+        missing file, reading progress or bookmarks
+  - [ ] Merge a group: keep the chosen copy, fill its missing metadata from the others
+        (`fill_missing_from`), move reading progress, bookmarks and device copies, then remove the
+        others (keeping or deleting their files) or attach them as another format of the same book;
+        dry run first, never automatic
+  - [ ] "Not duplicates" list: dismissed pairs are stored (table in the initial schema while it is
+        unreleased) and never shown again
+- [ ] Content signatures for the duplicate finder, computed at import off the UI thread and stored in
+      the catalogue
+  - [ ] Text: whole book through the `Document` model (independent of how chapters are split),
+        normalized (case, accents, punctuation, whitespace), overlapping ~8-word windows hashed with
+        XXH3, MinHash signature of 64–128 values; the estimated share of common text is the
+        confidence; locality-sensitive hashing buckets avoid comparing every pair (std + existing
+        crates only)
+  - [ ] Comics: page count as a cheap filter, then 64-bit perceptual hashes (dHash with `image`) of the
+        cover, a middle page and the last page, compared by the number of differing bits, so
+        re-encoded or resized scans still match
 - [ ] Known gaps: comics (`ComicInfo.xml`) are not written; an ISBN used as the package's
       unique identifier cannot be removed, only replaced
 
@@ -149,6 +177,8 @@ ones; global options go before the sub-command (phase 7).
       books: edit common fields (author, series, language, publisher, tags), rename from the configured
       pattern with a preview of old → new paths, match and fill from ISBN (needs phase 5), write
       metadata back, generate NFO files (see open decisions)
+- [ ] Duplicates panel: groups with their confidence, each copy's quality reasons, the recommended
+      copy preselected; merge, keep both or dismiss as "not duplicates"; scan runs in the worker
 - [ ] Known gaps: the detail pane does not scroll (long synopses are cut); characters are assumed one
       column wide in text inputs (CJK input scrolls imprecisely); path completion reads the folder on
       the UI thread
@@ -232,6 +262,8 @@ ones; global options go before the sub-command (phase 7).
       (text or JSON on stdout, failures on stderr, exit status 1 on partial failure; JSON written
       without an extra crate)
 - [ ] `fetch-metadata` sub-command (needs the phase 5 providers)
+- [ ] `duplicates [--json]` sub-command: report the groups of the library (no changes), or check a
+      folder against the library before importing it (`duplicates --check <path>`)
 - [x] Shell completions (`exlibrust completions bash|zsh|fish|elvish`, bpaf dynamic completion of
       commands, options, paths and values)
 - [x] Configurable key bindings (`[keys.library]`, `[keys.epub]`, `[keys.comic]`: actions of the main
