@@ -1,8 +1,8 @@
 //! Database schema and migrations, versioned with `PRAGMA user_version`.
 //!
 //! Migrations are append-only: never edit a released one, add a new entry.
-//! Tables for later phases (identifiers, device copies) arrive as new
-//! migrations with the features that use them.
+//! Tables for later phases (identifiers) arrive as new migrations with the
+//! features that use them.
 
 use rusqlite::{Connection, OptionalExtension};
 
@@ -98,6 +98,19 @@ const MIGRATIONS: &[&str] = &[
         created_at INTEGER NOT NULL
     ) STRICT;
     CREATE INDEX bookmarks_book ON bookmarks (book_id, chapter, chapter_offset);
+    ",
+    // 3: books copied to e-readers (phase 6). `path` is relative to the device root.
+    r"
+    CREATE TABLE IF NOT EXISTS device_copies (
+        device      TEXT NOT NULL,
+        book_id     INTEGER NOT NULL REFERENCES books (id) ON DELETE CASCADE,
+        path        TEXT NOT NULL,
+        source_hash TEXT NOT NULL,
+        settings    TEXT NOT NULL,
+        size        INTEGER NOT NULL,
+        sent_at     INTEGER NOT NULL,
+        PRIMARY KEY (device, book_id)
+    ) STRICT;
     ",
 ];
 

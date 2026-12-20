@@ -64,9 +64,10 @@ exlibrust --help
 ```
 
 Press `i` to import a file or folder, `/` to search, `e` to edit metadata, `Enter` to read the
-selected book and `?` for every key. The reader remembers where you stopped. Covers and comic pages
-are drawn with kitty, sixel or iTerm2 graphics when the terminal supports them, half blocks
-otherwise. See [docs/CLI.md](docs/CLI.md) for options, files and keys.
+selected book, `p` to send it to a connected e-reader and `?` for every key. The reader remembers
+where you stopped. Covers and comic pages are drawn with kitty, sixel or iTerm2 graphics when the
+terminal supports them, half blocks otherwise. See [docs/CLI.md](docs/CLI.md) for options, files
+and keys.
 
 ## Project layout
 

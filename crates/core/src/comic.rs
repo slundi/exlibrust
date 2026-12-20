@@ -188,7 +188,7 @@ fn is_junk(name: &str) -> bool {
 }
 
 /// `ComicInfo.xml`, preferring the shallowest one (the spec puts it at the root).
-fn find_comic_info(entries: &[Entry]) -> Option<&str> {
+pub(crate) fn find_comic_info(entries: &[Entry]) -> Option<&str> {
     entries
         .iter()
         .map(|entry| entry.name.as_str())

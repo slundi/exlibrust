@@ -38,7 +38,15 @@ metadata matching against online databases, and sending books to e-readers with 
 │   │   │   ├── metadata.rs  # BookMetadata, Cover, MediaKind
 │   │   │   ├── record.rs    # BookRecord trait, AnyRecord, open() / open_with_limits()
 │   │   │   ├── provider.rs  # SearchQuery, Candidate, Search/Comment/CoverProvider traits
-│   │   │   ├── config.rs    # Config: TOML file (toml-span), default dirs (etcetera)
+│   │   │   ├── config/      # Config: TOML file (toml-span), default dirs (etcetera)
+│   │   │   │   ├── mod.rs   # sections, template, load / write_default, expand_home
+│   │   │   │   └── fields.rs # span-located typed accessors (line:column errors)
+│   │   │   ├── device/      # e-readers: profiles, detection, preparation, copy
+│   │   │   │   ├── mod.rs   # SendProgress, copy_to_device (temp file + rename, DeviceFull)
+│   │   │   │   ├── profile.rs # DeviceProfile, presets, `[devices]` parsing
+│   │   │   │   ├── detect.rs # Device, mount points (mountinfo / Volumes / drives), markers
+│   │   │   │   └── optimise/ # Preparation, estimate; epub.rs (strip images, rebuild), comic.rs
+│   │   │   │                 # (→ CBZ), image.rs (grey, resize, JPEG/PNG, 16-level dithering)
 │   │   │   └── library/     # Library: SQLite catalogue (rusqlite), import, search, edits
 │   │   │       ├── mod.rs   # Library (create/open/books/book/remove), Book, BookQuery, modes
 │   │   │       ├── schema.rs # migrations (PRAGMA user_version), NATSORT collation, FTS5
@@ -49,6 +57,7 @@ metadata matching against online databases, and sending books to e-readers with 
 │   │   │       ├── layout.rs # managed path `Author/Title (id)/Title - Author.ext`, sanitising
 │   │   │       ├── fields.rs # FieldSet bit set
 │   │   │       ├── reading.rs # reading progress (Position, Progress) and bookmarks
+│   │   │       ├── devices.rs # send_to_device, estimate_send, device_copies (migration 3)
 │   │   │       ├── text.rs  # FTS query building, title/author normalisation
 │   │   │       └── thumbnail.rs # cover thumbnails (image crate, JPEG)
 │   │   ├── tests/           # Integration tests (public API only); tests/common builds fixtures
@@ -59,7 +68,9 @@ metadata matching against online databases, and sending books to e-readers with 
 │           ├── main.rs      # entry point: config, log, library, picker, event loop (keep thin)
 │           ├── cli.rs       # argument parsing (--config, --library)
 │           ├── worker/      # Request/Response/Message; Worker runs requests on tokio's blocking pool
-│           │   ├── mod.rs   # messages, dispatch, library requests, import, cover resizing
+│           │   ├── mod.rs   # dispatch, library requests, import, cover resizing
+│           │   ├── messages.rs # Message, Request, Response and their payloads
+│           │   ├── devices.rs # detection, estimate, send (own connection), device books
 │           │   ├── session.rs # open book (EPUB/comic record): chapters, images, search, pages, progress
 │           │   ├── pages.rs # comic page cache, spreads, fit / zoom / pan composition
 │           │   └── *tests.rs # worker and reader-session tests (fixtures built in code)
@@ -80,6 +91,7 @@ metadata matching against online databases, and sending books to e-readers with 
 │               ├── keys.rs  # key handling per mode (browse, search, import, edit, confirm)
 │               ├── view.rs  # rendering: table, detail pane + cover, status and help lines
 │               ├── popup.rs # import dialog, remove confirmation, key help
+│               ├── devices.rs # send dialog (p) and device panel (P): state, keys, rendering
 │               └── *_tests.rs # update and TestBackend rendering tests (+ reader open/close)
 ├── docs/                    # Roadmap.md, CLI.md, Nix.md
 ├── .cargo/config.toml       # Cargo aliases

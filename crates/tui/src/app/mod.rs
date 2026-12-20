@@ -2,6 +2,7 @@
 //! answers update the state and queue [`Request`]s for the worker; `view`
 //! (in [`view`]) renders the state.
 
+mod devices;
 mod keys;
 pub(crate) mod popup;
 pub(crate) mod view;
@@ -12,7 +13,7 @@ use std::{
 };
 
 use exlibrust_core::{
-    Book, BookId, BookQuery, BookSummary, ImportProgress, ReaderOptions, SortKey,
+    Book, BookId, BookQuery, BookSummary, ImportProgress, ReaderOptions, SendProgress, SortKey,
 };
 use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui_image::thread::ThreadProtocol;
@@ -45,6 +46,8 @@ pub struct App {
     mode: Mode,
     status: Option<Status>,
     progress: Option<ImportProgress>,
+    /// Progress of the running send to an e-reader.
+    sending: Option<SendProgress>,
     /// First visible row, kept between renders so scrolling is stable.
     offset: Cell<usize>,
     /// Visible rows, measured at render time.
@@ -75,6 +78,10 @@ enum Mode {
     ConfirmRemove { id: BookId, title: String },
     /// Key help.
     Help,
+    /// Send dialog: reader, options, size estimate.
+    Send(Box<devices::SendDialog>),
+    /// Books on the connected readers.
+    Devices(Box<devices::DevicePanel>),
     /// A book open in the reader.
     Reader(Box<Reader>),
 }
@@ -168,6 +175,8 @@ impl App {
             Mode::Edit(form) => self.on_edit_key(form, key),
             Mode::ConfirmRemove { id, title } => self.on_confirm_key(id, title, key),
             Mode::Help => {}
+            Mode::Send(dialog) => self.on_send_key(dialog, key),
+            Mode::Devices(panel) => self.on_devices_key(panel, key),
             Mode::Reader(mut reader) => {
                 let outcome = reader.on_key(key);
                 self.requests.extend(reader.take_requests());
@@ -294,6 +303,12 @@ impl App {
             | Response::PageView { .. }
             | Response::Thumbnail { .. }
             | Response::Bookmarks { .. } => {}
+            response @ (Response::Devices(_)
+            | Response::Estimate { .. }
+            | Response::SendProgress(_)
+            | Response::Sent { .. }
+            | Response::SendFailed(_)
+            | Response::DeviceBooks { .. }) => self.on_device_response(response),
             Response::Failed(message) => self.error(&message),
         }
     }
@@ -440,6 +455,8 @@ mod tests {
     }
 }
 
+#[cfg(test)]
+mod devices_tests;
 #[cfg(test)]
 mod reader_tests;
 #[cfg(test)]

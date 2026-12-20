@@ -1,5 +1,5 @@
 //! Popups drawn over the main screen: import dialog, edit form, remove
-//! confirmation and key help.
+//! confirmation, send dialog, device panel and key help.
 
 use ratatui::{
     Frame,
@@ -29,6 +29,8 @@ const ALL_KEYS: &[(&str, &str)] = &[
     ("e", "edit metadata (edited fields get locked)"),
     ("d  Del", "remove the selected book"),
     ("c", "check for missing files"),
+    ("p", "send to an e-reader (optimise, remove images)"),
+    ("P", "e-readers: books sent, delete them"),
     ("r  ^l", "reload"),
     ("q  ^c", "quit"),
 ];
@@ -60,6 +62,8 @@ impl App {
                 }
                 frame.render_widget(Paragraph::new(lines), list);
             }
+            Mode::Send(dialog) => Self::render_send(frame, area, dialog),
+            Mode::Devices(panel) => Self::render_devices(frame, area, panel),
             Mode::Edit(form) => form.render(frame, popup(area, width.min(80), form.height())),
             Mode::ConfirmRemove { title, .. } => {
                 let inner = open_popup(frame, popup(area, width.min(64), 4), " Remove ");

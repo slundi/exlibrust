@@ -6,6 +6,7 @@
 //! - in [`LibraryMode::Managed`] only, the book copies, laid out as
 //!   `<Author>/<Title> (<id>)/<Title> - <Author>.<ext>`.
 
+mod devices;
 mod edit;
 mod fields;
 mod files;
@@ -23,6 +24,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+pub use devices::{DeviceCopy, SendOutcome};
 pub use fields::FieldSet;
 use files::{remove_empty_parents, remove_if_exists};
 pub use import::{

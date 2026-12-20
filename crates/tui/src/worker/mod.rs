@@ -1,295 +1,30 @@
-//! Background work: library queries, imports, edits, cover decoding and the
-//! reader's book access run on tokio's blocking pool and report back to the UI
-//! loop through a channel, so the UI never waits on the disk.
+//! Background work: library queries, imports, edits, cover decoding, sends to
+//! e-readers and the reader's book access run on tokio's blocking pool and
+//! report back to the UI loop through a channel, so the UI never waits on the
+//! disk.
 
+mod devices;
+mod messages;
 mod pages;
 mod session;
 
 use std::{
-    collections::HashMap,
-    fmt,
     path::PathBuf,
     sync::{Arc, Mutex},
 };
 
 use anyhow::{Context, Result, anyhow};
-use exlibrust_core::{
-    Book, BookId, BookMetadata, BookQuery, BookSummary, Bookmark, BookmarkId, Chapter, Document,
-    FieldSet, ImportOptions, ImportProgress, Library, Position, Progress, RemoveFiles, SearchHit,
-    TocEntry,
-};
+use exlibrust_core::{DeviceProfile, ImportOptions, Library};
+// Names the worker tests reach through `use super::*`.
+#[cfg(test)]
+use exlibrust_core::{BookId, BookQuery, BookSummary, FieldSet, RemoveFiles};
+pub use messages::{LoadedChapter, Message, OpenedBook, OpenedContent, Picture, Request, Response};
 pub use pages::{Fit, PageView};
-use ratatui::crossterm::event::Event;
 use ratatui_image::{
     picker::Picker,
-    protocol::Protocol,
-    thread::{ResizeRequest, ResizeResponse, ThreadProtocol},
+    thread::{ResizeRequest, ThreadProtocol},
 };
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
-
-/// Everything the UI loop reacts to.
-// Each message is moved once through the channel; boxing the large worker
-// answers would cost an allocation per message for no measurable gain.
-#[allow(clippy::large_enum_variant)]
-pub enum Message {
-    /// Terminal input (keys, resize).
-    Terminal(Event),
-    /// The terminal input stream broke: nothing more can be typed.
-    InputClosed,
-    /// Result of a background request.
-    Worker(Response),
-}
-
-/// Work asked by the application.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Request {
-    /// List books; `generation` lets the application drop stale answers.
-    Books {
-        /// Increasing request number.
-        generation: u64,
-        /// Search and sort.
-        query: BookQuery,
-    },
-    /// Full record and cover of one book.
-    Book(BookId),
-    /// Import files and folders.
-    Import(Vec<PathBuf>),
-    /// Save edited metadata.
-    Save {
-        /// Edited book.
-        id: BookId,
-        /// New metadata.
-        metadata: Box<BookMetadata>,
-        /// Fields to lock.
-        lock: FieldSet,
-    },
-    /// Remove a book.
-    Remove {
-        /// Book to remove.
-        id: BookId,
-        /// Whether its files are deleted too.
-        files: RemoveFiles,
-    },
-    /// Refresh the missing-file flags.
-    CheckFiles,
-    /// Open a book in the reader (it becomes the session).
-    Open(BookId),
-    /// Read a chapter of the open EPUB.
-    Chapter(usize),
-    /// Decode an image of the open EPUB for `size` cells (columns, rows).
-    EpubImage {
-        /// Root-relative location in the EPUB.
-        href: String,
-        /// Space reserved by the layout.
-        size: (u16, u16),
-    },
-    /// Search the open EPUB.
-    Search(String),
-    /// Draw pages of the open comic.
-    PageView(PageView),
-    /// Draw thumbnails of comic pages, each fitting `size` cells.
-    Thumbnails {
-        /// Page indexes.
-        pages: Vec<usize>,
-        /// Thumbnail size (columns, rows).
-        size: (u16, u16),
-    },
-    /// Save the reading position.
-    SaveProgress {
-        /// Book being read.
-        id: BookId,
-        /// Current place.
-        position: Position,
-        /// Estimated part read.
-        fraction: f32,
-    },
-    /// Add a bookmark.
-    AddBookmark {
-        /// Book being read.
-        id: BookId,
-        /// Bookmarked place.
-        position: Position,
-        /// Label shown in the list.
-        label: String,
-    },
-    /// Remove a bookmark.
-    RemoveBookmark {
-        /// Book being read.
-        id: BookId,
-        /// Bookmark to remove.
-        bookmark: BookmarkId,
-    },
-    /// Close the reader: save the position and drop the session.
-    Close {
-        /// Book being read.
-        id: BookId,
-        /// Last place.
-        position: Position,
-        /// Estimated part read.
-        fraction: f32,
-    },
-}
-
-/// An image encoded for the terminal, ready to draw at a fixed size.
-pub struct Picture(pub Protocol);
-
-impl fmt::Debug for Picture {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let size = self.0.size();
-        write!(formatter, "Picture({}x{})", size.width, size.height)
-    }
-}
-
-/// A book opened for reading.
-#[derive(Debug)]
-pub struct OpenedBook {
-    /// Book identifier.
-    pub id: BookId,
-    /// Title shown in the reader.
-    pub title: String,
-    /// Format-specific content.
-    pub content: OpenedContent,
-    /// Saved reading position.
-    pub progress: Option<Progress>,
-    /// Bookmarks, in reading order.
-    pub bookmarks: Vec<Bookmark>,
-    /// Terminal cell size in pixels (width, height), to size images.
-    pub font_size: (u16, u16),
-}
-
-/// What the reader needs to know about the opened book.
-#[derive(Debug)]
-pub enum OpenedContent {
-    /// Reflowable book.
-    Epub {
-        /// Reading order.
-        chapters: Vec<Chapter>,
-        /// Table of contents.
-        toc: Vec<TocEntry>,
-    },
-    /// Comic or manga.
-    Comic {
-        /// Number of pages.
-        pages: usize,
-        /// Manga order.
-        right_to_left: bool,
-    },
-}
-
-/// A chapter ready for layout.
-#[derive(Debug)]
-pub struct LoadedChapter {
-    /// Content.
-    pub document: Document,
-    /// Pixel size (width, height) of each decodable image, by href.
-    pub image_sizes: HashMap<String, (u32, u32)>,
-}
-
-/// Answer to a [`Request`].
-pub enum Response {
-    /// Book list for the request with the same generation.
-    Books {
-        /// Generation of the request.
-        generation: u64,
-        /// Matching books, sorted.
-        books: Vec<BookSummary>,
-    },
-    /// Full record and cover (if any) of a book.
-    Book {
-        /// The book.
-        book: Box<Book>,
-        /// Cover ready to be resized and drawn.
-        cover: Option<ThreadProtocol>,
-    },
-    /// Import progress.
-    Progress(ImportProgress),
-    /// Import finished.
-    Imported {
-        /// Books added.
-        added: usize,
-        /// Files skipped as duplicates.
-        duplicates: usize,
-        /// Files that could not be imported (details in the log).
-        failures: usize,
-    },
-    /// Import could not run at all.
-    ImportFailed(String),
-    /// Metadata saved.
-    Saved(BookId),
-    /// Book removed.
-    Removed(BookId),
-    /// Missing-file check done.
-    Checked {
-        /// Files currently missing.
-        missing: usize,
-        /// Files found again.
-        restored: usize,
-    },
-    /// A cover was resized for its new area.
-    Resized(ResizeResponse),
-    /// A book was opened for reading.
-    Opened(Box<OpenedBook>),
-    /// A chapter of the open EPUB.
-    Chapter {
-        /// Open book.
-        book: BookId,
-        /// Chapter index.
-        index: usize,
-        /// Its content.
-        chapter: Box<LoadedChapter>,
-    },
-    /// An image of the open EPUB (`None` if it cannot be decoded).
-    EpubImage {
-        /// Open book.
-        book: BookId,
-        /// Requested image.
-        href: String,
-        /// Requested size.
-        size: (u16, u16),
-        /// Encoded image.
-        picture: Option<Picture>,
-    },
-    /// Search results in the open EPUB.
-    SearchResults {
-        /// Open book.
-        book: BookId,
-        /// Searched text.
-        query: String,
-        /// Matches, in reading order.
-        hits: Vec<SearchHit>,
-    },
-    /// Drawn comic pages (`picture` is `None` if a page cannot be decoded).
-    PageView {
-        /// Open book.
-        book: BookId,
-        /// Generation of the request.
-        generation: u64,
-        /// Pages drawn (a landscape page is drawn alone).
-        shown: Vec<usize>,
-        /// Encoded view.
-        picture: Option<Picture>,
-        /// Pan increment on each axis, 0 when the view does not overflow.
-        pan_step: (f32, f32),
-    },
-    /// A comic page thumbnail.
-    Thumbnail {
-        /// Open book.
-        book: BookId,
-        /// Page index.
-        page: usize,
-        /// Encoded thumbnail.
-        picture: Option<Picture>,
-    },
-    /// Bookmarks after a change.
-    Bookmarks {
-        /// Book.
-        book: BookId,
-        /// All its bookmarks, in reading order.
-        bookmarks: Vec<Bookmark>,
-    },
-    /// A request failed.
-    Failed(String),
-}
 
 /// Runs [`Request`]s in the background.
 pub struct Worker {
@@ -300,6 +35,8 @@ pub struct Worker {
     resize: UnboundedSender<ResizeRequest>,
     messages: UnboundedSender<Message>,
     session: session::Shared,
+    /// Device profiles from the configuration.
+    profiles: Arc<[DeviceProfile]>,
 }
 
 impl Worker {
@@ -321,7 +58,16 @@ impl Worker {
             resize,
             messages,
             session: session::Shared::default(),
+            profiles: Arc::from([]),
         }
+    }
+
+    /// Sets the device profiles from the configuration (presets are always
+    /// known).
+    #[must_use]
+    pub fn with_devices(mut self, profiles: Vec<DeviceProfile>) -> Self {
+        self.profiles = profiles.into();
+        self
     }
 
     /// Starts `request` in the background; the answer arrives as a
@@ -334,6 +80,25 @@ impl Worker {
             tokio::task::spawn_blocking(move || {
                 let response = import(&root, &paths, &options, &messages)
                     .unwrap_or_else(|error| Response::ImportFailed(format!("{error:#}")));
+                send(&messages, response);
+            });
+            return;
+        }
+        if devices::is_device_request(&request) {
+            let root = self.root.clone();
+            let profiles = Arc::clone(&self.profiles);
+            let limits = self.options.limits;
+            tokio::task::spawn_blocking(move || {
+                let resources = devices::Resources {
+                    root: &root,
+                    profiles: &profiles,
+                    limits,
+                    messages: &messages,
+                };
+                let response = devices::handle(&resources, request).unwrap_or_else(|error| {
+                    log::error!("{error:#}");
+                    Response::Failed(format!("{error:#}"))
+                });
                 send(&messages, response);
             });
             return;
@@ -495,3 +260,6 @@ mod tests;
 
 #[cfg(test)]
 mod session_tests;
+
+#[cfg(test)]
+mod devices_tests;

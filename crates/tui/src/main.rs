@@ -90,7 +90,7 @@ async fn event_loop(
 ) -> Result<()> {
     let (sender, mut receiver) = unbounded_channel();
     spawn_input_reader(sender.clone());
-    let worker = Worker::new(library, config.import, picker, sender);
+    let worker = Worker::new(library, config.import, picker, sender).with_devices(config.devices);
     loop {
         for request in app.take_requests() {
             worker.dispatch(request);

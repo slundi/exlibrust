@@ -28,7 +28,10 @@ referenced layouts, chosen at creation, managed by default; config and data dire
 `etcetera` (`directories` pulls in the MPL-2.0 `option-ext`) (phase 2). EPUB chapters are parsed with `quick-xml`
 in tolerant mode (unclosed and mismatched tags accepted, HTML entities resolved, a broken chapter keeps
 what was read) into a neutral `Document` model in core; the TUI lays it out itself (word wrap,
-pagination) rather than using a crate, so the GUI can reuse the model (phase 4).
+pagination) rather than using a crate, so the GUI can reuse the model (phase 4). Sends use std I/O on
+the blocking pool rather than `tokio::fs` (core has no runtime); EPUB images keep their format and
+name (no reference rewriting), comic pages become `0001.jpg`… in a CBZ; a device is identified by
+`profile:volume name` (phase 6).
 
 ---
 
@@ -170,21 +173,26 @@ pagination) rather than using a crate, so the GUI can reuse the model (phase 4).
 
 ## 6 Send to e-reader (`exlibrust-core` + TUI)
 
-- [ ] Device profiles (TOML, built-in presets): resolution, colour or greyscale, supported formats,
-      target folder; Kobo, Kindle, PocketBook, Boox, generic
-- [ ] Detect mounted USB mass-storage readers (`.kobo/`, Kindle `documents/` + `system/`…)
-- [ ] Optimisation pipeline (`image`, run off the UI thread)
-  - [ ] Greyscale for e-ink screens without colour
-  - [ ] Resize to the device resolution (keep aspect ratio, never upscale)
-  - [ ] Re-encode / compress (JPEG quality), quantise to 16 grey levels with `quantette` or
-        `color_quant` — **not** `imagequant` (GPL-3.0)
-  - [ ] Remove images except the cover (EPUB: manifest items + `<img>` references)
-  - [ ] Rebuild the container (EPUB: `mimetype` first and stored; CBR/CB7 → CBZ for readers that only
+- [x] Device profiles (TOML, built-in presets): resolution, colour or greyscale, supported formats,
+      target folder; Kobo, Kindle, PocketBook, Boox, generic (`[devices.<name>]` in the configuration)
+- [x] Detect mounted USB mass-storage readers (`.kobo/`, Kindle `documents/` + `system/`…), plus
+      profiles with a fixed `path`
+- [x] Optimisation pipeline (`image`, run off the UI thread, pages and images in parallel)
+  - [x] Greyscale for e-ink screens without colour
+  - [x] Resize to the device resolution (keep aspect ratio, never upscale)
+  - [x] Re-encode / compress (JPEG quality), quantise PNGs to 16 grey levels (`image`'s dithering
+        with a grey palette, no extra crate) — **not** `imagequant` (GPL-3.0)
+  - [x] Remove images except the cover (EPUB: manifest items + `<img>` / SVG `<image>` references)
+  - [x] Rebuild the container (EPUB: `mimetype` first and stored; CBR/CB7 → CBZ for readers that only
         support zip)
-  - [ ] Size estimate before / after
-- [ ] Copy with progress (`tokio::fs`), temp file + rename, free-space check, FAT/exFAT-safe names
-- [ ] Remember which books are on which device; skip unchanged ones
-- [ ] TUI: device panel, send action with per-send options
+  - [x] Size estimate before / after (sampled images)
+- [x] Copy with progress, temp file + rename, FAT/exFAT-safe names; a full device is reported and no
+      partial file is left (std I/O on the blocking pool: core stays runtime-free)
+- [x] Remember which books are on which device; skip unchanged ones (schema migration 3)
+- [x] TUI: device panel (`P`), send action with per-send options (`p`)
+- [ ] Known gaps: no free-space check before copying (a full device fails cleanly instead); the
+      Kindle preset accepts no format until MOBI/AZW3 conversion or Send-to-Kindle exists; a processed
+      image that is neither smaller nor resized keeps the original
 - [ ] Later: MTP (recent Kindles and Android readers), Send-to-Kindle by e-mail, Kobo KEPUB
 
 ## 7 Headless CLI and polish

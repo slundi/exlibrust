@@ -77,6 +77,8 @@ impl App {
                     self.info(&text);
                 }
             }
+            (KeyCode::Char('p'), false) => self.open_send_dialog(),
+            (KeyCode::Char('P'), false) => self.open_device_panel(),
             (KeyCode::Char('?'), false) => self.mode = Mode::Help,
             _ => {}
         }

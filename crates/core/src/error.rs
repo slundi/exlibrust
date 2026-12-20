@@ -101,6 +101,29 @@ pub enum Error {
     #[error("invalid configuration: {0}")]
     Config(String),
 
+    /// An image could not be decoded or encoded.
+    #[error("image error: {0}")]
+    Image(String),
+
+    /// The reader opens neither the book's format nor a format it can be
+    /// rebuilt as.
+    #[error("{device} cannot open {format} books")]
+    UnsupportedOnDevice {
+        /// Device profile name.
+        device: String,
+        /// Book format (file extension).
+        format: &'static str,
+    },
+
+    /// The reader has no room left for the book.
+    #[error("not enough space on {device} ({needed} bytes needed)")]
+    DeviceFull {
+        /// Device label.
+        device: String,
+        /// Size of the file being copied.
+        needed: u64,
+    },
+
     /// Underlying I/O failure.
     #[error(transparent)]
     Io(#[from] std::io::Error),
@@ -140,6 +163,24 @@ mod tests {
             message: "rate limited".into(),
         };
         assert_eq!(error.to_string(), "anilist: rate limited");
+    }
+
+    #[test]
+    fn test_display_device_errors_name_the_device() {
+        let unsupported = Error::UnsupportedOnDevice {
+            device: "kindle".into(),
+            format: "epub",
+        };
+        assert_eq!(unsupported.to_string(), "kindle cannot open epub books");
+        let full = Error::DeviceFull {
+            device: "KOBOeReader".into(),
+            needed: 1024,
+        };
+        assert_eq!(
+            full.to_string(),
+            "not enough space on KOBOeReader (1024 bytes needed)"
+        );
+        assert_eq!(Error::Image("bad".into()).to_string(), "image error: bad");
     }
 
     #[test]

@@ -332,3 +332,59 @@ pub fn write_reading_epub(path: &Path, ncx: bool) -> Vec<u8> {
     );
     picture
 }
+
+/// A colourful, grainy PNG: it compresses like a scan or a photo, unlike the
+/// flat `png`.
+pub fn gradient_png(width: u32, height: u32) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    let mut state: u32 = 0x9E37_79B9;
+    image::DynamicImage::ImageRgb8(image::RgbImage::from_fn(width, height, |column, row| {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        let grain = state.to_le_bytes();
+        let red = u8::try_from(column * 191 / width).unwrap() + grain[0] % 64;
+        let green = u8::try_from(row * 191 / height).unwrap() + grain[1] % 64;
+        image::Rgb([red, green, grain[2]])
+    }))
+    .write_to(&mut Cursor::new(&mut bytes), image::ImageFormat::Png)
+    .unwrap();
+    bytes
+}
+
+const ILLUSTRATED_CHAPTER: &str = r#"<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:xlink="http://www.w3.org/1999/xlink"><head><title>One</title></head>
+<body><p>Text &amp; more.</p><img src="images/plate%201.png" alt="plate"/>
+<svg><image xlink:href="images/plate2.png"/></svg><img src="images/cover.png" alt="cover"/></body></html>"#;
+
+/// An EPUB 3 by "Ann Author" titled "Illustrated" with a declared cover and
+/// two large colour plates referenced from its chapter (one with a space in
+/// its name).
+pub fn write_illustrated_epub(path: &Path) {
+    let manifest = r#"
+    <item id="c1" href="text.xhtml" media-type="application/xhtml+xml"/>
+    <item id="cover" href="images/cover.png" media-type="image/png" properties="cover-image"/>
+    <item id="p1" href="images/plate%201.png" media-type="image/png"/>
+    <item id="p2" href="images/plate2.png" media-type="image/png"/>"#;
+    let package = format!(
+        r#"<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:identifier id="uid">urn:uuid:illustrated</dc:identifier>
+    <dc:title>Illustrated</dc:title><dc:creator>Ann Author</dc:creator><dc:language>en</dc:language>
+  </metadata>
+  <manifest>{manifest}</manifest>
+  <spine><itemref idref="c1"/></spine>
+</package>"#
+    );
+    write_epub(
+        path,
+        &package,
+        &[
+            ("text.xhtml", ILLUSTRATED_CHAPTER.as_bytes()),
+            ("images/cover.png", &gradient_png(1200, 1800)),
+            ("images/plate 1.png", &gradient_png(1100, 800)),
+            ("images/plate2.png", &gradient_png(400, 300)),
+        ],
+    );
+}

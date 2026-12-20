@@ -31,6 +31,7 @@ const BROWSE_KEYS: &[(&str, &str)] = &[
     ("d", "remove"),
     ("s", "sort"),
     ("c", "check files"),
+    ("p", "send"),
 ];
 const SEARCH_KEYS: &[(&str, &str)] = &[("Enter", "keep filter"), ("Esc", "clear"), ("↑↓", "move")];
 const IMPORT_KEYS: &[(&str, &str)] = &[("Tab", "complete"), ("Enter", "import"), ("Esc", "cancel")];
@@ -41,6 +42,20 @@ pub(super) const CONFIRM_KEYS: &[(&str, &str)] = &[
     ("n", "cancel"),
 ];
 const HELP_KEYS: &[(&str, &str)] = &[("any key", "close")];
+const SEND_KEYS: &[(&str, &str)] = &[
+    ("Enter", "send"),
+    ("j k", "e-reader"),
+    ("o x f", "options"),
+    ("r", "rescan"),
+    ("Esc", "cancel"),
+];
+const DEVICE_KEYS: &[(&str, &str)] = &[
+    ("Tab", "next e-reader"),
+    ("j k", "move"),
+    ("d", "delete from the e-reader"),
+    ("r", "rescan"),
+    ("Esc", "close"),
+];
 /// Field names for the "Locked" line of the detail pane.
 const FIELD_NAMES: [(FieldSet, &str); 8] = [
     (FieldSet::TITLE, "title"),
@@ -229,6 +244,9 @@ impl App {
             };
             spans.push(text.cyan());
         }
+        if let Some(text) = self.send_status() {
+            spans.push(text.cyan());
+        }
         if let Some(status) = &self.status {
             let text = Span::from(status.text.clone());
             spans.push(if status.error {
@@ -251,6 +269,8 @@ impl App {
             Mode::Edit(_) => EDIT_KEYS,
             Mode::ConfirmRemove { .. } => CONFIRM_KEYS,
             Mode::Help => HELP_KEYS,
+            Mode::Send(_) => SEND_KEYS,
+            Mode::Devices(_) => DEVICE_KEYS,
             Mode::Reader(_) => &[],
         }
     }
@@ -397,7 +417,7 @@ fn media_kind_name(kind: MediaKind) -> &'static str {
 }
 
 /// `1.5 MiB`-style size.
-fn human_size(bytes: u64) -> String {
+pub(super) fn human_size(bytes: u64) -> String {
     const UNITS: [&str; 4] = ["KiB", "MiB", "GiB", "TiB"];
     if bytes < 1024 {
         return format!("{bytes} B");

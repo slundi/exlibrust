@@ -10,14 +10,16 @@ use std::{
 };
 
 use etcetera::{AppStrategy, AppStrategyArgs, app_strategy::choose_app_strategy};
-use toml_span::{
-    Span,
-    value::{Table, ValueInner},
-};
+use toml_span::value::ValueInner;
 
 #[cfg(test)]
 use crate::Limits;
-use crate::{Error, ImportOptions, LibraryMode, Result};
+use crate::{DeviceProfile, Error, ImportOptions, LibraryMode, Result, device::parse_devices};
+
+mod fields;
+
+pub(crate) use fields::Reader;
+use fields::position;
 
 /// Commented default configuration, written by [`Config::write_default`].
 pub const TEMPLATE: &str = r#"# exlibrust configuration. Every key is optional; defaults are shown.
@@ -48,6 +50,23 @@ pub const TEMPLATE: &str = r#"# exlibrust configuration. Every key is optional; 
 # EPUB text column: maximum width and side margins, in terminal cells.
 # max_width = 80
 # margin = 2
+
+# E-reader profiles, one table per device. Presets (detected automatically when
+# mounted over USB): kobo, kindle, pocketbook, boox, generic. A table named like a
+# preset changes it; other names start from `preset` (default "generic").
+# [devices.kobo]
+# width = 1264                 # screen in pixels (portrait)
+# height = 1680
+# colour = false               # greyscale images when false
+# formats = ["epub", "cbz", "cbr"]
+# folder = "Books"             # relative to the device root
+# image_format = "jpeg"        # comic pages: "jpeg" or "png"
+# jpeg_quality = 80
+# grey_levels = 16             # PNG on greyscale screens (0: keep all)
+# [devices.tablet]
+# preset = "boox"
+# path = "/run/media/me/BOOX" # readers without marker folders need a path
+# markers = []                 # folders identifying the device when mounted
 "#;
 
 /// Parsed configuration with defaults applied.
@@ -61,6 +80,8 @@ pub struct Config {
     pub import: ImportOptions,
     /// Reader settings.
     pub reader: ReaderOptions,
+    /// E-reader profiles (`[devices.<name>]`), presets not included.
+    pub devices: Vec<DeviceProfile>,
 }
 
 impl Config {
@@ -75,6 +96,7 @@ impl Config {
             library_mode: LibraryMode::default(),
             import: ImportOptions::default(),
             reader: ReaderOptions::default(),
+            devices: Vec::new(),
         })
     }
 
@@ -151,7 +173,11 @@ impl Config {
         let ValueInner::Table(root) = value.as_ref() else {
             return Err(reader.error(value.span, "expected a table"));
         };
-        reader.only_keys(root, "", &["library", "import", "limits", "reader"])?;
+        reader.only_keys(
+            root,
+            "",
+            &["library", "import", "limits", "reader", "devices"],
+        )?;
 
         if let Some(library) = reader.table(root, "library")? {
             reader.only_keys(library, "library.", &["path", "mode"])?;
@@ -201,6 +227,9 @@ impl Config {
             if let Some(margin) = reader.integer::<u16>(reader_table, "margin", 0)? {
                 config.reader.margin = margin;
             }
+        }
+        if let Some(devices) = reader.table(root, "devices")? {
+            config.devices = parse_devices(&reader, devices)?;
         }
         Ok(config)
     }
@@ -253,106 +282,6 @@ pub fn expand_home(path: &str) -> PathBuf {
     match (rest, std::env::home_dir()) {
         (Some(rest), Some(home)) => home.join(rest),
         _ => PathBuf::from(path),
-    }
-}
-
-/// 1-based line and column of a byte offset.
-fn position(content: &str, span: Span) -> (usize, usize) {
-    let before = &content[..span.start.min(content.len())];
-    let line = before.matches('\n').count() + 1;
-    let column = before
-        .rsplit('\n')
-        .next()
-        .map_or(0, |last| last.chars().count())
-        + 1;
-    (line, column)
-}
-
-/// Typed accessors producing span-located errors.
-struct Reader<'content> {
-    content: &'content str,
-}
-
-impl Reader<'_> {
-    fn error(&self, span: Span, message: &str) -> Error {
-        let (line, column) = position(self.content, span);
-        Error::Config(format!("{line}:{column}: {message}"))
-    }
-
-    fn only_keys(&self, table: &Table<'_>, prefix: &str, allowed: &[&str]) -> Result<()> {
-        match table
-            .keys()
-            .find(|key| !allowed.contains(&key.name.as_ref()))
-        {
-            Some(key) => Err(self.error(
-                key.span,
-                &format!(
-                    "unknown key `{prefix}{}` (expected one of: {})",
-                    key.name,
-                    allowed.join(", ")
-                ),
-            )),
-            None => Ok(()),
-        }
-    }
-
-    fn table<'table>(
-        &self,
-        table: &'table Table<'table>,
-        key: &str,
-    ) -> Result<Option<&'table Table<'table>>> {
-        match table.get(key) {
-            None => Ok(None),
-            Some(value) => match value.as_ref() {
-                ValueInner::Table(inner) => Ok(Some(inner)),
-                _ => Err(self.error(value.span, &format!("`{key}` must be a table"))),
-            },
-        }
-    }
-
-    fn string<'table>(
-        &self,
-        table: &'table Table<'table>,
-        key: &str,
-    ) -> Result<Option<(&'table str, Span)>> {
-        match table.get(key) {
-            None => Ok(None),
-            Some(value) => match value.as_ref() {
-                ValueInner::String(text) => Ok(Some((text.as_ref(), value.span))),
-                _ => Err(self.error(value.span, &format!("`{key}` must be a string"))),
-            },
-        }
-    }
-
-    fn boolean(&self, table: &Table<'_>, key: &str) -> Result<Option<bool>> {
-        match table.get(key) {
-            None => Ok(None),
-            Some(value) => match value.as_ref() {
-                ValueInner::Boolean(flag) => Ok(Some(*flag)),
-                _ => Err(self.error(value.span, &format!("`{key}` must be true or false"))),
-            },
-        }
-    }
-
-    /// An integer converted to `T`, at least `minimum`.
-    fn integer<T: TryFrom<i64>>(
-        &self,
-        table: &Table<'_>,
-        key: &str,
-        minimum: i64,
-    ) -> Result<Option<T>> {
-        let Some(value) = table.get(key) else {
-            return Ok(None);
-        };
-        let ValueInner::Integer(number) = value.as_ref() else {
-            return Err(self.error(value.span, &format!("`{key}` must be an integer")));
-        };
-        if *number < minimum {
-            return Err(self.error(value.span, &format!("`{key}` must be at least {minimum}")));
-        }
-        T::try_from(*number)
-            .map(Some)
-            .map_err(|_| self.error(value.span, &format!("`{key}` is too large")))
     }
 }
 

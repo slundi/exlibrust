@@ -14,6 +14,8 @@
 //! - [`open`] reads any supported file into a [`BookRecord`] (metadata, cover);
 //! - [`Library`] is the catalogue: [`Library::import`], [`Library::books`],
 //!   metadata edits with [`FieldSet`] locks;
+//! - [`device`] finds mounted e-readers, and [`Library::send_to_device`]
+//!   prepares (format, images) and copies books to them;
 //! - [`Config`] loads the user configuration.
 #![warn(missing_docs)]
 
@@ -21,6 +23,7 @@ mod archive;
 pub mod comic;
 mod comic_info;
 pub mod config;
+pub mod device;
 pub mod document;
 pub mod epub;
 pub mod epub_content;
@@ -38,6 +41,9 @@ mod xhtml;
 pub use comic::{ComicRecord, Page};
 pub use comic_info::ReadingDirection;
 pub use config::{Config, ReaderOptions};
+pub use device::{
+    Device, DeviceProfile, ImageFormat, SendOptions, SendProgress, SendStage, SizeEstimate,
+};
 pub use document::{Block, BlockKind, Document, DocumentMatch, Inline, TableRow, TextStyle};
 pub use epub::EpubRecord;
 pub use epub_content::{Chapter, SearchHit, TocEntry, reading_fraction};
@@ -45,9 +51,10 @@ pub use error::{Error, Result};
 pub use format::BookFormat;
 pub use isbn::Isbn;
 pub use library::{
-    Book, BookFile, BookId, BookQuery, BookSummary, Bookmark, BookmarkId, Duplicate,
+    Book, BookFile, BookId, BookQuery, BookSummary, Bookmark, BookmarkId, DeviceCopy, Duplicate,
     DuplicateReason, FieldSet, FileCheck, ImportFailure, ImportOptions, ImportProgress,
-    ImportReport, ImportStage, Library, LibraryMode, Position, Progress, RemoveFiles, SortKey,
+    ImportReport, ImportStage, Library, LibraryMode, Position, Progress, RemoveFiles, SendOutcome,
+    SortKey,
 };
 pub use limits::Limits;
 pub use metadata::{BookMetadata, Cover, MediaKind};

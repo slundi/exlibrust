@@ -31,27 +31,59 @@ Reading positions and bookmarks are stored in the catalogue. The `[reader]` sect
 configuration sets the EPUB text column: `max_width` (cells, default 80) and `margin` (cells on each
 side, default 2).
 
+### E-readers
+
+Readers connected as USB mass storage are recognised by their marker folders (Kobo `.kobo`, Kindle
+`documents` + `system`, PocketBook `system/config`). Built-in profiles: `kobo`, `kindle`, `pocketbook`,
+`boox` and `generic`. Add or adjust profiles in `[devices.<name>]`; a profile named like a preset
+starts from it, others from `generic` (or from `preset = "…"`):
+
+```toml
+[devices.kobo]
+jpeg_quality = 70 # 1–100
+grey_levels = 16 # PNG grey levels (0: keep all)
+
+[devices.tablet]
+preset = "boox"
+path = "~/mnt/tablet" # always "connected" at this path (no detection)
+colour = true
+width = 1404
+height = 1872
+formats = ["epub", "cbz"] # epub, cbz, cbr, cb7
+folder = "Books" # relative to the device root
+markers = [] # files or folders that identify the device
+image_format = "jpeg" # comic pages: "jpeg" or "png"
+```
+
+Sending (`p`) converts CBR/CB7 to CBZ when the reader needs it and, with "optimise", turns images grey
+(unless `colour`), shrinks them to the screen (never enlarges) and re-encodes them; "remove images"
+drops every EPUB image but the cover. The book is copied to `<folder>/<Author>/<Title>.<ext>` through a
+temporary file; the catalogue remembers the copy, so sending an unchanged book again is skipped
+unless "send anyway" (`f`) is on. `P` lists the books sent to each reader and deletes them (`d`).
+
 macOS and Windows use their native folders (`~/Library/…`, `%APPDATA%\…`).
 
 ## Keys
 
 Press `?` in the application for the same list.
 
-| Key                             | Action                                                                                 |
-| ------------------------------- | -------------------------------------------------------------------------------------- |
-| `Enter`                         | Read the selected book                                                                 |
-| `j` `k` `↓` `↑`                 | Move                                                                                   |
-| `g` `G` `Home` `End`            | First / last book                                                                      |
-| `PgDn` `PgUp` `Ctrl-d` `Ctrl-u` | Page down / up                                                                         |
-| `/`                             | Search title, authors, series, tags and synopsis as you type; `Enter` keeps the filter |
-| `Esc`                           | Clear the search, or quit                                                              |
-| `s` / `S`                       | Next sort key (title, author, series, date added) / reverse the order                  |
-| `i`                             | Import a file or folder (`Tab` completes the path)                                     |
-| `e`                             | Edit metadata; edited fields are locked against automatic updates                      |
-| `d` `Del`                       | Remove the selected book (`y` keep its files, `D` delete them too)                     |
-| `c`                             | Check for missing files (marked `!` in the table)                                      |
-| `r` `Ctrl-l`                    | Reload                                                                                 |
-| `q` `Ctrl-c`                    | Quit                                                                                   |
+| Key                             | Action                                                                                   |
+| ------------------------------- | ---------------------------------------------------------------------------------------- |
+| `Enter`                         | Read the selected book                                                                   |
+| `j` `k` `↓` `↑`                 | Move                                                                                     |
+| `g` `G` `Home` `End`            | First / last book                                                                        |
+| `PgDn` `PgUp` `Ctrl-d` `Ctrl-u` | Page down / up                                                                           |
+| `/`                             | Search title, authors, series, tags and synopsis as you type; `Enter` keeps the filter   |
+| `Esc`                           | Clear the search, or quit                                                                |
+| `s` / `S`                       | Next sort key (title, author, series, date added) / reverse the order                    |
+| `i`                             | Import a file or folder (`Tab` completes the path)                                       |
+| `e`                             | Edit metadata; edited fields are locked against automatic updates                        |
+| `d` `Del`                       | Remove the selected book (`y` keep its files, `D` delete them too)                       |
+| `c`                             | Check for missing files (marked `!` in the table)                                        |
+| `p`                             | Send to an e-reader: `j` `k` choose it, `o` optimise, `x` remove images, `f` send anyway |
+| `P`                             | E-readers: books sent (`Tab` next reader, `d` delete from it)                            |
+| `r` `Ctrl-l`                    | Reload                                                                                   |
+| `q` `Ctrl-c`                    | Quit                                                                                     |
 
 In the edit form, `Tab` / `↓` and `Shift-Tab` / `↑` move between fields, `Enter` saves and `Esc`
 cancels; authors and tags are separated by `;`. Text inputs support the usual readline shortcuts
