@@ -5,63 +5,72 @@ use std::path::PathBuf;
 use exlibrust_core::{
     BookFormat, BookId, ImportProgress, ImportStage, RemoveFiles, config::expand_home,
 };
-use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
 use super::{App, Mode, display_title, file_name, next_sort};
 use crate::{
     completion,
     form::{EditForm, FormAction},
     input::Input,
+    keymap::LibraryAction,
     worker::Request,
 };
 
 impl App {
     pub(super) fn on_browse_key(&mut self, key: KeyEvent) {
-        let control = key.modifiers.contains(KeyModifiers::CONTROL);
+        match self.keymap.library.action(key) {
+            Some(action) => self.on_library_action(action),
+            // Esc is fixed: it clears the search first, then quits.
+            None if key.code == KeyCode::Esc => {
+                if self.query.search.is_some() {
+                    self.query.search = None;
+                    self.reload();
+                } else {
+                    self.should_quit = true;
+                }
+            }
+            None => {}
+        }
+    }
+
+    fn on_library_action(&mut self, action: LibraryAction) {
         let page = isize::try_from(self.page()).unwrap_or(isize::MAX);
-        match (key.code, control) {
-            (KeyCode::Char('q'), false) => self.should_quit = true,
-            (KeyCode::Esc, _) if self.query.search.is_some() => {
-                self.query.search = None;
-                self.reload();
-            }
-            (KeyCode::Esc, _) => self.should_quit = true,
-            (KeyCode::Char('j') | KeyCode::Down, false) => self.move_selection(1),
-            (KeyCode::Char('k') | KeyCode::Up, false) => self.move_selection(-1),
-            (KeyCode::Char('d' | 'f'), true) | (KeyCode::PageDown, _) => self.move_selection(page),
-            (KeyCode::Char('u' | 'b'), true) | (KeyCode::PageUp, _) => self.move_selection(-page),
-            (KeyCode::Char('g') | KeyCode::Home, false) => self.select(0),
-            (KeyCode::Char('G') | KeyCode::End, false) => {
-                self.select(self.books.len().saturating_sub(1));
-            }
-            (KeyCode::Char('/'), false) => {
+        match action {
+            LibraryAction::Quit => self.should_quit = true,
+            LibraryAction::Down => self.move_selection(1),
+            LibraryAction::Up => self.move_selection(-1),
+            LibraryAction::PageDown => self.move_selection(page),
+            LibraryAction::PageUp => self.move_selection(-page),
+            LibraryAction::First => self.select(0),
+            LibraryAction::Last => self.select(self.books.len().saturating_sub(1)),
+            LibraryAction::Search => {
                 let current = self.query.search.clone().unwrap_or_default();
                 self.mode = Mode::Search(Input::new(current));
             }
-            (KeyCode::Char('s'), false) => {
+            LibraryAction::Sort => {
                 self.query.sort = next_sort(self.query.sort);
                 self.reload();
             }
-            (KeyCode::Char('S'), false) => {
+            LibraryAction::Reverse => {
                 self.query.descending = !self.query.descending;
                 self.reload();
             }
-            (KeyCode::Char('i'), false) if self.progress.is_some() => {
+            LibraryAction::Import if self.progress.is_some() => {
                 self.error("An import is already running");
             }
-            (KeyCode::Char('i'), false) => {
+            LibraryAction::Import => {
                 self.mode = Mode::Import {
                     input: Input::default(),
                     candidates: Vec::new(),
                 };
             }
-            (KeyCode::Char('e'), false) => match &self.detail {
+            LibraryAction::Edit => match &self.detail {
                 Some(book) if Some(book.id) == self.selected_id() => {
                     self.mode = Mode::Edit(Box::new(EditForm::new(book)));
                 }
                 _ => self.error("No book selected"),
             },
-            (KeyCode::Char('d') | KeyCode::Delete, false) => {
+            LibraryAction::Remove => {
                 if let Some(book) = self.selected_book() {
                     self.mode = Mode::ConfirmRemove {
                         id: book.id,
@@ -69,29 +78,28 @@ impl App {
                     };
                 }
             }
-            (KeyCode::Char('c'), false) => {
+            LibraryAction::CheckFiles => {
                 self.info("Checking files…");
                 self.requests.push(Request::CheckFiles);
             }
-            (KeyCode::Char('r'), false) | (KeyCode::Char('l'), true) => self.reload(),
-            (KeyCode::Enter, false) => {
+            LibraryAction::Reload => self.reload(),
+            LibraryAction::Open => {
                 if let Some(book) = self.selected_book() {
                     let text = format!("Opening {}…", display_title(book));
                     self.requests.push(Request::Open(book.id));
                     self.info(&text);
                 }
             }
-            (KeyCode::Char('w'), false) => {
+            LibraryAction::WriteMetadata => {
                 match self.selected_id().map(|id| self.write_confirmation(id)) {
                     Some(Ok(mode)) => self.mode = mode,
                     Some(Err(message)) => self.error(message),
                     None => self.error("No book selected"),
                 }
             }
-            (KeyCode::Char('p'), false) => self.open_send_dialog(),
-            (KeyCode::Char('P'), false) => self.open_device_panel(),
-            (KeyCode::Char('?'), false) => self.mode = Mode::Help,
-            _ => {}
+            LibraryAction::Send => self.open_send_dialog(),
+            LibraryAction::Devices => self.open_device_panel(),
+            LibraryAction::Help => self.mode = Mode::Help,
         }
     }
 

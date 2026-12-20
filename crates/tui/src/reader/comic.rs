@@ -9,6 +9,7 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use super::{Common, Outcome, Overlay, close};
 use crate::{
     input::Input,
+    keymap::ComicAction,
     worker::{Fit, OpenedBook, OpenedContent, PageView, Picture, Request, Response},
 };
 
@@ -297,62 +298,60 @@ impl ComicReader {
     }
 
     fn on_page_key(&mut self, key: KeyEvent) -> Outcome {
-        // In manga order, "left" goes forward.
-        let forward_arrow = if self.right_to_left {
-            KeyCode::Left
-        } else {
-            KeyCode::Right
+        let action = self.common.keymap.comic.action(key);
+        // Esc is fixed: it always closes the book.
+        if action == Some(ComicAction::Close) || (action.is_none() && key.code == KeyCode::Esc) {
+            let (position, fraction) = self.position();
+            return close(&mut self.common, position, fraction);
+        }
+        let Some(action) = action else {
+            return Outcome::Stay;
         };
-        let backward_arrow = if self.right_to_left {
-            KeyCode::Right
-        } else {
-            KeyCode::Left
-        };
-        match key.code {
-            KeyCode::Char('q') | KeyCode::Esc => {
-                let (position, fraction) = self.position();
-                return close(&mut self.common, position, fraction);
-            }
-            code if code == forward_arrow => self.next_page(),
-            code if code == backward_arrow => self.previous_page(),
-            KeyCode::Char(' ') | KeyCode::PageDown => self.next_page(),
-            KeyCode::PageUp | KeyCode::Backspace => self.previous_page(),
-            KeyCode::Char('j') | KeyCode::Down => {
+        match action {
+            ComicAction::Close => {}
+            ComicAction::NextPage => self.next_page(),
+            ComicAction::PreviousPage => self.previous_page(),
+            // In manga order, the page on the left comes next.
+            ComicAction::PageRight if self.right_to_left => self.previous_page(),
+            ComicAction::PageRight => self.next_page(),
+            ComicAction::PageLeft if self.right_to_left => self.next_page(),
+            ComicAction::PageLeft => self.previous_page(),
+            ComicAction::ScrollDown => {
                 if !self.pan_by(false, true) {
                     self.next_page();
                 }
             }
-            KeyCode::Char('k') | KeyCode::Up => {
+            ComicAction::ScrollUp => {
                 if !self.pan_by(false, false) {
                     self.previous_page();
                 }
             }
-            KeyCode::Char('l') => {
+            ComicAction::ScrollRight => {
                 if !self.pan_by(true, true) {
                     self.common.info("Right edge");
                 }
             }
-            KeyCode::Char('h') => {
+            ComicAction::ScrollLeft => {
                 if !self.pan_by(true, false) {
                     self.common.info("Left edge");
                 }
             }
-            KeyCode::Home => self.show(0),
-            KeyCode::End => self.show(self.pages.saturating_sub(1)),
-            KeyCode::Char('f') => {
+            ComicAction::First => self.show(0),
+            ComicAction::Last => self.show(self.pages.saturating_sub(1)),
+            ComicAction::Fit => {
                 self.fit = self.fit.next();
                 self.zoom = 100;
                 self.pan = (0.0, 0.0);
                 self.common.info(self.fit.name());
                 self.request_view();
             }
-            KeyCode::Char('+' | '=') => self.set_zoom(self.zoom.saturating_add(ZOOM_STEP)),
-            KeyCode::Char('-') => self.set_zoom(self.zoom.saturating_sub(ZOOM_STEP)),
-            KeyCode::Char('0') => {
+            ComicAction::ZoomIn => self.set_zoom(self.zoom.saturating_add(ZOOM_STEP)),
+            ComicAction::ZoomOut => self.set_zoom(self.zoom.saturating_sub(ZOOM_STEP)),
+            ComicAction::ZoomReset => {
                 self.pan = (0.0, 0.0);
                 self.set_zoom(100);
             }
-            KeyCode::Char('d') => {
+            ComicAction::Spread => {
                 self.spread = !self.spread;
                 self.common.info(if self.spread {
                     "Double pages"
@@ -361,7 +360,7 @@ impl ComicReader {
                 });
                 self.show(self.page);
             }
-            KeyCode::Char('r') => {
+            ComicAction::Direction => {
                 self.right_to_left = !self.right_to_left;
                 self.common.info(if self.right_to_left {
                     "Right to left (manga)"
@@ -370,7 +369,7 @@ impl ComicReader {
                 });
                 self.request_view();
             }
-            KeyCode::Char('t') => {
+            ComicAction::Thumbnails => {
                 self.thumbnails = match self.thumbnails {
                     Some(_) => None,
                     None => Some(HashMap::new()),
@@ -378,21 +377,17 @@ impl ComicReader {
                 self.request_view();
                 self.request_thumbnails();
             }
-            KeyCode::Char('g') => self.common.overlay = Overlay::GoTo(Input::default()),
-            KeyCode::Char('m') => {
+            ComicAction::GoTo => self.common.overlay = Overlay::GoTo(Input::default()),
+            ComicAction::Bookmark => {
                 let (position, _) = self.position();
                 let label = format!("Page {}", self.page + 1);
                 self.common.add_bookmark(position, label);
             }
-            KeyCode::Char('b') => {
-                if self.common.bookmarks.is_empty() {
-                    self.common.error("No bookmarks: press m to add one");
-                } else {
-                    self.common.overlay = Overlay::Bookmarks { selected: 0 };
-                }
+            ComicAction::Bookmarks => {
+                let hint = self.common.keymap.comic.first(ComicAction::Bookmark);
+                self.common.open_bookmarks(hint);
             }
-            KeyCode::Char('?') => self.common.overlay = Overlay::Help,
-            _ => {}
+            ComicAction::Help => self.common.overlay = Overlay::Help,
         }
         Outcome::Stay
     }

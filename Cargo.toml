@@ -24,13 +24,12 @@ exlibrust-core = { path = "crates/core", version = "0.1.0", default-features = f
 
 # --- In use ---
 anyhow = "1.0"
+bpaf = "0.9.29" # CLI (phase 7); the TUI enables `autocomplete`
 ratatui = "0.30.2"
 thiserror = "2.0.21"
 
 # --- Planned (see docs/Roadmap.md for the phase that adds each one) ---
 # Formats
-# CLI (phase 7, once argument parsing outgrows the hand-written parser)
-bpaf = "0.9.29"
 # Library (phase 2)
 etcetera = "0.11.0" # config / data directories (XDG on Linux, native on macOS / Windows)
 # Images (phases 3, 4 and 6)

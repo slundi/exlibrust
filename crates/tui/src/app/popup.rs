@@ -11,30 +11,15 @@ use ratatui::{
 
 use super::{
     App, Mode,
-    view::{CONFIRM_KEYS, WRITE_KEYS, key_hints, render_input},
+    view::{CONFIRM_KEYS, WRITE_KEYS, help_text, key_hints, render_input},
+};
+use crate::{
+    keymap::{LIBRARY_HELP, help_lines},
+    theme::Themed,
 };
 
 /// Completion candidates shown in the import dialog.
 const MAX_CANDIDATES: usize = 8;
-/// Content of the help popup.
-const ALL_KEYS: &[(&str, &str)] = &[
-    ("Enter", "read the selected book"),
-    ("j k ↓ ↑", "move"),
-    ("g G Home End", "first / last book"),
-    ("PgDn PgUp ^d ^u", "page down / up"),
-    ("/", "search (title, author, series, tags, synopsis)"),
-    ("Esc", "clear the search, or quit"),
-    ("s  S", "next sort key / reverse order"),
-    ("i", "import a file or folder (Tab completes)"),
-    ("e", "edit metadata (edited fields get locked)"),
-    ("d  Del", "remove the selected book"),
-    ("c", "check for missing files"),
-    ("w", "write the metadata into the EPUB file"),
-    ("p", "send to an e-reader (optimise, remove images)"),
-    ("P", "e-readers: books sent, delete them"),
-    ("r  ^l", "reload"),
-    ("q  ^c", "quit"),
-];
 
 impl App {
     /// Draws the popup of the current mode, if any, centred in `area`.
@@ -54,11 +39,11 @@ impl App {
                 let mut lines: Vec<Line<'_>> = candidates
                     .iter()
                     .take(MAX_CANDIDATES)
-                    .map(|name| Line::from(name.as_str().dim()))
+                    .map(|name| Line::from(name.as_str().muted()))
                     .collect();
                 if more == 1 {
                     lines.push(Line::from(
-                        format!("… {} more", candidates.len() - MAX_CANDIDATES).dim(),
+                        format!("… {} more", candidates.len() - MAX_CANDIDATES).muted(),
                     ));
                 }
                 frame.render_widget(Paragraph::new(lines), list);
@@ -88,26 +73,21 @@ impl App {
                     Line::from(format!(
                         "Write the library metadata of “{title}” into its EPUB file?"
                     )),
-                    Line::from(tail(&path, usize::from(inner.width)).dim()),
+                    Line::from(tail(&path, usize::from(inner.width)).muted()),
                 ];
                 if !*managed {
                     text.push(Line::from(
-                        "This changes your original file (it is outside the library).".yellow(),
+                        "This changes your original file (it is outside the library).".warning(),
                     ));
                 }
                 text.push(key_hints(WRITE_KEYS));
                 frame.render_widget(Paragraph::new(text), inner);
             }
             Mode::Help => {
-                let height = u16::try_from(ALL_KEYS.len() + 2).unwrap_or(u16::MAX);
-                let inner = open_popup(frame, popup(area, width.min(70), height), " Keys ");
-                let lines: Vec<Line<'_>> = ALL_KEYS
-                    .iter()
-                    .map(|(keys, action)| {
-                        Line::from(vec![format!("{keys:<17}").bold().cyan(), (*action).into()])
-                    })
-                    .collect();
-                frame.render_widget(Paragraph::new(lines), inner);
+                let keys = help_lines(&self.keymap.library, LIBRARY_HELP);
+                let height = u16::try_from(keys.len() + 2).unwrap_or(u16::MAX);
+                let inner = open_popup(frame, popup(area, width.min(76), height), " Keys ");
+                frame.render_widget(Paragraph::new(help_text(&keys)), inner);
             }
         }
     }
@@ -125,7 +105,7 @@ fn tail(text: &str, width: usize) -> String {
 
 /// Clears `rect`, draws a titled border and returns the inner area.
 pub(crate) fn open_popup(frame: &mut Frame, rect: Rect, title: &'static str) -> Rect {
-    let block = Block::bordered().title(title.bold().cyan());
+    let block = Block::bordered().title(title.bold().accent());
     let inner = block.inner(rect);
     frame.render_widget(Clear, rect);
     frame.render_widget(block, rect);

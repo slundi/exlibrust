@@ -2,16 +2,25 @@
 
 mod app;
 mod cli;
+mod commands;
 mod completion;
 mod form;
 mod input;
+mod keymap;
 mod logger;
 mod reader;
+mod theme;
 mod worker;
 
-use std::{thread, time::Duration};
+use std::{
+    io,
+    path::{Path, PathBuf},
+    process::ExitCode,
+    thread,
+    time::Duration,
+};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, anyhow};
 use exlibrust_core::{Config, Library};
 use ratatui::{DefaultTerminal, crossterm::event};
 use ratatui_image::picker::Picker;
@@ -20,26 +29,62 @@ use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use crate::{
     app::App,
     cli::{Arguments, Command},
+    commands::{Output, Status},
+    keymap::Keymap,
+    theme::Theme,
     worker::{Message, Worker},
 };
 
 /// How long quitting waits for background work (an import) to stop.
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(1);
 
-fn main() -> Result<()> {
-    let arguments = cli::parse_arguments(std::env::args().skip(1))?;
-    match arguments.command {
-        Command::Version => println!("exlibrust {}", env!("CARGO_PKG_VERSION")),
-        Command::Help => print!("{}", cli::HELP),
-        Command::Run => start(arguments)?,
+fn main() -> Result<ExitCode> {
+    // `--help`, `--version`, usage errors and completion requests exit here.
+    let Arguments {
+        config,
+        library,
+        command,
+    } = cli::parser().run();
+    let paths = (config.as_deref(), library.as_deref());
+    match command {
+        Command::Completions(shell) => {
+            cli::print_completions(shell);
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Run => {
+            let (config, config_path) = load_config(paths)?;
+            let keymap = Keymap::from_bindings(&config.keys)
+                .map_err(|message| anyhow!("{}:{message}", config_path.display()))?;
+            start(config, &config_path, keymap)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        command => {
+            let (config, config_path) = load_config(paths)?;
+            log::info!(
+                "exlibrust {}: {command:?}, configuration {}",
+                env!("CARGO_PKG_VERSION"),
+                config_path.display()
+            );
+            let mut out = io::stdout().lock();
+            let mut err = io::stderr();
+            let mut output = Output {
+                out: &mut out,
+                err: &mut err,
+                progress: commands::stderr_is_terminal(),
+            };
+            Ok(match commands::run(command, &config, &mut output)? {
+                Status::Success => ExitCode::SUCCESS,
+                Status::PartialFailure => ExitCode::FAILURE,
+            })
+        }
     }
-    Ok(())
 }
 
-/// Loads the configuration, opens the library, then runs the UI.
-fn start(arguments: Arguments) -> Result<()> {
-    let config_path = match arguments.config {
-        Some(path) => path,
+/// Loads the configuration (the default file is created with a commented
+/// template when missing), applies `--library` and starts the log.
+fn load_config((config, library): (Option<&Path>, Option<&Path>)) -> Result<(Config, PathBuf)> {
+    let config_path = match config {
+        Some(path) => path.to_path_buf(),
         None => {
             let path = Config::default_path()?;
             Config::write_default(&path)
@@ -48,20 +93,26 @@ fn start(arguments: Arguments) -> Result<()> {
         }
     };
     let mut config = Config::load(&config_path)?;
-    if let Some(library) = arguments.library {
-        config.library_path = library;
+    if let Some(library) = library {
+        config.library_path = library.to_path_buf();
     }
-    let log_path = Config::log_path()?;
-    logger::init(&log_path)?;
+    logger::init(&Config::log_path()?)?;
+    Ok((config, config_path))
+}
+
+/// Opens the library, then runs the UI.
+fn start(config: Config, config_path: &Path, keymap: Keymap) -> Result<()> {
     log::info!(
         "exlibrust {} starting, configuration {}",
         env!("CARGO_PKG_VERSION"),
         config_path.display()
     );
+    theme::install(Theme::from_colours(config.colours));
     let library = Library::open_or_create(&config.library_path, config.library_mode)
         .with_context(|| format!("cannot open the library {}", config.library_path.display()))?;
     let mut app = App::new(library.root().display().to_string());
     app.set_reader_options(config.reader);
+    app.set_keymap(keymap);
 
     let runtime = tokio::runtime::Runtime::new()?;
     // `ratatui::run` restores the terminal on exit and on panic.

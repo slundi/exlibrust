@@ -60,14 +60,16 @@ cargo install --path crates/tui
 ```sh
 exlibrust                       # open the library (created on first run)
 exlibrust --library ~/Books     # use another library folder
+exlibrust import ~/Downloads    # headless commands: import, list, info, devices, send
+exlibrust list --json
 exlibrust --help
 ```
 
 Press `i` to import a file or folder, `/` to search, `e` to edit metadata, `Enter` to read the
 selected book, `p` to send it to a connected e-reader and `?` for every key. The reader remembers
 where you stopped. Covers and comic pages are drawn with kitty, sixel or iTerm2 graphics when the
-terminal supports them, half blocks otherwise. See [docs/CLI.md](docs/CLI.md) for options, files
-and keys.
+terminal supports them, half blocks otherwise. Keys and colours can be changed in the configuration
+file. See [docs/CLI.md](docs/CLI.md) for commands, options, shell completions, files and keys.
 
 ## Project layout
 

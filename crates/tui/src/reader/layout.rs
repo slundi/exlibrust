@@ -8,11 +8,12 @@ use std::collections::HashMap;
 
 use exlibrust_core::{Block, BlockKind, Document};
 use ratatui::{
-    style::{Style, Stylize},
+    style::{Modifier, Style, Stylize},
     text::{Line, Span},
 };
 
 use super::wrap::{preformatted, table, width, wrap};
+use crate::theme::{Themed, theme};
 
 /// Longest horizontal rule, in cells.
 const RULE_WIDTH: usize = 24;
@@ -140,12 +141,12 @@ fn block_rows(
     geometry: Geometry,
 ) -> Vec<RowContent> {
     let column = usize::from(geometry.width);
-    let quote: Vec<Span<'static>> = (0..block.quote_depth).map(|_| "│ ".dim()).collect();
+    let quote: Vec<Span<'static>> = (0..block.quote_depth).map(|_| "│ ".muted()).collect();
     let text = |lines: Vec<Line<'static>>| lines.into_iter().map(RowContent::Text).collect();
     match &block.kind {
         BlockKind::Heading(level) => {
             let style = match level {
-                1 | 2 => Style::new().bold().cyan(),
+                1 | 2 => theme().accent.add_modifier(Modifier::BOLD),
                 _ => Style::new().bold(),
             };
             text(wrap(&block.content, style, column, &quote, &quote))
@@ -165,7 +166,7 @@ fn block_rows(
             let mut first = quote.clone();
             first.push(Span::raw(indent.clone()));
             match marker {
-                Some(marker) => first.push(format!("{marker} ").dim()),
+                Some(marker) => first.push(format!("{marker} ").muted()),
                 None => first.push(Span::raw(hanging.clone())),
             }
             let mut rest = quote;
@@ -183,7 +184,7 @@ fn block_rows(
             let padding = " ".repeat(column.saturating_sub(RULE_WIDTH) / 2);
             vec![RowContent::Text(Line::from(vec![
                 Span::raw(padding),
-                rule.dim(),
+                rule.muted(),
             ]))]
         }
         BlockKind::Table { rows } => text(table(rows, column, &quote)),
@@ -203,7 +204,7 @@ fn block_rows(
                 } else {
                     format!("[image: {}]", alt.trim())
                 };
-                vec![RowContent::Text(Line::from(label.dim().italic()))]
+                vec![RowContent::Text(Line::from(label.muted().italic()))]
             }
         },
     }

@@ -1,14 +1,14 @@
 //! EPUB reader keys: page turns, chapters, table of contents, search,
 //! bookmarks and text width.
 
-use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
 use super::{
     Outcome, Overlay, close,
     epub::{EpubReader, MIN_WIDTH, Target, WIDTH_STEP},
     move_in_list,
 };
-use crate::{input::Input, worker::Request};
+use crate::{input::Input, keymap::EpubAction, worker::Request};
 
 impl EpubReader {
     pub(super) fn on_key(&mut self, key: KeyEvent) -> Outcome {
@@ -42,43 +42,30 @@ impl EpubReader {
     }
 
     fn on_page_key(&mut self, key: KeyEvent) -> Outcome {
-        let control = key.modifiers.contains(KeyModifiers::CONTROL);
-        match (key.code, control) {
-            (KeyCode::Char('q') | KeyCode::Esc, false) => {
-                let (position, fraction) = self.position();
-                return close(&mut self.common, position, fraction);
-            }
-            (
-                KeyCode::Char(' ' | 'l' | 'j') | KeyCode::Right | KeyCode::Down | KeyCode::PageDown,
-                false,
-            )
-            | (KeyCode::Char('f' | 'd'), true) => self.next_page(),
-            (
-                KeyCode::Char('h' | 'k')
-                | KeyCode::Left
-                | KeyCode::Up
-                | KeyCode::PageUp
-                | KeyCode::Backspace,
-                false,
-            )
-            | (KeyCode::Char('b' | 'u'), true) => self.previous_page(),
-            (KeyCode::Char(']'), false) => {
+        let action = self.common.keymap.epub.action(key);
+        // Esc is fixed: it always closes the book.
+        if action == Some(EpubAction::Close) || (action.is_none() && key.code == KeyCode::Esc) {
+            let (position, fraction) = self.position();
+            return close(&mut self.common, position, fraction);
+        }
+        let Some(action) = action else {
+            return Outcome::Stay;
+        };
+        match action {
+            EpubAction::Close => {}
+            EpubAction::NextPage => self.next_page(),
+            EpubAction::PreviousPage => self.previous_page(),
+            EpubAction::NextChapter => {
                 if self.chapter + 1 < self.chapters.len() {
                     self.go_to(self.chapter + 1, Target::Start);
                 }
             }
-            (KeyCode::Char('['), false) => {
-                if self.chapter > 0 {
-                    self.go_to(self.chapter - 1, Target::Start);
-                } else {
-                    self.go_to(0, Target::Start);
-                }
+            EpubAction::PreviousChapter => {
+                self.go_to(self.chapter.saturating_sub(1), Target::Start)
             }
-            (KeyCode::Char('g') | KeyCode::Home, false) => self.go_to(0, Target::Start),
-            (KeyCode::Char('G') | KeyCode::End, false) => {
-                self.go_to(self.chapters.len().saturating_sub(1), Target::End);
-            }
-            (KeyCode::Char('t'), false) => {
+            EpubAction::Start => self.go_to(0, Target::Start),
+            EpubAction::End => self.go_to(self.chapters.len().saturating_sub(1), Target::End),
+            EpubAction::Contents => {
                 if self.toc.is_empty() {
                     self.common.error("This book has no table of contents");
                 } else {
@@ -87,29 +74,26 @@ impl EpubReader {
                     };
                 }
             }
-            (KeyCode::Char('/'), false) => {
+            EpubAction::Search => {
                 let query = self.search.as_ref().map(|search| search.query.clone());
                 self.common.overlay = Overlay::SearchInput(Input::new(query.unwrap_or_default()));
             }
-            (KeyCode::Char('n'), false) => self.step_hit(true),
-            (KeyCode::Char('N'), false) => self.step_hit(false),
-            (KeyCode::Char('m'), false) => {
+            EpubAction::NextMatch => self.step_hit(true),
+            EpubAction::PreviousMatch => self.step_hit(false),
+            EpubAction::Bookmark => {
                 let (position, _) = self.position();
                 let label = self.bookmark_label();
                 self.common.add_bookmark(position, label);
             }
-            (KeyCode::Char('b'), false) => {
-                if self.common.bookmarks.is_empty() {
-                    self.common.error("No bookmarks: press m to add one");
-                } else {
-                    self.common.overlay = Overlay::Bookmarks { selected: 0 };
-                }
+            EpubAction::Bookmarks => {
+                let hint = self.common.keymap.epub.first(EpubAction::Bookmark);
+                self.common.open_bookmarks(hint);
             }
-            (KeyCode::Char('+' | '='), false) => {
+            EpubAction::Wider => {
                 self.options.max_width = self.options.max_width.saturating_add(WIDTH_STEP);
                 self.relayout();
             }
-            (KeyCode::Char('-'), false) => {
+            EpubAction::Narrower => {
                 self.options.max_width = self
                     .options
                     .max_width
@@ -118,8 +102,7 @@ impl EpubReader {
                     .max(MIN_WIDTH);
                 self.relayout();
             }
-            (KeyCode::Char('?'), false) => self.common.overlay = Overlay::Help,
-            _ => {}
+            EpubAction::Help => self.common.overlay = Overlay::Help,
         }
         Outcome::Stay
     }

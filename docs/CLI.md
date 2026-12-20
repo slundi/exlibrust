@@ -1,22 +1,73 @@
 # Command Line Interface (CLI)
 
 ```text
-exlibrust [OPTIONS]
+exlibrust [-c FILE] [-l DIR] [COMMAND ...]
 
 Options:
-  -c, --config <FILE>   Configuration file
-                        [default: ~/.config/exlibrust/config.toml, created if missing]
-  -l, --library <DIR>   Library folder, created if missing (overrides the configuration)
-  -h, --help            Print help
-  -V, --version         Print version
+  -c, --config=FILE  Configuration file [default: ~/.config/exlibrust/config.toml, created if missing]
+  -l, --library=DIR  Library folder, created if missing (overrides the configuration)
+  -h, --help         Prints help information
+  -V, --version      Prints version information
+
+Commands:
+  import             Import books into the library (duplicates are skipped)
+  list               List the books of the library
+  info               Show the details of a book
+  devices            List the connected e-readers
+  send               Send books to an e-reader, converted and optimised for it
+  completions        Print a shell completion script
 
 Environment:
-  EXLIBRUST_LOG         Log level: error, warn, info (default), debug, trace, off
+  EXLIBRUST_LOG      Log level: error, warn, info (default), debug, trace, off
 ```
 
-Without arguments, `exlibrust` opens the library from the configuration file (by default
-`~/.local/share/exlibrust/library` on Linux) in the terminal UI, creating both on first run. Option
-values can also be given as `--library=DIR`.
+Without a command, `exlibrust` opens the library from the configuration file (by default
+`~/.local/share/exlibrust/library` on Linux) in the terminal UI, creating both on first run. Global
+options go before the command (`exlibrust -l ~/Books list`); values can also be given as
+`--library=DIR`. `exlibrust COMMAND --help` describes each command.
+
+## Commands
+
+Commands print their results on standard output (plain text, or JSON with `--json`) and problems on
+standard error; progress is shown on standard error when it is a terminal. The exit status is 1 when
+the command fails, or when some files or books of an `import` or `send` failed (the others are still
+processed).
+
+| Command                                                     | What it does                                                                                                                                                                    |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `import [--json] PATH…`                                     | Imports files and folders (scanned recursively), creating the library if needed; reports added books, skipped duplicates and failures                                           |
+| `list [-s TEXT] [--sort KEY] [-r] [--json]`                 | Lists `ID`, title (`!` when a file is missing), authors, series and format; `--search` filters like `/` in the UI, `--sort` is `title` (default), `author`, `series` or `added` |
+| `info [--json] ID`                                          | Metadata, locked fields, dates (UTC), reading progress, files and synopsis of a book                                                                                            |
+| `devices [--json]`                                          | Connected e-readers: key, volume name, profile and books folder                                                                                                                 |
+| `send [-d NAME] [--no-optimise] [--remove-images] [-f] ID…` | Sends books to the e-reader named by its key, profile or volume name (`--device` can be left out when one is connected); `-f` sends unchanged books again                       |
+| `completions SHELL`                                         | Prints the completion script for `bash`, `zsh`, `fish` or `elvish`                                                                                                              |
+
+```sh
+exlibrust import ~/Downloads/manga
+exlibrust list --search dune --sort added --reverse
+exlibrust list --json | jq '.[] | select(.missing) | .id'
+exlibrust send --device kobo 12 15
+```
+
+`list` and `info` need an existing library; JSON field names are stable (`id`, `title`, `authors`,
+`series`, `series_index`, `language`, `kind`, `format`, `missing`; `info` adds `publisher`, `isbn`,
+`tags`, `synopsis`, `locked`, `has_cover`, `added_at`, `updated_at`, `progress` and `files`).
+
+Fetching metadata from online databases (`fetch-metadata`) comes with phase 5 of the
+[roadmap](Roadmap.md).
+
+### Shell completions
+
+Completions cover commands, options, file paths and option values (sort keys, shells):
+
+```sh
+exlibrust completions bash > ~/.local/share/bash-completion/completions/exlibrust
+exlibrust completions zsh > ~/.zfunc/_exlibrust     # a folder listed in $fpath
+exlibrust completions fish > ~/.config/fish/completions/exlibrust.fish
+exlibrust completions elvish >> ~/.config/elvish/rc.elv
+```
+
+The scripts call `exlibrust` for each completion, so they stay correct after upgrades.
 
 ## Files
 
@@ -122,5 +173,52 @@ next time the book is opened. `?` shows the keys.
 | `g` `Home` `End`   | Go to a page number / first / last page                         |
 | `m` `b`            | Add a bookmark / list bookmarks                                 |
 
-Headless sub-commands (`import`, `list`, `info`, `fetch-metadata`, `send`) are planned for phase 7
-of the [roadmap](Roadmap.md).
+### Changing keys
+
+The keys above are defaults. Each screen has a table in the configuration, `[keys.library]`,
+`[keys.epub]` and `[keys.comic]`, mapping an action to a key or a list of keys:
+
+```toml
+[keys.library]
+down = ["j", "Down", "ctrl-n"]
+up = ["k", "Up", "ctrl-p"]
+send = "F5"
+devices = [] # no key
+
+[keys.epub]
+next_page = ["Space", "PageDown", "l"]
+```
+
+The keys given replace all the default keys of the action, and are taken away from any other action
+of the same screen; giving the same key to two actions of one screen is an error. Key names: a
+single character (`j`, `G`, `?`, case matters), `Space`, `Enter`, `Esc`, `Tab`, `BackTab`,
+`Backspace`, `Delete`, `Insert`, `Up`, `Down`, `Left`, `Right`, `Home`, `End`, `PageUp`, `PageDown`,
+`F1`…`F24`, with `ctrl-`, `alt-` or `shift-` in front (`ctrl-d`, `alt+Enter`; `shift-g` is `G`).
+The status line and the `?` help show the keys in use.
+
+| Screen    | Actions                                                                                                                                                                                                                                                                                          |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `library` | `quit`, `down`, `up`, `page_down`, `page_up`, `first`, `last`, `open`, `search`, `sort`, `reverse`, `import`, `edit`, `remove`, `check_files`, `write_metadata`, `send`, `devices`, `reload`, `help`                                                                                             |
+| `epub`    | `close`, `next_page`, `previous_page`, `next_chapter`, `previous_chapter`, `start`, `end`, `contents`, `search`, `next_match`, `previous_match`, `bookmark`, `bookmarks`, `wider`, `narrower`, `help`                                                                                            |
+| `comic`   | `close`, `next_page`, `previous_page`, `page_right`, `page_left` (swapped in manga order), `scroll_down`, `scroll_up`, `scroll_right`, `scroll_left`, `first`, `last`, `go_to`, `fit`, `zoom_in`, `zoom_out`, `zoom_reset`, `spread`, `direction`, `thumbnails`, `bookmark`, `bookmarks`, `help` |
+
+Some keys stay fixed: `Ctrl-c` quits, `Esc` goes back (clears the search or quits in the library,
+closes the book in the reader), and dialogs, lists and text fields keep their keys (`Enter`, `Esc`,
+`Tab`, arrows, `j` `k`).
+
+## Colours
+
+`[colours]` sets the colour of each role of the interface: a name (`black`, `red`, `green`,
+`yellow`, `blue`, `magenta`, `cyan`, `gray`, `dark-gray`, `light-red`, `light-green`,
+`light-yellow`, `light-blue`, `light-magenta`, `light-cyan`, `white`, or `default` for the terminal's
+colour), `"#rrggbb"`, or an index from 0 to 255.
+
+```toml
+[colours]
+accent = "magenta" # titles, keys, headings, progress (default cyan)
+success = "green" # confirmations
+warning = "#ffaf00" # warnings (default yellow)
+error = "light-red" # errors, missing files (default red)
+muted = "dark-gray" # secondary text (default: dimmed)
+selection = 24 # background of the selected row (default: reversed video)
+```

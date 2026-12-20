@@ -4,7 +4,7 @@
 use ratatui::{
     Frame,
     layout::{Constraint, Flex, Layout, Rect},
-    style::{Style, Stylize},
+    style::Stylize,
     text::{Line, Span},
     widgets::{List, ListItem, ListState, Paragraph},
 };
@@ -19,37 +19,13 @@ use super::{
 use crate::{
     app::{
         popup::{open_popup, popup},
-        view::{key_hints, render_input},
+        view::{help_text, key_hints, render_input},
     },
+    keymap::{self, COMIC_HELP, ComicAction, EPUB_HELP, EpubAction, help_lines},
+    theme::{Themed, theme},
     worker::Picture,
 };
 
-const EPUB_KEYS: &[(&str, &str)] = &[
-    ("Space l j → ↓ PgDn", "next page"),
-    ("h k ← ↑ PgUp ⌫", "previous page"),
-    ("]  [", "next / previous chapter"),
-    ("g G Home End", "start / end of the book"),
-    ("t", "table of contents"),
-    ("/  n  N", "search, next / previous match"),
-    ("m  b", "add bookmark / bookmarks (d removes)"),
-    ("+  -", "wider / narrower text"),
-    ("q  Esc", "back to the library"),
-];
-const COMIC_KEYS: &[(&str, &str)] = &[
-    ("Space PgDn  →", "next page (← in manga order)"),
-    ("PgUp ⌫  ←", "previous page (→ in manga order)"),
-    ("j k ↓ ↑", "scroll, or turn the page at the edge"),
-    ("h l", "scroll sideways"),
-    ("f", "fit page / width / height"),
-    ("+  -  0", "zoom in / out / reset"),
-    ("d", "double pages"),
-    ("r", "toggle manga order (right to left)"),
-    ("t", "thumbnails"),
-    ("g  Home End", "go to page / first / last"),
-    ("m  b", "add bookmark / bookmarks (d removes)"),
-    ("q  Esc", "back to the library"),
-];
-const PAGE_HINTS: &[(&str, &str)] = &[("q", "close"), ("?", "help")];
 const LIST_HINTS: &[(&str, &str)] = &[("Enter", "go"), ("Esc", "close")];
 const BOOKMARK_HINTS: &[(&str, &str)] = &[("Enter", "go"), ("d", "remove"), ("Esc", "close")];
 
@@ -74,8 +50,8 @@ impl EpubReader {
         let chapter_title = self.chapter_title(self.chapter);
         frame.render_widget(
             Paragraph::new(Line::from(vec![
-                format!(" {} ", self.common.title).bold().cyan(),
-                format!("· {chapter_title}").dim(),
+                format!(" {} ", self.common.title).bold().accent(),
+                format!("· {chapter_title}").muted(),
             ])),
             title,
         );
@@ -84,7 +60,7 @@ impl EpubReader {
             .flex(Flex::Center)
             .areas(body);
         match &self.loaded {
-            None => frame.render_widget(Paragraph::new("Loading…".dim()).centered(), column),
+            None => frame.render_widget(Paragraph::new("Loading…".muted()).centered(), column),
             Some(loaded) => {
                 for (index, row) in loaded.layout.page_rows(self.page).iter().enumerate() {
                     let offset = u16::try_from(index).unwrap_or(u16::MAX);
@@ -94,7 +70,7 @@ impl EpubReader {
                     let line_area = Rect::new(column.x, column.y + offset, column.width, 1);
                     if self.highlight == Some((self.chapter, row.block)) && column.x >= 2 {
                         let marker = Rect::new(column.x - 2, line_area.y, 1, 1);
-                        frame.render_widget(Paragraph::new("▌".cyan()), marker);
+                        frame.render_widget(Paragraph::new("▌".accent()), marker);
                     }
                     match &row.content {
                         RowContent::Text(line) => {
@@ -111,11 +87,11 @@ impl EpubReader {
                                 }
                                 // Placeholders use the whole column width.
                                 Some(ImageState::Failed) => frame.render_widget(
-                                    Paragraph::new("[image]".dim().italic()).centered(),
+                                    Paragraph::new("[image]".muted().italic()).centered(),
                                     line_area,
                                 ),
                                 _ => frame.render_widget(
-                                    Paragraph::new("Loading image…".dim()).centered(),
+                                    Paragraph::new("Loading image…".muted()).centered(),
                                     line_area,
                                 ),
                             }
@@ -136,7 +112,11 @@ impl EpubReader {
             ),
             None => format!("Chapter {}/{}", self.chapter + 1, self.chapters.len()),
         };
-        render_status(frame, &self.common, &location, fraction, status);
+        let hints = keymap::hints(
+            &self.common.keymap.epub,
+            &[(EpubAction::Close, "close"), (EpubAction::Help, "help")],
+        );
+        render_status(frame, &self.common, &hints, (&location, fraction), status);
         self.render_overlay(frame, body);
     }
 
@@ -169,7 +149,7 @@ impl EpubReader {
                     .iter()
                     .map(|hit| {
                         Line::from(vec![
-                            format!("{} ", self.chapter_title(hit.chapter)).cyan(),
+                            format!("{} ", self.chapter_title(hit.chapter)).accent(),
                             hit.snippet.clone().into(),
                         ])
                     })
@@ -186,7 +166,11 @@ impl EpubReader {
             Overlay::Bookmarks { selected } => {
                 render_bookmarks(frame, area, &self.common, *selected);
             }
-            Overlay::Help => render_help(frame, area, EPUB_KEYS),
+            Overlay::Help => render_help(
+                frame,
+                area,
+                &help_lines(&self.common.keymap.epub, EPUB_HELP),
+            ),
             Overlay::None | Overlay::GoTo(_) => {}
         }
     }
@@ -218,9 +202,9 @@ impl ComicReader {
             }
             None => {
                 let text = if self.failed {
-                    "This page cannot be displayed".red()
+                    "This page cannot be displayed".error()
                 } else {
-                    "Loading…".dim()
+                    "Loading…".muted()
                 };
                 let [row] = Layout::vertical([Constraint::Length(1)])
                     .flex(Flex::Center)
@@ -247,7 +231,11 @@ impl ComicReader {
             location.push_str(" · loading…");
         }
         let (_, fraction) = self.position();
-        render_status(frame, &self.common, &location, fraction, status);
+        let hints = keymap::hints(
+            &self.common.keymap.comic,
+            &[(ComicAction::Close, "close"), (ComicAction::Help, "help")],
+        );
+        render_status(frame, &self.common, &hints, (&location, fraction), status);
 
         match &self.common.overlay {
             Overlay::GoTo(input) => {
@@ -258,7 +246,13 @@ impl ComicReader {
             Overlay::Bookmarks { selected } => {
                 render_bookmarks(frame, view, &self.common, *selected);
             }
-            Overlay::Help => render_help(frame, view, COMIC_KEYS),
+            Overlay::Help => {
+                render_help(
+                    frame,
+                    view,
+                    &help_lines(&self.common.keymap.comic, COMIC_HELP),
+                );
+            }
             _ => {}
         }
     }
@@ -293,9 +287,9 @@ impl ComicReader {
             let current = self.shown.contains(&page) || page == self.page;
             let label = format!("{}", page + 1);
             let label = if current {
-                label.bold().reversed()
+                label.bold().selected()
             } else {
-                label.dim()
+                label.muted()
             };
             let label_area = Rect::new(left, strip.y + STRIP_ROWS - 1, SLOT_COLUMNS, 1);
             frame.render_widget(Paragraph::new(label).centered(), label_area);
@@ -309,20 +303,26 @@ fn render_picture(frame: &mut Frame, picture: &Picture, area: Rect) {
 
 /// Status line: message or location on the left, percentage and key hints
 /// on the right.
-fn render_status(frame: &mut Frame, common: &Common, location: &str, fraction: f32, area: Rect) {
-    let mut hints = key_hints(PAGE_HINTS);
+fn render_status(
+    frame: &mut Frame,
+    common: &Common,
+    hints: &[(String, &'static str)],
+    (location, fraction): (&str, f32),
+    area: Rect,
+) {
+    let mut hints = key_hints(hints);
     let percent = format!("{:.0}% ", fraction * 100.0);
     hints.spans.insert(0, percent.bold());
     let width = u16::try_from(hints.width()).unwrap_or(u16::MAX);
     let [left, right] =
         Layout::horizontal([Constraint::Fill(1), Constraint::Length(width)]).areas(area);
-    let mut spans = vec![Span::raw(" "), location.to_owned().dim()];
+    let mut spans = vec![Span::raw(" "), location.to_owned().muted()];
     if let Some((text, error)) = &common.status {
         spans.push(Span::raw("  "));
         spans.push(if *error {
-            text.clone().red()
+            text.clone().error()
         } else {
-            text.clone().green()
+            text.clone().success()
         });
     }
     frame.render_widget(Paragraph::new(Line::from(spans)), left);
@@ -355,25 +355,19 @@ fn render_list(
     let [list_area, hint_area] =
         Layout::vertical([Constraint::Fill(1), Constraint::Length(1)]).areas(inner);
     let list = List::new(items.into_iter().map(ListItem::new))
-        .highlight_style(Style::new().reversed())
+        .highlight_style(theme().selection)
         .highlight_symbol("▌");
     let mut state = ListState::default().with_selected(Some(selected));
     frame.render_stateful_widget(list, list_area, &mut state);
     frame.render_widget(Paragraph::new(key_hints(hints)), hint_area);
 }
 
-fn render_help(frame: &mut Frame, area: Rect, keys: &[(&str, &str)]) {
+fn render_help(frame: &mut Frame, area: Rect, keys: &[(String, &'static str)]) {
     let height = u16::try_from(keys.len() + 2).unwrap_or(u16::MAX);
     let inner = open_popup(
         frame,
-        popup(area, area.width.saturating_sub(4).min(72), height),
+        popup(area, area.width.saturating_sub(4).min(80), height),
         " Reader keys ",
     );
-    let lines: Vec<Line<'_>> = keys
-        .iter()
-        .map(|(keys, action)| {
-            Line::from(vec![format!("{keys:<20}").bold().cyan(), (*action).into()])
-        })
-        .collect();
-    frame.render_widget(Paragraph::new(lines), inner);
+    frame.render_widget(Paragraph::new(help_text(keys)), inner);
 }

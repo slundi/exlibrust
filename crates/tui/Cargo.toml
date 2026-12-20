@@ -24,6 +24,7 @@ cbr = ["exlibrust-core/cbr"]
 
 [dependencies]
 anyhow.workspace = true
+bpaf = { workspace = true, features = ["autocomplete"] }
 exlibrust-core.workspace = true
 image.workspace = true
 log = { workspace = true, features = ["std"] }

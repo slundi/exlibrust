@@ -5,14 +5,18 @@ use exlibrust_core::{Book, BookFormat, BookSummary, FieldSet, ImportStage, Media
 use ratatui::{
     Frame,
     layout::{Constraint, Flex, Layout, Position, Rect},
-    style::{Style, Stylize},
+    style::Stylize,
     text::{Line, Span, Text},
     widgets::{Block, Paragraph, Row, Table, TableState, Wrap},
 };
 use ratatui_image::{Resize, StatefulImage};
 
 use super::{App, Mode, display_title, plural};
-use crate::input::Input;
+use crate::{
+    input::Input,
+    keymap::{self, LibraryAction},
+    theme::{Themed, theme},
+};
 
 /// Minimum width for the detail pane to appear next to the table.
 const DETAIL_MIN_WIDTH: u16 = 80;
@@ -21,17 +25,18 @@ const COVER_MAX_HEIGHT: u16 = 18;
 /// Width of the labels in the detail pane.
 const LABEL_WIDTH: usize = 10;
 
-const BROWSE_KEYS: &[(&str, &str)] = &[
-    ("q", "quit"),
-    ("Enter", "read"),
-    ("?", "help"),
-    ("/", "search"),
-    ("i", "import"),
-    ("e", "edit"),
-    ("d", "remove"),
-    ("s", "sort"),
-    ("c", "check files"),
-    ("p", "send"),
+/// Status-line hints of the library screen.
+const BROWSE_HINTS: &[(LibraryAction, &str)] = &[
+    (LibraryAction::Quit, "quit"),
+    (LibraryAction::Open, "read"),
+    (LibraryAction::Help, "help"),
+    (LibraryAction::Search, "search"),
+    (LibraryAction::Import, "import"),
+    (LibraryAction::Edit, "edit"),
+    (LibraryAction::Remove, "remove"),
+    (LibraryAction::Sort, "sort"),
+    (LibraryAction::CheckFiles, "check files"),
+    (LibraryAction::Send, "send"),
 ];
 const SEARCH_KEYS: &[(&str, &str)] = &[("Enter", "keep filter"), ("Esc", "clear"), ("↑↓", "move")];
 const IMPORT_KEYS: &[(&str, &str)] = &[("Tab", "complete"), ("Enter", "import"), ("Esc", "cancel")];
@@ -58,7 +63,7 @@ const DEVICE_KEYS: &[(&str, &str)] = &[
     ("Esc", "close"),
 ];
 /// Field names for the "Locked" line of the detail pane.
-const FIELD_NAMES: [(FieldSet, &str); 8] = [
+pub(crate) const FIELD_NAMES: [(FieldSet, &str); 8] = [
     (FieldSet::TITLE, "title"),
     (FieldSet::AUTHORS, "authors"),
     (FieldSet::SERIES, "series"),
@@ -84,7 +89,8 @@ impl App {
         .areas(frame.area());
         let block = Block::bordered().title(self.title_line());
         if self.books.is_empty() && self.query.search.is_none() {
-            render_empty(frame, block, main);
+            let import = self.keymap.library.first(LibraryAction::Import);
+            render_empty(frame, block, main, import);
         } else if main.width >= DETAIL_MIN_WIDTH {
             let [table, detail] =
                 Layout::horizontal([Constraint::Fill(3), Constraint::Fill(2)]).areas(main);
@@ -94,14 +100,14 @@ impl App {
             self.render_table(frame, block, main);
         }
         self.render_status(frame, status);
-        frame.render_widget(Paragraph::new(key_hints(self.mode_keys())), help);
+        frame.render_widget(Paragraph::new(key_hints(&self.mode_keys())), help);
         self.render_popup(frame, main);
     }
 
     fn title_line(&self) -> Line<'static> {
-        let mut spans = vec![" exlibrust ".bold().cyan()];
+        let mut spans = vec![" exlibrust ".bold().accent()];
         if !self.library.is_empty() {
-            spans.push(format!("{} ", self.library).dim());
+            spans.push(format!("{} ", self.library).muted());
         }
         let count = self.books.len();
         let arrow = if self.query.descending { "▼" } else { "▲" };
@@ -111,7 +117,7 @@ impl App {
                 plural(count, "book"),
                 sort_name(self.query.sort)
             )
-            .dim(),
+            .muted(),
         );
         Line::from(spans)
     }
@@ -150,7 +156,7 @@ impl App {
         )
         .header(header)
         .block(block)
-        .row_highlight_style(Style::new().reversed())
+        .row_highlight_style(theme().selection)
         .highlight_symbol("▌");
         let mut state = TableState::new()
             .with_offset(self.offset.get())
@@ -162,7 +168,7 @@ impl App {
 
         if self.books.is_empty() {
             let inner = area.inner(ratatui::layout::Margin::new(1, 2));
-            let message = Paragraph::new("No book matches the search.".dim()).centered();
+            let message = Paragraph::new("No book matches the search.".muted()).centered();
             frame.render_widget(message, inner);
         }
     }
@@ -173,7 +179,7 @@ impl App {
         frame.render_widget(block, area);
         let Some(book) = &self.detail else {
             if self.selected.is_some() {
-                frame.render_widget(Paragraph::new("Loading…".dim()), inner);
+                frame.render_widget(Paragraph::new("Loading…".muted()), inner);
             }
             return;
         };
@@ -214,7 +220,7 @@ impl App {
                 frame.render_stateful_widget(image, area, &mut cover.protocol);
             }
             _ if book.has_cover => {}
-            _ => frame.render_widget(Paragraph::new("No cover".dim()).centered(), area),
+            _ => frame.render_widget(Paragraph::new("No cover".muted()).centered(), area),
         }
     }
 
@@ -227,7 +233,7 @@ impl App {
         let width = u16::try_from(count.len()).unwrap_or(u16::MAX);
         let [left, right] =
             Layout::horizontal([Constraint::Fill(1), Constraint::Length(width)]).areas(area);
-        frame.render_widget(Paragraph::new(count.dim()), right);
+        frame.render_widget(Paragraph::new(count.muted()), right);
         if let Mode::Search(input) = &self.mode {
             render_input(frame, "/", input, left);
             return;
@@ -243,28 +249,28 @@ impl App {
                     format!("Importing: saving {}/{} ", progress.done, progress.total)
                 }
             };
-            spans.push(text.cyan());
+            spans.push(text.accent());
         }
         if let Some(text) = self.send_status() {
-            spans.push(text.cyan());
+            spans.push(text.accent());
         }
         if let Some(status) = &self.status {
             let text = Span::from(status.text.clone());
             spans.push(if status.error {
-                text.red()
+                text.error()
             } else {
-                text.green()
+                text.success()
             });
         } else if spans.is_empty() && self.query.search.is_some() {
             let search = self.query.search.as_deref().unwrap_or_default();
-            spans.push(format!("Filter: {search}").dim());
+            spans.push(format!("Filter: {search}").muted());
         }
         frame.render_widget(Paragraph::new(Line::from(spans)), left);
     }
 
-    fn mode_keys(&self) -> &'static [(&'static str, &'static str)] {
-        match self.mode {
-            Mode::Browse => BROWSE_KEYS,
+    fn mode_keys(&self) -> Vec<(String, &'static str)> {
+        let fixed: &[(&str, &'static str)] = match self.mode {
+            Mode::Browse => return keymap::hints(&self.keymap.library, BROWSE_HINTS),
             Mode::Search(_) => SEARCH_KEYS,
             Mode::Import { .. } => IMPORT_KEYS,
             Mode::Edit(_) => EDIT_KEYS,
@@ -274,23 +280,30 @@ impl App {
             Mode::Send(_) => SEND_KEYS,
             Mode::Devices(_) => DEVICE_KEYS,
             Mode::Reader(_) => &[],
-        }
+        };
+        fixed
+            .iter()
+            .map(|(key, action)| ((*key).to_owned(), *action))
+            .collect()
     }
 }
 
-fn render_empty(frame: &mut Frame, block: Block<'_>, area: Rect) {
+fn render_empty(frame: &mut Frame, block: Block<'_>, area: Rect, import: Option<String>) {
     let formats: Vec<_> = BookFormat::ALL
         .into_iter()
         .map(BookFormat::extension)
         .collect();
     let body = vec![
         Line::from("Your library is empty.".bold()),
-        Line::from(format!("Supported formats: {}", formats.join(", ")).dim()),
-        Line::from(vec![
-            "Press ".dim(),
-            "i".bold().cyan(),
-            " to import books.".dim(),
-        ]),
+        Line::from(format!("Supported formats: {}", formats.join(", ")).muted()),
+        match import {
+            Some(key) => Line::from(vec![
+                "Press ".muted(),
+                key.bold().accent(),
+                " to import books.".muted(),
+            ]),
+            None => Line::from("Import books with `exlibrust import`.".muted()),
+        },
     ];
     let inner = block.inner(area);
     frame.render_widget(block, area);
@@ -302,7 +315,7 @@ fn render_empty(frame: &mut Frame, block: Block<'_>, area: Rect) {
 
 fn book_row(book: &BookSummary) -> Row<'_> {
     let title = if book.missing {
-        Line::from(vec!["! ".red().bold(), display_title(book).into()])
+        Line::from(vec!["! ".error().bold(), display_title(book).into()])
     } else {
         Line::from(display_title(book))
     };
@@ -338,7 +351,7 @@ fn detail_text(book: &Book) -> Text<'static> {
     let mut field = |label: &str, value: String| {
         if !value.is_empty() {
             lines.push(Line::from(vec![
-                format!("{label:<LABEL_WIDTH$}").dim(),
+                format!("{label:<LABEL_WIDTH$}").muted(),
                 value.into(),
             ]));
         }
@@ -369,11 +382,11 @@ fn detail_text(book: &Book) -> Text<'static> {
     field("Locked", locked.join(", "));
     for file in &book.files {
         let mut spans = vec![
-            format!("{:<LABEL_WIDTH$}", file.format.extension()).dim(),
+            format!("{:<LABEL_WIDTH$}", file.format.extension()).muted(),
             format!("{} ({})", file.path.display(), human_size(file.size)).into(),
         ];
         if file.missing {
-            spans.push(" missing".red().bold());
+            spans.push(" missing".error().bold());
         }
         lines.push(Line::from(spans));
     }
@@ -387,18 +400,36 @@ fn detail_text(book: &Book) -> Text<'static> {
 pub(crate) fn render_input(frame: &mut Frame, prompt: &'static str, input: &Input, area: Rect) {
     let prompt_width = u16::try_from(prompt.chars().count()).unwrap_or(0);
     let (text, column) = input.visible(area.width.saturating_sub(prompt_width + 1));
-    let line = Line::from(vec![prompt.bold().cyan(), text.into()]);
+    let line = Line::from(vec![prompt.bold().accent(), text.into()]);
     frame.render_widget(Paragraph::new(line), area);
     frame.set_cursor_position(Position::new(area.x + prompt_width + column, area.y));
 }
 
-pub(crate) fn key_hints(keys: &[(&'static str, &'static str)]) -> Line<'static> {
+pub(crate) fn key_hints<K: AsRef<str>>(keys: &[(K, &str)]) -> Line<'static> {
     let mut spans = vec![Span::from(" ")];
     for (key, action) in keys {
-        spans.push(key.bold().cyan());
-        spans.push(format!(" {action}  ").dim());
+        spans.push(key.as_ref().to_owned().bold().accent());
+        spans.push(format!(" {action}  ").muted());
     }
     Line::from(spans)
+}
+
+/// Lines of a key help popup: keys in a column, then what they do.
+pub(crate) fn help_text(keys: &[(String, &'static str)]) -> Vec<Line<'static>> {
+    let column = keys
+        .iter()
+        .map(|(keys, _)| keys.chars().count())
+        .max()
+        .unwrap_or(0)
+        + 2;
+    keys.iter()
+        .map(|(keys, action)| {
+            Line::from(vec![
+                format!("{keys:<column$}").bold().accent(),
+                Span::from(*action),
+            ])
+        })
+        .collect()
 }
 
 fn sort_name(sort: SortKey) -> &'static str {
@@ -410,7 +441,7 @@ fn sort_name(sort: SortKey) -> &'static str {
     }
 }
 
-fn media_kind_name(kind: MediaKind) -> &'static str {
+pub(crate) fn media_kind_name(kind: MediaKind) -> &'static str {
     match kind {
         MediaKind::Book => "book",
         MediaKind::Comic => "comic",
@@ -419,7 +450,7 @@ fn media_kind_name(kind: MediaKind) -> &'static str {
 }
 
 /// `1.5 MiB`-style size.
-pub(super) fn human_size(bytes: u64) -> String {
+pub(crate) fn human_size(bytes: u64) -> String {
     const UNITS: [&str; 4] = ["KiB", "MiB", "GiB", "TiB"];
     if bytes < 1024 {
         return format!("{bytes} B");

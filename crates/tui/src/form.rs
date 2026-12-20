@@ -10,7 +10,7 @@ use ratatui::{
     widgets::{Block, Clear, Paragraph},
 };
 
-use crate::input::Input;
+use crate::{input::Input, theme::Themed};
 
 /// Field labels, in display order, and the lock bit each one maps to.
 const FIELDS: [(&str, FieldSet); 9] = [
@@ -180,7 +180,7 @@ impl EditForm {
     /// Renders the form as a popup in `area` and places the cursor.
     pub fn render(&self, frame: &mut Frame, area: Rect) {
         frame.render_widget(Clear, area);
-        let block = Block::bordered().title(" Edit metadata ".bold().cyan());
+        let block = Block::bordered().title(" Edit metadata ".bold().accent());
         let inner = block.inner(area);
         frame.render_widget(block, area);
 
@@ -200,9 +200,9 @@ impl EditForm {
                 width = usize::from(LABEL_WIDTH - 1)
             );
             let label = if focused {
-                label.bold().cyan()
+                label.bold().accent()
             } else {
-                Span::from(label).dim()
+                Span::from(label).muted()
             };
             let (text, column) = input.visible(input_width);
             frame.render_widget(
@@ -215,9 +215,9 @@ impl EditForm {
             }
         }
         let footer = match &self.error {
-            Some(message) => Line::from(message.as_str().red()),
+            Some(message) => Line::from(message.as_str().error()),
             None => Line::from(
-                format!("* locked field · lists separated by \"{LIST_SEPARATOR}\"").dim(),
+                format!("* locked field · lists separated by \"{LIST_SEPARATOR}\"").muted(),
             ),
         };
         frame.render_widget(Paragraph::new(footer), rows[self.inputs.len() + 1]);

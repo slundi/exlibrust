@@ -16,13 +16,19 @@ use toml_span::value::ValueInner;
 use crate::Limits;
 use crate::{DeviceProfile, Error, ImportOptions, LibraryMode, Result, device::parse_devices};
 
+mod colours;
 mod fields;
+mod keys;
 
+pub use self::{
+    colours::{Colour, Colours},
+    keys::{Key, KeyBinding, KeyChord},
+};
 pub(crate) use fields::Reader;
 use fields::position;
 
 /// Commented default configuration, written by [`Config::write_default`].
-pub const TEMPLATE: &str = r#"# exlibrust configuration. Every key is optional; defaults are shown.
+pub const TEMPLATE: &str = r##"# exlibrust configuration. Every key is optional; defaults are shown.
 
 [library]
 # Folder holding the catalogue (and the books in managed mode).
@@ -67,7 +73,26 @@ pub const TEMPLATE: &str = r#"# exlibrust configuration. Every key is optional; 
 # preset = "boox"
 # path = "/run/media/me/BOOX" # readers without marker folders need a path
 # markers = []                 # folders identifying the device when mounted
-"#;
+
+[colours]
+# A name (black, red, green, yellow, blue, magenta, cyan, gray, dark-gray,
+# light-red… white, default), "#rrggbb" or an index from 0 to 255.
+# accent = "cyan"              # titles, keys, headings
+# success = "green"
+# warning = "yellow"
+# error = "red"
+# muted = "dark-gray"          # secondary text (dimmed by default)
+# selection = "blue"           # selected row background (reversed by default)
+
+# Key bindings, one table per screen (library, epub, comic): `action = "key"`
+# or `action = ["key", …]`, replacing the action's default keys. Keys: "j",
+# "G", "Space", "Enter", "PageDown", "F5", "ctrl-d", "alt-x"… Actions are
+# listed in the documentation (docs/CLI.md).
+# [keys.library]
+# down = ["j", "Down", "ctrl-n"]
+# [keys.epub]
+# next_page = ["Space", "PageDown", "l"]
+"##;
 
 /// Parsed configuration with defaults applied.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -82,6 +107,11 @@ pub struct Config {
     pub reader: ReaderOptions,
     /// E-reader profiles (`[devices.<name>]`), presets not included.
     pub devices: Vec<DeviceProfile>,
+    /// Interface colours (`[colours]`).
+    pub colours: Colours,
+    /// Key bindings (`[keys.<context>]`) in file order; the front-end checks
+    /// the context and action names.
+    pub keys: Vec<KeyBinding>,
 }
 
 impl Config {
@@ -97,6 +127,8 @@ impl Config {
             import: ImportOptions::default(),
             reader: ReaderOptions::default(),
             devices: Vec::new(),
+            colours: Colours::default(),
+            keys: Vec::new(),
         })
     }
 
@@ -176,7 +208,9 @@ impl Config {
         reader.only_keys(
             root,
             "",
-            &["library", "import", "limits", "reader", "devices"],
+            &[
+                "library", "import", "limits", "reader", "devices", "colours", "keys",
+            ],
         )?;
 
         if let Some(library) = reader.table(root, "library")? {
@@ -230,6 +264,12 @@ impl Config {
         }
         if let Some(devices) = reader.table(root, "devices")? {
             config.devices = parse_devices(&reader, devices)?;
+        }
+        if let Some(colours) = reader.table(root, "colours")? {
+            config.colours = colours::parse_colours(&reader, colours)?;
+        }
+        if let Some(keys) = reader.table(root, "keys")? {
+            config.keys = keys::parse_keys(&reader, keys)?;
         }
         Ok(config)
     }
@@ -344,6 +384,68 @@ mod tests {
                 margin: 0
             }
         );
+    }
+
+    #[test]
+    fn test_colours_are_parsed() {
+        let config =
+            Config::parse("[colours]\naccent = \"magenta\"\nselection = 24\nerror = \"#ff0000\"")
+                .unwrap();
+        assert_eq!(
+            config.colours,
+            Colours {
+                accent: Some(Colour::Magenta),
+                selection: Some(Colour::Indexed(24)),
+                error: Some(Colour::Rgb(255, 0, 0)),
+                ..Colours::default()
+            }
+        );
+        let message = error_message("[colours]\naccent = \"mauve\"");
+        assert!(message.starts_with("2:11: colours.accent"), "{message}");
+        assert!(error_message("[colours]\nmuted = 300").contains("0 to 255"));
+        assert!(error_message("[colours]\nmuted = true").contains("colours.muted"));
+        assert!(error_message("[colours]\nbackground = \"red\"").contains("colours.background"));
+    }
+
+    #[test]
+    fn test_key_bindings_keep_file_order_and_location() {
+        let config = Config::parse(
+            "[keys.library]\nquit = \"x\"\ndown = [\"j\", \"ctrl-n\"]\n[keys.epub]\nhelp = []",
+        )
+        .unwrap();
+        let summary: Vec<_> = config
+            .keys
+            .iter()
+            .map(|binding| {
+                let keys: Vec<_> = binding.keys.iter().map(ToString::to_string).collect();
+                format!(
+                    "{}.{}={} @{}",
+                    binding.context,
+                    binding.action,
+                    keys.join(","),
+                    binding.location
+                )
+            })
+            .collect();
+        assert_eq!(
+            summary,
+            [
+                "library.quit=x @2:1",
+                "library.down=j,ctrl-n @3:1",
+                "epub.help= @5:1"
+            ]
+        );
+    }
+
+    #[test]
+    fn test_key_binding_errors_point_at_the_key() {
+        let message = error_message("[keys.library]\nquit = \"ctrl-nope\"");
+        assert!(
+            message.starts_with("2:9: keys.library.quit: unknown key \"ctrl-nope\""),
+            "{message}"
+        );
+        assert!(error_message("[keys.library]\nquit = [\"q\", 3]").contains("expected a key"));
+        assert!(error_message("[keys]\nlibrary = 1").contains("must be a table"));
     }
 
     #[test]

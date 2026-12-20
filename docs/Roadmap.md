@@ -31,7 +31,9 @@ what was read) into a neutral `Document` model in core; the TUI lays it out itse
 pagination) rather than using a crate, so the GUI can reuse the model (phase 4). Sends use std I/O on
 the blocking pool rather than `tokio::fs` (core has no runtime); EPUB images keep their format and
 name (no reference rewriting), comic pages become `0001.jpg`… in a CBZ; a device is identified by
-`profile:volume name` (phase 6).
+`profile:volume name` (phase 6). Core parses `[keys]` and `[colours]` into neutral types (`KeyChord`,
+`Colour`) and keeps each binding's position; the front-end owns the action names and reports unknown
+ones; global options go before the sub-command (phase 7).
 
 ---
 
@@ -203,11 +205,17 @@ name (no reference rewriting), comic pages become `0001.jpg`… in a CBZ; a devi
 
 ## 7 Headless CLI and polish
 
-- [ ] Switch argument parsing to `bpaf` once sub-commands exist: `import`, `list [--json]`, `info`,
-      `fetch-metadata`, `send`
-- [ ] Shell completions
-- [ ] Configurable key bindings and colours
-- [ ] User documentation (`docs/CLI.md`, reader keys, device profiles)
+- [x] Argument parsing with `bpaf`; sub-commands `import`, `list [--json]`, `info`, `devices`, `send`
+      (text or JSON on stdout, failures on stderr, exit status 1 on partial failure; JSON written
+      without an extra crate)
+- [ ] `fetch-metadata` sub-command (needs the phase 5 providers)
+- [x] Shell completions (`exlibrust completions bash|zsh|fish|elvish`, bpaf dynamic completion of
+      commands, options, paths and values)
+- [x] Configurable key bindings (`[keys.library]`, `[keys.epub]`, `[keys.comic]`: actions of the main
+      screens; dialogs, lists, `Esc` and `Ctrl-c` stay fixed) and colours (`[colours]`: accent, success,
+      warning, error, muted, selection); help popups and hints show the keys in use
+- [x] User documentation (`docs/CLI.md`: commands, completions, reader keys, device profiles, key
+      bindings, colours)
 
 ## 8 Release 1.0
 

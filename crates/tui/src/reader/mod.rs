@@ -11,7 +11,7 @@ mod layout;
 mod view;
 mod wrap;
 
-use std::mem;
+use std::{mem, sync::Arc};
 
 use exlibrust_core::{BookId, Bookmark, ReaderOptions};
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
@@ -19,6 +19,7 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent};
 pub use self::{comic::ComicReader, epub::EpubReader};
 use crate::{
     input::Input,
+    keymap::Keymap,
     worker::{OpenedBook, OpenedContent, Request, Response},
 };
 
@@ -72,6 +73,7 @@ struct Common {
     overlay: Overlay,
     screen: (u16, u16),
     requests: Vec<Request>,
+    keymap: Arc<Keymap>,
 }
 
 impl Common {
@@ -88,6 +90,7 @@ impl Common {
                 screen
             },
             requests: Vec::new(),
+            keymap: Arc::default(),
         }
     }
 
@@ -121,6 +124,19 @@ impl Common {
             selected: selected.min(count.saturating_sub(1)),
         };
         None
+    }
+
+    /// Opens the bookmark list, or says how to add one (`hint`: the key of
+    /// the "add bookmark" action, if bound).
+    fn open_bookmarks(&mut self, hint: Option<String>) {
+        if !self.bookmarks.is_empty() {
+            self.overlay = Overlay::Bookmarks { selected: 0 };
+            return;
+        }
+        match hint {
+            Some(key) => self.error(format!("No bookmarks: press {key} to add one")),
+            None => self.error("No bookmarks yet"),
+        }
     }
 
     fn add_bookmark(&mut self, position: exlibrust_core::Position, label: String) {
@@ -157,6 +173,13 @@ impl Reader {
             }
             OpenedContent::Comic { .. } => Self::Comic(Box::new(ComicReader::new(opened, screen))),
         }
+    }
+
+    /// Uses `keymap` instead of the default keys.
+    #[must_use]
+    pub fn with_keymap(mut self, keymap: Arc<Keymap>) -> Self {
+        self.common_mut().keymap = keymap;
+        self
     }
 
     /// The open book.

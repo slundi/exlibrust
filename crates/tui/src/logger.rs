@@ -87,7 +87,7 @@ fn level_from(value: Option<&str>) -> LevelFilter {
 }
 
 /// `YYYY-MM-DDTHH:MM:SSZ` for seconds since the Unix epoch.
-fn utc_timestamp(seconds: u64) -> String {
+pub(crate) fn utc_timestamp(seconds: u64) -> String {
     let days = seconds / 86_400;
     let time = seconds % 86_400;
     // Civil-from-days (Howard Hinnant), with unsigned arithmetic for dates

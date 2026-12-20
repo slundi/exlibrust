@@ -41,6 +41,8 @@ metadata matching against online databases, and sending books to e-readers with 
 │   │   │   ├── provider.rs  # SearchQuery, Candidate, Search/Comment/CoverProvider traits
 │   │   │   ├── config/      # Config: TOML file (toml-span), default dirs (etcetera)
 │   │   │   │   ├── mod.rs   # sections, template, load / write_default, expand_home
+│   │   │   │   ├── keys.rs  # [keys.<screen>]: KeyChord syntax, KeyBinding with its line:column
+│   │   │   │   ├── colours.rs # [colours]: Colour (names, #rrggbb, index), Colours roles
 │   │   │   │   └── fields.rs # span-located typed accessors (line:column errors)
 │   │   │   ├── device/      # e-readers: profiles, detection, preparation, copy
 │   │   │   │   ├── mod.rs   # SendProgress, copy_to_device (temp file + rename, DeviceFull)
@@ -67,8 +69,18 @@ metadata matching against online databases, and sending books to e-readers with 
 │   │   └── examples/        # `cargo run -p exlibrust-core --example basic`
 │   └── tui/                 # exlibrust-tui — binary `exlibrust` (ratatui)
 │       └── src/
-│           ├── main.rs      # entry point: config, log, library, picker, event loop (keep thin)
-│           ├── cli.rs       # argument parsing (--config, --library)
+│           ├── main.rs      # entry point: arguments, config, log, headless command or UI event loop
+│           ├── cli.rs       # bpaf parser: global options, sub-commands, shell completions
+│           ├── commands/    # headless sub-commands: import, list, info, devices, send
+│           │   ├── mod.rs   # run, Output (stdout / stderr / progress), Status (exit code)
+│           │   ├── output.rs # text tables and JSON of books, devices, import reports
+│           │   ├── json.rs  # minimal JSON writer (no serde)
+│           │   └── tests.rs # commands on temporary libraries and e-readers
+│           ├── keymap/      # configurable keys (Elm-friendly: App and readers look actions up)
+│           │   ├── mod.rs   # Bindings (overrides, conflicts), Keymap, KeyEvent → chord, labels
+│           │   ├── actions.rs # LibraryAction, EpubAction, ComicAction with default keys
+│           │   └── help.rs  # help popup entries and status-line hints from the keys in use
+│           ├── theme.rs     # [colours] → Theme (global, set once), Themed span roles
 │           ├── worker/      # Request/Response/Message; Worker runs requests on tokio's blocking pool
 │           │   ├── mod.rs   # dispatch, library requests, import, cover resizing
 │           │   ├── messages.rs # Message, Request, Response and their payloads

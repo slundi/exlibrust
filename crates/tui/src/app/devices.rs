@@ -8,7 +8,7 @@ use exlibrust_core::{
 use ratatui::{
     Frame,
     layout::{Constraint, Layout, Rect},
-    style::{Style, Stylize},
+    style::Stylize,
     text::{Line, Span},
     widgets::Paragraph,
 };
@@ -18,7 +18,10 @@ use super::{
     popup::{open_popup, popup},
     view::human_size,
 };
-use crate::worker::{Request, Response};
+use crate::{
+    theme::{Themed, theme},
+    worker::{Request, Response},
+};
 
 /// Sizes and whether the device already has this version, or why the book
 /// cannot be sent there.
@@ -326,8 +329,8 @@ impl App {
         lines.push(Line::default());
         lines.push(match (&dialog.estimate, dialog.devices.current()) {
             (_, None) => Line::default(),
-            (None, Some(_)) => Line::from("Estimating the size…".dim()),
-            (Some(Err(message)), Some(_)) => Line::from(message.clone().red()),
+            (None, Some(_)) => Line::from("Estimating the size…".muted()),
+            (Some(Err(message)), Some(_)) => Line::from(message.clone().error()),
             (Some(Ok((estimate, present))), Some(_)) => {
                 let mut spans = vec![Span::from(format!(
                     "{} → about {}",
@@ -335,7 +338,7 @@ impl App {
                     human_size(estimate.estimated)
                 ))];
                 if *present && !options.force {
-                    spans.push(" · already on the e-reader".yellow());
+                    spans.push(" · already on the e-reader".warning());
                 }
                 Line::from(spans)
             }
@@ -358,7 +361,7 @@ impl App {
         .areas(inner);
         let Some(device) = panel.devices.current() else {
             let lines = match &panel.devices.list {
-                None => vec![Line::from("Looking for e-readers…".dim())],
+                None => vec![Line::from("Looking for e-readers…".muted())],
                 Some(_) => not_found(),
             };
             frame.render_widget(Paragraph::new(lines), inner);
@@ -366,17 +369,17 @@ impl App {
         };
         let count = panel.devices.list.as_ref().map_or(0, Vec::len);
         let mut spans = vec![
-            device.label.clone().bold().cyan(),
-            format!(" {} · {}", device.profile.name, device.root.display()).dim(),
+            device.label.clone().bold().accent(),
+            format!(" {} · {}", device.profile.name, device.root.display()).muted(),
         ];
         if count > 1 {
-            spans.push(format!("  ({}/{count}, Tab: next)", panel.devices.selected + 1).dim());
+            spans.push(format!("  ({}/{count}, Tab: next)", panel.devices.selected + 1).muted());
         }
         frame.render_widget(Paragraph::new(Line::from(spans)), header);
         let lines: Vec<Line<'_>> = match &panel.copies {
-            None => vec![Line::from("Loading…".dim())],
+            None => vec![Line::from("Loading…".muted())],
             Some(copies) if copies.is_empty() => {
-                vec![Line::from("No book sent from this library yet.".dim())]
+                vec![Line::from("No book sent from this library yet.".muted())]
             }
             Some(copies) => {
                 let rows = usize::from(list.height.max(1));
@@ -406,7 +409,7 @@ fn estimate_request(dialog: &mut SendDialog) -> Option<Request> {
 
 fn device_lines(devices: &Devices) -> Vec<Line<'static>> {
     let Some(list) = &devices.list else {
-        return vec![Line::from("Looking for e-readers…".dim())];
+        return vec![Line::from("Looking for e-readers…".muted())];
     };
     if list.is_empty() {
         return not_found();
@@ -421,10 +424,10 @@ fn device_lines(devices: &Devices) -> Vec<Line<'static>> {
             };
             let line = Line::from(vec![
                 Span::from(format!("{marker}{} ", device.label)),
-                format!("({}) {}", device.profile.name, device.root.display()).dim(),
+                format!("({}) {}", device.profile.name, device.root.display()).muted(),
             ]);
             if index == devices.selected {
-                line.style(Style::new().reversed())
+                line.style(theme().selection)
             } else {
                 line
             }
@@ -434,15 +437,15 @@ fn device_lines(devices: &Devices) -> Vec<Line<'static>> {
 
 fn not_found() -> Vec<Line<'static>> {
     vec![
-        Line::from("No e-reader found.".yellow()),
-        Line::from("Plug one in (USB storage) and press r, or set a `path` in [devices].".dim()),
+        Line::from("No e-reader found.".warning()),
+        Line::from("Plug one in (USB storage) and press r, or set a `path` in [devices].".muted()),
     ]
 }
 
 fn toggle(on: bool, key: &'static str, label: &'static str) -> Line<'static> {
     Line::from(vec![
         Span::from(if on { "[x] " } else { "[ ] " }),
-        key.bold().cyan(),
+        key.bold().accent(),
         format!(" {label}").into(),
     ])
 }
@@ -454,10 +457,10 @@ fn copy_line(copy: &DeviceCopy, selected: bool) -> Line<'static> {
             if selected { "▌" } else { " " },
             copy.title.as_deref().unwrap_or("Untitled")
         )),
-        format!("{} · {}", copy.path.display(), human_size(copy.size)).dim(),
+        format!("{} · {}", copy.path.display(), human_size(copy.size)).muted(),
     ]);
     if selected {
-        line.style(Style::new().reversed())
+        line.style(theme().selection)
     } else {
         line
     }

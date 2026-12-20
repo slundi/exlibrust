@@ -11,6 +11,7 @@ use std::{
     cell::{Cell, RefCell},
     fmt, mem,
     path::PathBuf,
+    sync::Arc,
 };
 
 use exlibrust_core::{
@@ -22,6 +23,7 @@ use ratatui_image::thread::ThreadProtocol;
 use crate::{
     form::EditForm,
     input::Input,
+    keymap::Keymap,
     reader::{Outcome, Reader},
     worker::{Message, Request, Response},
 };
@@ -58,6 +60,8 @@ pub struct App {
     screen: (u16, u16),
     /// Reader settings from the configuration.
     reader_options: ReaderOptions,
+    /// Key bindings from the configuration, shared with the readers.
+    keymap: Arc<Keymap>,
 }
 
 /// What has the keyboard.
@@ -132,6 +136,11 @@ impl App {
     /// Sets the reader settings (from the configuration).
     pub fn set_reader_options(&mut self, options: ReaderOptions) {
         self.reader_options = options;
+    }
+
+    /// Sets the key bindings (from the configuration).
+    pub fn set_keymap(&mut self, keymap: Keymap) {
+        self.keymap = Arc::new(keymap);
     }
 
     /// Records the terminal size; the reader re-flows to it.
@@ -317,7 +326,8 @@ impl App {
             Response::Opened(opened) => {
                 if matches!(self.mode, Mode::Browse | Mode::Search(_)) {
                     self.status = None;
-                    let mut reader = Reader::new(*opened, self.screen, self.reader_options);
+                    let mut reader = Reader::new(*opened, self.screen, self.reader_options)
+                        .with_keymap(Arc::clone(&self.keymap));
                     self.requests.extend(reader.take_requests());
                     self.mode = Mode::Reader(Box::new(reader));
                 }
@@ -491,6 +501,8 @@ mod tests {
 
 #[cfg(test)]
 mod devices_tests;
+#[cfg(test)]
+mod keymap_tests;
 #[cfg(test)]
 mod reader_tests;
 #[cfg(test)]

@@ -1,144 +1,487 @@
-//! Command-line argument parsing.
-//!
-//! Hand-written while there are only a couple of flags; switch to `bpaf`
-//! (already pinned in the workspace) once sub-commands appear.
+//! Command-line parsing (`bpaf`): global options, then an optional
+//! sub-command; without one, the terminal UI starts.
 
 use std::path::PathBuf;
 
-use anyhow::{Context, Result, bail};
+use bpaf::{Args, OptionParser, Parser, ShellComp, construct, long, positional};
+use exlibrust_core::{BookId, SendOptions, SortKey};
 
-/// Usage text printed by `--help`.
-pub const HELP: &str = "\
-exlibrust — e-book and manga library manager
-
-Usage: exlibrust [OPTIONS]
-
-Options:
-  -c, --config <FILE>   Configuration file
-                        [default: ~/.config/exlibrust/config.toml, created if missing]
-  -l, --library <DIR>   Library folder, created if missing (overrides the configuration)
-  -h, --help            Print help
-  -V, --version         Print version
-
-Environment:
-  EXLIBRUST_LOG         Log level: error, warn, info (default), debug, trace, off
-";
-
-/// What `main` should do.
-#[derive(Debug, Default, PartialEq, Eq)]
-pub enum Command {
-    /// Start the terminal UI.
-    #[default]
-    Run,
-    /// Print the version and exit.
-    Version,
-    /// Print the usage and exit.
-    Help,
-}
+/// Text after the option list of `--help`.
+const FOOTER: &str = "Without a command, the library opens in the terminal UI. Global options go \
+before the command: exlibrust -l ~/Books list. The EXLIBRUST_LOG environment variable sets the \
+log level: error, warn, info (default), debug, trace or off.";
 
 /// Parsed command line.
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Arguments {
-    /// What to do.
-    pub command: Command,
     /// `--config` file.
     pub config: Option<PathBuf>,
     /// `--library` folder.
     pub library: Option<PathBuf>,
+    /// What to do.
+    pub command: Command,
 }
 
-/// Parses the arguments (program name excluded) and keeps the command only.
-#[cfg(test)]
-pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Command> {
-    parse_arguments(arguments).map(|parsed| parsed.command)
+/// What `main` should do.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Command {
+    /// Start the terminal UI.
+    Run,
+    /// Import files and folders.
+    Import {
+        /// Files and folders.
+        paths: Vec<PathBuf>,
+        /// JSON report.
+        json: bool,
+    },
+    /// List the books.
+    List {
+        /// Full-text filter.
+        search: Option<String>,
+        /// Sort key.
+        sort: SortKey,
+        /// Reverse order.
+        reverse: bool,
+        /// JSON output.
+        json: bool,
+    },
+    /// Details of one book.
+    Info {
+        /// Book identifier.
+        id: BookId,
+        /// JSON output.
+        json: bool,
+    },
+    /// Connected e-readers.
+    Devices {
+        /// JSON output.
+        json: bool,
+    },
+    /// Send books to an e-reader.
+    Send {
+        /// Books to send.
+        ids: Vec<BookId>,
+        /// Key, profile or label of the e-reader.
+        device: Option<String>,
+        /// Preparation options.
+        options: SendOptions,
+    },
+    /// Print a shell completion script.
+    Completions(Shell),
 }
 
-/// Parses the arguments (program name excluded). Options take their value
-/// as the next argument or after `=` (`--library=~/Books`).
-pub fn parse_arguments(arguments: impl IntoIterator<Item = String>) -> Result<Arguments> {
-    let mut parsed = Arguments::default();
-    let mut arguments = arguments.into_iter();
-    while let Some(argument) = arguments.next() {
-        let (name, inline) = match argument.split_once('=') {
-            Some((name, value)) if name.starts_with("--") => (name, Some(value.to_owned())),
-            _ => (argument.as_str(), None),
-        };
-        let mut value = || -> Result<PathBuf> {
-            let value = match inline.clone() {
-                Some(value) => value,
-                None => arguments
-                    .next()
-                    .with_context(|| format!("{name} needs a value, see `exlibrust --help`"))?,
-            };
-            Ok(PathBuf::from(value))
-        };
-        match name {
-            "-V" | "--version" => parsed.command = Command::Version,
-            "-h" | "--help" => parsed.command = Command::Help,
-            "-c" | "--config" => parsed.config = Some(value()?),
-            "-l" | "--library" => parsed.library = Some(value()?),
-            other => bail!("unexpected argument {other:?}, see `exlibrust --help`"),
-        }
+/// Shells with completion scripts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shell {
+    /// Bash.
+    Bash,
+    /// Zsh.
+    Zsh,
+    /// Fish.
+    Fish,
+    /// Elvish.
+    Elvish,
+}
+
+const SHELLS: [(&str, Shell); 4] = [
+    ("bash", Shell::Bash),
+    ("zsh", Shell::Zsh),
+    ("fish", Shell::Fish),
+    ("elvish", Shell::Elvish),
+];
+
+const SORT_KEYS: [(&str, SortKey); 4] = [
+    ("title", SortKey::Title),
+    ("author", SortKey::Author),
+    ("series", SortKey::Series),
+    ("added", SortKey::Added),
+];
+
+/// The whole parser, with `--help`, `--version` and completion support.
+pub fn parser() -> OptionParser<Arguments> {
+    let config = long("config")
+        .short('c')
+        .help("Configuration file [default: ~/.config/exlibrust/config.toml, created if missing]")
+        .argument::<PathBuf>("FILE")
+        .complete_shell(ShellComp::File { mask: None })
+        .optional();
+    let library = long("library")
+        .short('l')
+        .help("Library folder, created if missing (overrides the configuration)")
+        .argument::<PathBuf>("DIR")
+        .complete_shell(ShellComp::Dir { mask: None })
+        .optional();
+    let command = construct!([
+        import_command(),
+        list_command(),
+        info_command(),
+        devices_command(),
+        send_command(),
+        completions_command(),
+    ])
+    .optional()
+    .map(|command| command.unwrap_or(Command::Run));
+    construct!(Arguments {
+        config,
+        library,
+        command
+    })
+    .to_options()
+    .descr("exlibrust — e-book and manga library manager")
+    .footer(FOOTER)
+    .version(env!("CARGO_PKG_VERSION"))
+}
+
+fn json_switch(what: &'static str) -> impl Parser<bool> {
+    long("json").help(what).switch()
+}
+
+fn import_command() -> impl Parser<Command> {
+    let paths = positional::<PathBuf>("PATH")
+        .help("Files and folders (scanned recursively)")
+        .complete_shell(ShellComp::File { mask: None })
+        .some("give at least one file or folder to import");
+    let json = json_switch("Print the report as JSON");
+    construct!(Command::Import { json, paths })
+        .to_options()
+        .descr("Import books into the library (duplicates are skipped)")
+        .command("import")
+}
+
+fn list_command() -> impl Parser<Command> {
+    let search = long("search")
+        .short('s')
+        .help("Only books matching these words (title, authors, series, tags, synopsis)")
+        .argument::<String>("TEXT")
+        .optional();
+    let sort = long("sort")
+        .help("Sort by title (default), author, series or added")
+        .argument::<String>("KEY")
+        .complete(|typed| complete_from(&SORT_KEYS, typed))
+        .parse(|name| {
+            find(&SORT_KEYS, &name).ok_or_else(|| {
+                format!("unknown sort key \"{name}\" (title, author, series, added)")
+            })
+        })
+        .fallback(SortKey::Title);
+    let reverse = long("reverse")
+        .short('r')
+        .help("Reverse the order")
+        .switch();
+    let json = json_switch("Print the books as JSON");
+    construct!(Command::List {
+        search,
+        sort,
+        reverse,
+        json
+    })
+    .to_options()
+    .descr("List the books of the library")
+    .command("list")
+}
+
+fn info_command() -> impl Parser<Command> {
+    let json = json_switch("Print the book as JSON");
+    let id = book_id();
+    construct!(Command::Info { json, id })
+        .to_options()
+        .descr("Show the details of a book (ID from `exlibrust list`)")
+        .command("info")
+}
+
+fn devices_command() -> impl Parser<Command> {
+    let json = json_switch("Print the e-readers as JSON");
+    construct!(Command::Devices { json })
+        .to_options()
+        .descr("List the connected e-readers")
+        .command("devices")
+}
+
+fn send_command() -> impl Parser<Command> {
+    let device = long("device")
+        .short('d')
+        .help("E-reader key, profile or label (from `exlibrust devices`); needed when several are connected")
+        .argument::<String>("NAME")
+        .optional();
+    let no_optimise = long("no-optimise")
+        .help("Copy images as they are (no grey, resize or re-encoding)")
+        .switch();
+    let remove_images = long("remove-images")
+        .help("Drop every EPUB image but the cover")
+        .switch();
+    let force = long("force")
+        .short('f')
+        .help("Send even if the e-reader already has this version")
+        .switch();
+    let options =
+        construct!(no_optimise, remove_images, force).map(|(no_optimise, remove_images, force)| {
+            SendOptions {
+                optimise: !no_optimise,
+                remove_images,
+                force,
+            }
+        });
+    let ids = positional::<i64>("ID")
+        .help("Books to send")
+        .map(BookId)
+        .some("give at least one book ID");
+    construct!(Command::Send {
+        device,
+        options,
+        ids
+    })
+    .to_options()
+    .descr("Send books to an e-reader, converted and optimised for it")
+    .command("send")
+}
+
+fn completions_command() -> impl Parser<Command> {
+    let shell = positional::<String>("SHELL")
+        .help("bash, zsh, fish or elvish")
+        .complete(|typed| complete_from(&SHELLS, typed))
+        .parse(|name| {
+            find(&SHELLS, &name)
+                .ok_or_else(|| format!("unknown shell \"{name}\" (bash, zsh, fish, elvish)"))
+        });
+    construct!(Command::Completions(shell))
+        .to_options()
+        .descr("Print a shell completion script, e.g. exlibrust completions bash > ~/.local/share/bash-completion/completions/exlibrust")
+        .command("completions")
+}
+
+fn book_id() -> impl Parser<BookId> {
+    positional::<i64>("ID").help("Book ID").map(BookId)
+}
+
+fn find<T: Copy>(table: &[(&str, T)], name: &str) -> Option<T> {
+    table
+        .iter()
+        .find(|(known, _)| known.eq_ignore_ascii_case(name))
+        .map(|(_, value)| *value)
+}
+
+fn complete_from<T>(table: &[(&'static str, T)], typed: &str) -> Vec<(String, Option<String>)> {
+    table
+        .iter()
+        .filter(|(name, _)| name.starts_with(typed))
+        .map(|(name, _)| ((*name).to_owned(), None))
+        .collect()
+}
+
+/// Prints the completion script of `shell` and exits (bpaf writes it).
+pub fn print_completions(shell: Shell) {
+    let flag: &'static [&'static str; 1] = match shell {
+        Shell::Bash => &["--bpaf-complete-style-bash"],
+        Shell::Zsh => &["--bpaf-complete-style-zsh"],
+        Shell::Fish => &["--bpaf-complete-style-fish"],
+        Shell::Elvish => &["--bpaf-complete-style-elvish"],
+    };
+    // Exits the process after printing the script.
+    if let Err(failure) = parser().run_inner(Args::from(flag).set_name("exlibrust")) {
+        failure.print_message(100);
     }
-    Ok(parsed)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn parse_strs(arguments: &[&str]) -> Result<Command> {
-        parse(arguments.iter().map(ToString::to_string))
+    fn parse(arguments: &[&str]) -> Result<Arguments, String> {
+        parser()
+            .run_inner(arguments)
+            .map_err(|failure| match failure {
+                bpaf::ParseFailure::Stderr(_) => failure.unwrap_stderr(),
+                other => other.unwrap_stdout(),
+            })
     }
 
-    fn parse_all(arguments: &[&str]) -> Result<Arguments> {
-        parse_arguments(arguments.iter().map(ToString::to_string))
+    fn command(arguments: &[&str]) -> Command {
+        parse(arguments).unwrap().command
     }
 
     #[test]
     fn test_parse_no_arguments_runs_tui() {
-        assert_eq!(parse_strs(&[]).unwrap(), Command::Run);
+        assert_eq!(
+            parse(&[]).unwrap(),
+            Arguments {
+                config: None,
+                library: None,
+                command: Command::Run,
+            }
+        );
     }
 
     #[test]
-    fn test_parse_version_and_help_flags() {
-        assert_eq!(parse_strs(&["--version"]).unwrap(), Command::Version);
-        assert_eq!(parse_strs(&["-V"]).unwrap(), Command::Version);
-        assert_eq!(parse_strs(&["--help"]).unwrap(), Command::Help);
-        assert_eq!(parse_strs(&["-h"]).unwrap(), Command::Help);
+    fn test_parse_version_and_help() {
+        assert!(
+            parse(&["--version"])
+                .unwrap_err()
+                .contains(env!("CARGO_PKG_VERSION"))
+        );
+        assert!(
+            parse(&["-V"])
+                .unwrap_err()
+                .contains(env!("CARGO_PKG_VERSION"))
+        );
+        let help = parse(&["--help"]).unwrap_err();
+        for expected in [
+            "--config",
+            "--library",
+            "import",
+            "list",
+            "send",
+            "EXLIBRUST_LOG",
+        ] {
+            assert!(help.contains(expected), "{expected} in {help}");
+        }
+        assert!(
+            parse(&["send", "--help"])
+                .unwrap_err()
+                .contains("--remove-images")
+        );
     }
 
     #[test]
     fn test_parse_unknown_argument_returns_error() {
-        let error = parse_strs(&["--frobnicate"]).unwrap_err();
-        assert!(error.to_string().contains("--frobnicate"));
+        assert!(
+            parse(&["--frobnicate"])
+                .unwrap_err()
+                .contains("--frobnicate")
+        );
+        assert!(parse(&["frobnicate"]).is_err());
     }
 
     #[test]
-    fn test_parse_options_with_separate_or_inline_values() {
-        let parsed = parse_all(&["-c", "my.toml", "--library=/srv/books"]).unwrap();
+    fn test_parse_global_options() {
+        let parsed = parse(&["-c", "my.toml", "--library=/srv/books", "list"]).unwrap();
+        assert_eq!(parsed.config, Some(PathBuf::from("my.toml")));
+        assert_eq!(parsed.library, Some(PathBuf::from("/srv/books")));
+        assert!(matches!(parsed.command, Command::List { .. }));
+        let error = parse(&["--library"]).unwrap_err();
+        assert!(error.contains("--library"), "{error}");
+    }
+
+    #[test]
+    fn test_parse_import() {
         assert_eq!(
-            parsed,
-            Arguments {
-                command: Command::Run,
-                config: Some(PathBuf::from("my.toml")),
-                library: Some(PathBuf::from("/srv/books")),
+            command(&["import", "a.epub", "comics/", "--json"]),
+            Command::Import {
+                paths: vec![PathBuf::from("a.epub"), PathBuf::from("comics/")],
+                json: true,
             }
         );
-        let parsed = parse_all(&["--config=a=b.toml", "-l", "lib"]).unwrap();
-        assert_eq!(parsed.config, Some(PathBuf::from("a=b.toml")));
-        assert_eq!(parsed.library, Some(PathBuf::from("lib")));
+        assert!(
+            parse(&["import"])
+                .unwrap_err()
+                .contains("at least one file")
+        );
     }
 
     #[test]
-    fn test_parse_option_without_value_returns_error() {
-        let error = parse_all(&["--library"]).unwrap_err();
-        assert!(error.to_string().contains("--library needs a value"));
-        assert!(
-            parse_all(&["-x=1"])
-                .unwrap_err()
-                .to_string()
-                .contains("-x=1")
+    fn test_parse_list() {
+        assert_eq!(
+            command(&["list"]),
+            Command::List {
+                search: None,
+                sort: SortKey::Title,
+                reverse: false,
+                json: false,
+            }
         );
+        assert_eq!(
+            command(&["list", "-s", "dune", "--sort", "Author", "-r", "--json"]),
+            Command::List {
+                search: Some("dune".to_owned()),
+                sort: SortKey::Author,
+                reverse: true,
+                json: true,
+            }
+        );
+        assert!(
+            parse(&["list", "--sort", "size"])
+                .unwrap_err()
+                .contains("unknown sort key")
+        );
+    }
+
+    #[test]
+    fn test_parse_info_and_devices() {
+        assert_eq!(
+            command(&["info", "12"]),
+            Command::Info {
+                id: BookId(12),
+                json: false
+            }
+        );
+        assert!(parse(&["info", "twelve"]).is_err());
+        assert_eq!(
+            command(&["devices", "--json"]),
+            Command::Devices { json: true }
+        );
+    }
+
+    #[test]
+    fn test_parse_send() {
+        assert_eq!(
+            command(&["send", "3", "4"]),
+            Command::Send {
+                ids: vec![BookId(3), BookId(4)],
+                device: None,
+                options: SendOptions::default(),
+            }
+        );
+        assert_eq!(
+            command(&[
+                "send",
+                "-d",
+                "kobo",
+                "--no-optimise",
+                "--remove-images",
+                "-f",
+                "7"
+            ]),
+            Command::Send {
+                ids: vec![BookId(7)],
+                device: Some("kobo".to_owned()),
+                options: SendOptions {
+                    optimise: false,
+                    remove_images: true,
+                    force: true,
+                },
+            }
+        );
+        assert!(parse(&["send"]).unwrap_err().contains("at least one book"));
+    }
+
+    #[test]
+    fn test_parse_completions() {
+        assert_eq!(
+            command(&["completions", "zsh"]),
+            Command::Completions(Shell::Zsh)
+        );
+        assert!(
+            parse(&["completions", "tcsh"])
+                .unwrap_err()
+                .contains("unknown shell")
+        );
+    }
+
+    #[test]
+    fn test_value_completion_candidates() {
+        let candidates = complete_from(&SORT_KEYS, "a");
+        assert_eq!(
+            candidates,
+            [("author".to_owned(), None), ("added".to_owned(), None)]
+        );
+        assert_eq!(complete_from(&SHELLS, "").len(), 4);
+    }
+
+    #[test]
+    fn test_shell_completion_lists_commands() {
+        let output = parser()
+            .run_inner(Args::from(&["l"]).set_comp(0))
+            .unwrap_err()
+            .unwrap_stdout();
+        assert!(output.contains("list"), "{output}");
     }
 }
