@@ -13,7 +13,7 @@ use rusqlite::{OptionalExtension, params};
 use walkdir::WalkDir;
 
 use super::{
-    BookId, Library, LibraryMode, layout, now, path_str, remove_empty_parents,
+    BookId, Library, LibraryMode, now, path_str, remove_empty_parents, rename,
     store::{kind_str, write_metadata},
     text, thumbnail,
 };
@@ -261,7 +261,8 @@ impl Library {
                     .file_stem()
                     .map(|stem| stem.to_string_lossy())
                     .unwrap_or_default();
-                let relative = layout::managed_path(id.0, &item.metadata, item.format, &stem);
+                let wanted = self.pattern.render_with(&item.metadata, item.format, &stem);
+                let relative = rename::import_target(&transaction, &self.root, &wanted)?;
                 let target = self.root.join(&relative);
                 copy_file(&item.path, &target)?;
                 (path_str(&relative)?.to_owned(), Some(target))

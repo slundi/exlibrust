@@ -3,8 +3,9 @@
 //! A library is a folder:
 //! - `.exlibrust/library.db`: the catalogue (SQLite, WAL);
 //! - `.exlibrust/covers/<id>.jpg`: cover thumbnails;
-//! - in [`LibraryMode::Managed`] only, the book copies, laid out as
-//!   `<Author>/<Title> (<id>)/<Title> - <Author>.<ext>`.
+//! - in [`LibraryMode::Managed`] only, the book copies, named after the
+//!   library's [`Pattern`] (by default
+//!   `<author>/[<saga>/][<number> - ]<title>[ (<year>)]`).
 
 mod devices;
 mod edit;
@@ -12,7 +13,9 @@ mod fields;
 mod files;
 mod import;
 mod layout;
+mod pattern;
 mod reading;
+mod rename;
 mod schema;
 mod store;
 pub(crate) mod text;
@@ -32,7 +35,9 @@ pub use import::{
     Duplicate, DuplicateReason, ImportFailure, ImportOptions, ImportProgress, ImportReport,
     ImportStage,
 };
+pub use pattern::{Pattern, Placeholder};
 pub use reading::{Bookmark, BookmarkId, Position, Progress};
+pub use rename::{FileRename, RenameOptions};
 use rusqlite::{Connection, OptionalExtension};
 use store::{delete_orphans, parse_kind, read_book, to_f32};
 
@@ -193,6 +198,7 @@ pub struct FileCheck {
 pub struct Library {
     root: PathBuf,
     mode: LibraryMode,
+    pattern: Pattern,
     connection: Connection,
 }
 
@@ -215,6 +221,7 @@ impl Library {
         Ok(Self {
             root,
             mode,
+            pattern: Pattern::default(),
             connection,
         })
     }
@@ -236,9 +243,11 @@ impl Library {
             .as_deref()
             .and_then(LibraryMode::parse)
             .unwrap_or_default();
+        let pattern = rename::stored_pattern(&connection)?;
         Ok(Self {
             root,
             mode,
+            pattern,
             connection,
         })
     }
@@ -406,6 +415,7 @@ impl fmt::Debug for Library {
             .debug_struct("Library")
             .field("root", &self.root)
             .field("mode", &self.mode)
+            .field("pattern", &self.pattern.as_str())
             .finish_non_exhaustive()
     }
 }

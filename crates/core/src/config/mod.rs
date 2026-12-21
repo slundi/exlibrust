@@ -14,7 +14,9 @@ use toml_span::value::ValueInner;
 
 #[cfg(test)]
 use crate::Limits;
-use crate::{DeviceProfile, Error, ImportOptions, LibraryMode, Result, device::parse_devices};
+use crate::{
+    DeviceProfile, Error, ImportOptions, LibraryMode, Pattern, Result, device::parse_devices,
+};
 
 mod colours;
 mod fields;
@@ -38,6 +40,14 @@ pub const TEMPLATE: &str = r##"# exlibrust configuration. Every key is optional;
 #   "managed"    copy imported books into the library folder (originals untouched)
 #   "referenced" index books where they are
 # mode = "managed"
+# How book files are named, relative to the library folder (the extension is
+# added). Placeholders: <author> (first author), <title>, <saga> (series),
+# <number> (position in the series), <year>, <language>, <publisher>,
+# <isbn> (ISBN-10 when there is one, else ISBN-13), <ean> (13 digits).
+# "/" starts a folder; […] is left out when a placeholder inside is empty;
+# "\" makes the next character literal. Copies are renamed when their metadata
+# changes; changing the pattern does not move existing copies.
+# pattern = "<author>/[<saga>/][<number> - ]<title>[ (<year>)]"
 
 [import]
 # Also skip books with the same ISBN, or the same title and first author.
@@ -101,6 +111,8 @@ pub struct Config {
     pub library_path: PathBuf,
     /// Mode used when creating the library.
     pub library_mode: LibraryMode,
+    /// How book files are named (`[library] pattern`).
+    pub library_pattern: Pattern,
     /// Import settings (includes the [`Limits`](crate::Limits)).
     pub import: ImportOptions,
     /// Reader settings.
@@ -124,6 +136,7 @@ impl Config {
         Ok(Self {
             library_path: strategy()?.data_dir().join("library"),
             library_mode: LibraryMode::default(),
+            library_pattern: Pattern::default(),
             import: ImportOptions::default(),
             reader: ReaderOptions::default(),
             devices: Vec::new(),
@@ -214,7 +227,7 @@ impl Config {
         )?;
 
         if let Some(library) = reader.table(root, "library")? {
-            reader.only_keys(library, "library.", &["path", "mode"])?;
+            reader.only_keys(library, "library.", &["path", "mode", "pattern"])?;
             if let Some((path, _)) = reader.string(library, "path")? {
                 config.library_path = expand_home(path);
             }
@@ -224,6 +237,15 @@ impl Config {
                         span,
                         &format!("library.mode: \"{mode}\" is not \"managed\" or \"referenced\""),
                     )
+                })?;
+            }
+            if let Some((pattern, span)) = reader.string(library, "pattern")? {
+                config.library_pattern = Pattern::parse(pattern).map_err(|error| {
+                    let message = match error {
+                        Error::InvalidPattern(message) => message,
+                        other => other.to_string(),
+                    };
+                    reader.error(span, &format!("library.pattern: {message}"))
                 })?;
             }
         }
@@ -471,6 +493,25 @@ mod tests {
         assert!(error_message("[library\n").starts_with("1:"));
         assert!(error_message("[reader]\nmax_width = 10").contains("at least 20"));
         assert!(error_message("[reader]\nmargin = 70000").contains("too large"));
+    }
+
+    #[test]
+    fn test_library_pattern_is_parsed() {
+        assert_eq!(Config::new().unwrap().library_pattern, Pattern::default());
+        let config = Config::parse("[library]\npattern = '<title> - <author>[ (<isbn>)]'").unwrap();
+        assert_eq!(
+            config.library_pattern.as_str(),
+            "<title> - <author>[ (<isbn>)]"
+        );
+    }
+
+    #[test]
+    fn test_library_pattern_errors_point_at_the_value() {
+        assert_eq!(
+            error_message("[library]\npattern = \"<title\""),
+            "2:12: library.pattern: column 1: unclosed `<`"
+        );
+        assert!(error_message("[library]\npattern = 3").contains("must be a string"));
     }
 
     #[test]

@@ -124,6 +124,10 @@ pub enum Error {
         needed: u64,
     },
 
+    /// The rename pattern cannot be parsed; the message gives the column.
+    #[error("invalid rename pattern: {0}")]
+    InvalidPattern(String),
+
     /// Metadata can only be written into EPUB files.
     #[error("{}: metadata can only be written into EPUB files", .0.display())]
     MetadataNotWritable(PathBuf),
@@ -188,6 +192,14 @@ mod tests {
         assert_eq!(
             Error::MetadataNotWritable(PathBuf::from("a.cbz")).to_string(),
             "a.cbz: metadata can only be written into EPUB files"
+        );
+    }
+
+    #[test]
+    fn test_display_invalid_pattern_keeps_the_message() {
+        assert_eq!(
+            Error::InvalidPattern("column 1: unclosed `<`".into()).to_string(),
+            "invalid rename pattern: column 1: unclosed `<`"
         );
     }
 

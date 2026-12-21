@@ -17,17 +17,18 @@ conversion zoo, no content server, no plugin system.
 
 **Open decisions** (resolve before starting the phase that needs them)
 
-| Phase | Decision                          | Options                                                                                                                                                        | Leaning |
-| ----- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| 2     | Rename pattern syntax and default | `<field>` placeholders, `[…]` optional groups dropped when a field is empty; default `[<saga> - ]<author>/<title>[ <year>]` or `<title> - <author>[ (<year>)]` | —       |
-| 3     | NFO generation                    | which consumer (Kodi-style XML, scene-style text), one per book or per folder, or drop it                                                                      | —       |
-| 9     | GUI front-end                     | TypeScript (Svelte / vanilla) / Rust WASM (Leptos)                                                                                                             | —       |
+| Phase | Decision       | Options                                                                                   | Leaning |
+| ----- | -------------- | ----------------------------------------------------------------------------------------- | ------- |
+| 3     | NFO generation | which consumer (Kodi-style XML, scene-style text), one per book or per folder, or drop it | —       |
+| 9     | GUI front-end  | TypeScript (Svelte / vanilla) / Rust WASM (Leptos)                                        | —       |
 
 Decided: providers use native `async fn` in traits with enum dispatch (no `async-trait`); errors use
 `thiserror` in `exlibrust-core` and `anyhow` in front-ends; library code logs through `log`. CBR uses the
 `unrar` crate behind the default-on `cbr` feature (phase 1). The library supports both managed and
 referenced layouts, chosen at creation, managed by default; config and data directories come from
-`etcetera` (`directories` pulls in the MPL-2.0 `option-ext`) (phase 2). EPUB chapters are parsed with `quick-xml`
+`etcetera` (`directories` pulls in the MPL-2.0 `option-ext`); file names follow a pattern of `<field>`
+placeholders and `[…]` optional groups, default `<author>/[<saga>/][<number> - ]<title>[ (<year>)]`,
+`<isbn>` being the ISBN-10 when there is one and `<ean>` the 13 digits (phase 2). EPUB chapters are parsed with `quick-xml`
 in tolerant mode (unclosed and mismatched tags accepted, HTML entities resolved, a broken chapter keeps
 what was read) into a neutral `Document` model in core; the TUI lays it out itself (word wrap,
 pagination) rather than using a crate, so the GUI can reuse the model (phase 4). Sends use std I/O on
@@ -119,11 +120,15 @@ ones; global options go before the sub-command (phase 7).
       `Year` (calibre's `0101` and ComicInfo's `-1` mean unknown), stored in the `books` table (no
       migration: unreleased schema), lockable, edited in the form, shown in the detail pane and `info`,
       written back as `dc:date` (a full date of the same year is kept)
-- [ ] File renamer from a configured pattern (`[library] pattern`): placeholders `<author>`, `<title>`,
-      `<saga>` (series), `<number>`, `<year>`, `<language>`, `<publisher>`, `/` for folders; optional
-      groups vanish when their field is empty; sanitized like today's layout; collisions resolved
-      without the `(<id>)` folder (numbered suffix); dry-run returning old → new paths; rename with
-      undo on failure; replaces the fixed managed layout and works on referenced files on request
+- [x] File renamer from a configured pattern (`[library] pattern`, `Pattern`): placeholders `<author>`,
+      `<title>`, `<saga>` (series), `<number>`, `<year>`, `<language>`, `<publisher>`, `<isbn>`
+      (ISBN-10, else ISBN-13), `<ean>`, `/` for folders, `\` escapes; optional `[…]` groups (nested)
+      vanish when one of their fields is empty; every part sanitised, `/` in a field never makes a
+      folder; collisions resolved with a numbered suffix (`Dune (2).epub`), never taking a path held by
+      another catalogued file or present on disk; `Library::plan_renames` (dry run, old → new paths)
+      and `Library::rename_files` (undo on failure, empty folders pruned); replaces the fixed managed
+      layout for imports and edits; the pattern is stored in the library so every connection uses it;
+      referenced files move under a chosen folder on request (`RenameOptions::referenced_root`)
 - [ ] Bulk edit in core: apply the same partial edit (authors, series, language, publisher, tags…)
       to many books in one transaction, locking the edited fields
 - [ ] Duplicate finder over the whole library (import only checks each new file): books grouped
@@ -155,7 +160,9 @@ ones; global options go before the sub-command (phase 7).
         cover, a middle page and the last page, compared by the number of differing bits, so
         re-encoded or resized scans still match
 - [ ] Known gaps: comics (`ComicInfo.xml`) are not written; an ISBN used as the package's
-      unique identifier cannot be removed, only replaced
+      unique identifier cannot be removed, only replaced; a rename never takes a path another file
+      leaves in the same run (swaps and chains get a numbered suffix, fixed by the next rename);
+      `<number>` is not zero-padded; no front-end calls `rename_files` yet (TUI bulk rename, phase 3)
 
 ## 3 TUI: library browser (`exlibrust-tui`)
 

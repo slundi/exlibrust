@@ -56,8 +56,10 @@ metadata matching against online databases, and sending books to e-readers with 
 │   │   │       ├── store.rs # row ↔ Book mapping, metadata writes, FTS sync
 │   │   │       ├── import.rs # scan (walkdir) → parallel extract (rayon) → save, duplicates
 │   │   │       ├── edit.rs  # set_metadata / merge_metadata / set_locked (FieldSet locks)
-│   │   │       ├── files.rs # managed renames with undo, check_files, relocate_missing
-│   │   │       ├── layout.rs # managed path `Author/Title (id)/Title - Author.ext`, sanitising
+│   │   │       ├── files.rs # renames on metadata edits, undo, pruning, check_files, relocate_missing
+│   │   │       ├── pattern.rs # rename Pattern (`<field>`, `[…]` optional groups, `/`), Placeholder
+│   │   │       ├── rename.rs # plan_renames (dry run) / rename_files, numbered suffixes, set_pattern
+│   │   │       ├── layout.rs # sanitising of file and folder names (Windows / FAT safe)
 │   │   │       ├── fields.rs # FieldSet bit set
 │   │   │       ├── reading.rs # reading progress (Position, Progress) and bookmarks
 │   │   │       ├── devices.rs # send_to_device, estimate_send, device_copies (migration 3)

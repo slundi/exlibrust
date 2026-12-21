@@ -82,6 +82,44 @@ Reading positions and bookmarks are stored in the catalogue. The `[reader]` sect
 configuration sets the EPUB text column: `max_width` (cells, default 80) and `margin` (cells on each
 side, default 2).
 
+### File names
+
+In a managed library, imported books are copied into the library folder and named after
+`[library] pattern` (the extension is added):
+
+```toml
+[library]
+pattern = "<author>/[<saga>/][<number> - ]<title>[ (<year>)]" # the default
+```
+
+| Placeholder   | Value                                                    |
+| ------------- | -------------------------------------------------------- |
+| `<author>`    | first author                                             |
+| `<title>`     | title                                                    |
+| `<saga>`      | series                                                   |
+| `<number>`    | position in the series (`2`, `1.5`)                      |
+| `<year>`      | publication year                                         |
+| `<language>`  | language tag (`en`, `fr`…)                               |
+| `<publisher>` | publisher                                                |
+| `<isbn>`      | ISBN-10 when the book has one (978 prefix), else ISBN-13 |
+| `<ean>`       | 13-digit EAN (the ISBN-13 under the barcode)             |
+
+`/` starts a folder. A `[…]` group is left out when a placeholder directly inside it is empty;
+outside a group an empty field is written `Unknown`. `\` makes the next character literal (`\[`).
+Names are made safe for Windows and FAT (`?`, `:`… become `_`, at most 80 characters per part), and a
+`/` inside a field never creates a folder. When a path is already used, a number is added:
+`Dune (2).epub`. With the default pattern:
+
+```text
+Frank Herbert/Dune.epub
+Frank Herbert/Dune Chronicles/2 - Dune Messiah (1969).epub
+Kentaro Miura/Berserk/1 - Berserk #1.cbz
+```
+
+A library copy is renamed when its metadata changes. Changing the pattern moves nothing by itself:
+books already in the library keep their names until their metadata is next edited. Books without a
+title keep their names.
+
 ### E-readers
 
 Readers connected as USB mass storage are recognised by their marker folders (Kobo `.kobo`, Kindle

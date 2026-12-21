@@ -30,8 +30,8 @@ impl Library {
             "UPDATE books SET locked = ?1 WHERE id = ?2",
             params![(locked | lock).bits(), id.0],
         )?;
-        let moves = relocate(&transaction, &self.root, self.mode, id, metadata)?;
-        commit_or_undo(transaction, &self.root, &moves)
+        let moves = relocate(&transaction, &self.root, self.mode, &self.pattern, id)?;
+        commit_or_undo(transaction, &[self.root.as_path()], &moves)
     }
 
     /// Applies metadata from an automatic source (embedded file, online
@@ -70,8 +70,8 @@ impl Library {
         if !merge.changed.is_empty() {
             let transaction = self.connection.transaction()?;
             write_metadata(&transaction, id, &merged, true)?;
-            let moves = relocate(&transaction, &self.root, self.mode, id, &merged)?;
-            commit_or_undo(transaction, &self.root, &moves)?;
+            let moves = relocate(&transaction, &self.root, self.mode, &self.pattern, id)?;
+            commit_or_undo(transaction, &[self.root.as_path()], &moves)?;
         }
         Ok(merge.changed)
     }

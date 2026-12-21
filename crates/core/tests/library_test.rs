@@ -138,13 +138,7 @@ fn test_managed_import_copies_into_layout_and_leaves_originals() {
     let file = &dune.files[0];
     assert!(file.managed);
     assert_eq!(file.format, BookFormat::Epub);
-    assert_eq!(
-        file.path,
-        library.root().join(format!(
-            "Frank Herbert/Dune ({})/Dune - Frank Herbert.epub",
-            dune.id
-        ))
-    );
+    assert_eq!(file.path, library.root().join("Frank Herbert/Dune.epub"));
     assert_eq!(fs::read(&file.path).unwrap(), original);
     assert_eq!(
         fs::read(source.join("dune.epub")).unwrap(),
@@ -290,7 +284,7 @@ fn test_explicit_file_is_imported_whatever_its_extension() {
     let report = import(&mut library, &[renamed], &ImportOptions::default());
     assert_eq!(report.added.len(), 1);
     let book = library.book(report.added[0]).unwrap();
-    assert!(book.files[0].path.ends_with("Renamed - Author.epub"));
+    assert!(book.files[0].path.ends_with("Author/Renamed.epub"));
 }
 
 #[test]
@@ -404,14 +398,11 @@ fn test_set_metadata_renames_managed_files_and_locks_fields() {
         FieldSet::TITLE | FieldSet::AUTHORS | FieldSet::TAGS
     );
     let new_path = &book.files[0].path;
-    assert!(new_path.ends_with(format!(
-        "Frank Herbert/Dune Messiah ({id})/Dune Messiah - Frank Herbert.epub"
-    )));
+    assert!(new_path.ends_with("Frank Herbert/Dune Messiah.epub"));
     assert!(new_path.is_file());
     assert!(!old_path.exists());
-    assert!(!old_path.parent().unwrap().exists(), "empty folder removed");
     assert!(
-        old_path.parent().unwrap().parent().unwrap().exists(),
+        old_path.parent().unwrap().exists(),
         "author folder still used"
     );
     assert_eq!(search(&library, "messiah"), ["Dune Messiah"]);
@@ -631,7 +622,7 @@ fn test_title_less_books_keep_their_managed_name() {
     let mut library = Library::create(&dir.join("library"), LibraryMode::Managed).unwrap();
     let id = import(&mut library, &[comic], &ImportOptions::default()).added[0];
     let path = library.book(id).unwrap().files[0].path.clone();
-    assert!(path.ends_with(format!("Unknown/scan_0042 ({id})/scan_0042 - Unknown.cbz")));
+    assert!(path.ends_with("Unknown/scan_0042.cbz"));
 
     let tagged = BookMetadata {
         tags: vec!["scan".into()],

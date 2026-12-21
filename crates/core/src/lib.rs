@@ -55,9 +55,9 @@ pub use format::BookFormat;
 pub use isbn::Isbn;
 pub use library::{
     Book, BookFile, BookId, BookQuery, BookSummary, Bookmark, BookmarkId, DeviceCopy, Duplicate,
-    DuplicateReason, FieldSet, FileCheck, ImportFailure, ImportOptions, ImportProgress,
-    ImportReport, ImportStage, Library, LibraryMode, Position, Progress, RemoveFiles, SendOutcome,
-    SortKey,
+    DuplicateReason, FieldSet, FileCheck, FileRename, ImportFailure, ImportOptions, ImportProgress,
+    ImportReport, ImportStage, Library, LibraryMode, Pattern, Placeholder, Position, Progress,
+    RemoveFiles, RenameOptions, SendOutcome, SortKey,
 };
 pub use limits::Limits;
 pub use metadata::{BookMetadata, Cover, MediaKind};

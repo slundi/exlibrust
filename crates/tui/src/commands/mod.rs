@@ -60,6 +60,7 @@ pub fn run(command: Command, config: &Config, output: &mut Output<'_>) -> Result
                 .with_context(|| {
                     format!("cannot open the library {}", config.library_path.display())
                 })?;
+            library.set_pattern(config.library_pattern.clone())?;
             import(&mut library, &config.import, &paths, json, output)
         }
         Command::List {
