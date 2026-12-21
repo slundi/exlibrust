@@ -63,6 +63,30 @@ fn test_epub_uses_configured_keys() {
 }
 
 #[test]
+fn test_epub_scroll_keys_are_configurable() {
+    let keys = keymap(&[
+        ("epub", "scroll_down", &["e"]),
+        ("epub", "scroll_up", &["y"]),
+    ]);
+    let mut reader = reading().with_keymap(keys);
+    press(&mut reader, KeyCode::Char('j'));
+    assert_eq!(epub(&reader).top, 0, "j is no longer bound");
+    press(&mut reader, KeyCode::Char('e'));
+    press(&mut reader, KeyCode::Char('e'));
+    assert_eq!(epub(&reader).top, 2);
+    press(&mut reader, KeyCode::Char('y'));
+    assert_eq!(epub(&reader).top, 1);
+
+    press(&mut reader, KeyCode::Char('?'));
+    let rendered = screen(&reader, 100, 20);
+    let scroll = rendered
+        .lines()
+        .find(|row| row.contains("one line down / up"))
+        .expect("scrolling in the help");
+    assert!(scroll.contains("│e  y  "), "{scroll}");
+}
+
+#[test]
 fn test_comic_rebinding_steals_default_keys() {
     let keys = keymap(&[("comic", "page_right", &["l"]), ("comic", "close", &["x"])]);
     let mut reader =

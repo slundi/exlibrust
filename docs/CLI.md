@@ -80,7 +80,8 @@ The scripts call `exlibrust` for each completion, so they stay correct after upg
 
 Reading positions and bookmarks are stored in the catalogue. The `[reader]` section of the
 configuration sets the EPUB text column: `max_width` (cells, default 80) and `margin` (cells on each
-side, default 2).
+side, default 2). `page_separator = true` draws a line (`─────`) where a page ends, seen when
+scrolling line by line.
 
 ### File names
 
@@ -214,16 +215,20 @@ until `r` scans again.
 `q` or `Esc` goes back to the library; the position is saved (also on `Ctrl-c`) and restored the
 next time the book is opened. `?` shows the keys.
 
-| EPUB key                       | Action                                                            |
-| ------------------------------ | ----------------------------------------------------------------- |
-| `Space` `l` `j` `→` `↓` `PgDn` | Next page (continues into the next chapter)                       |
-| `h` `k` `←` `↑` `PgUp` `⌫`     | Previous page                                                     |
-| `]` `[`                        | Next / previous chapter                                           |
-| `g` `G` `Home` `End`           | Start / end of the book                                           |
-| `t`                            | Table of contents (`Enter` jumps)                                 |
-| `/` `n` `N`                    | Search the book (accents and case ignored), next / previous match |
-| `m` `b`                        | Add a bookmark / list bookmarks (`Enter` jumps, `d` removes)      |
-| `+` `-`                        | Wider / narrower text column                                      |
+| EPUB key               | Action                                                                  |
+| ---------------------- | ----------------------------------------------------------------------- |
+| `Space` `l` `→` `PgDn` | Next page (continues into the next chapter)                             |
+| `h` `←` `PgUp` `⌫`     | Previous page, or the start of the current one after scrolling          |
+| `j` `k` `↓` `↑`        | Scroll one line down / up (into the next / previous chapter at the end) |
+| `]` `[`                | Next / previous chapter                                                 |
+| `g` `G` `Home` `End`   | Start / end of the book                                                 |
+| `t`                    | Table of contents (`Enter` jumps)                                       |
+| `/` `n` `N`            | Search the book (accents and case ignored), next / previous match       |
+| `m` `b`                | Add a bookmark / list bookmarks (`Enter` jumps, `d` removes)            |
+| `+` `-`                | Wider / narrower text column                                            |
+
+Page turns always land on a page start; scrolling shows any line at the top. An image that does not
+fit on the screen while scrolling shows `[image: scroll to see it whole]` until it does.
 
 | Comic key          | Action                                                          |
 | ------------------ | --------------------------------------------------------------- |
@@ -265,7 +270,7 @@ The status line and the `?` help show the keys in use.
 | Screen    | Actions                                                                                                                                                                                                                                                                                          |
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `library` | `quit`, `down`, `up`, `page_down`, `page_up`, `first`, `last`, `open`, `search`, `mark`, `mark_all`, `sort`, `reverse`, `import`, `edit`, `remove`, `check_files`, `write_metadata`, `rename`, `send`, `devices`, `duplicates`, `reload`, `help`                                                 |
-| `epub`    | `close`, `next_page`, `previous_page`, `next_chapter`, `previous_chapter`, `start`, `end`, `contents`, `search`, `next_match`, `previous_match`, `bookmark`, `bookmarks`, `wider`, `narrower`, `help`                                                                                            |
+| `epub`    | `close`, `next_page`, `previous_page`, `scroll_down`, `scroll_up`, `next_chapter`, `previous_chapter`, `start`, `end`, `contents`, `search`, `next_match`, `previous_match`, `bookmark`, `bookmarks`, `wider`, `narrower`, `help`                                                                |
 | `comic`   | `close`, `next_page`, `previous_page`, `page_right`, `page_left` (swapped in manga order), `scroll_down`, `scroll_up`, `scroll_right`, `scroll_left`, `first`, `last`, `go_to`, `fit`, `zoom_in`, `zoom_out`, `zoom_reset`, `spread`, `direction`, `thumbnails`, `bookmark`, `bookmarks`, `help` |
 
 Some keys stay fixed: `Ctrl-c` quits, `Esc` goes back (clears the search or quits in the library,

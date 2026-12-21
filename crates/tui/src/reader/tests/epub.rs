@@ -1,7 +1,8 @@
 //! EPUB reader tests: pages, chapters, re-flow, contents, search,
-//! bookmarks, images.
+//! bookmarks, images, line scrolling.
 
 use super::*;
+use crate::reader::{epub::Shown, layout::RowContent};
 
 #[test]
 fn test_epub_pages_and_chapters() {
@@ -13,9 +14,9 @@ fn test_epub_pages_and_chapters() {
     press(&mut reader, KeyCode::Char(' '));
     assert_eq!(epub(&reader).page, 1);
     assert!(screen(&reader, 100, 10).contains("page 2/"));
-    press(&mut reader, KeyCode::Up);
+    press(&mut reader, KeyCode::Left);
     assert_eq!(epub(&reader).page, 0);
-    press(&mut reader, KeyCode::Up);
+    press(&mut reader, KeyCode::Left);
     assert!(screen(&reader, 100, 10).contains("Start of the book"));
 
     press(&mut reader, KeyCode::Char('G'));
@@ -49,6 +50,179 @@ fn test_epub_pages_and_chapters() {
     assert_eq!(reader.take_requests()[0], Request::Chapter(2));
     press(&mut reader, KeyCode::Char('g'));
     assert_eq!(reader.take_requests()[0], Request::Chapter(0));
+}
+
+#[test]
+fn test_epub_scrolls_line_by_line_and_turns_whole_pages() {
+    let mut reader = reading();
+    let second_page = epub(&reader).loaded.as_ref().unwrap().layout.page_start(1);
+    press(&mut reader, KeyCode::Char('j'));
+    press(&mut reader, KeyCode::Down);
+    assert_eq!((epub(&reader).top, epub(&reader).page), (2, 0));
+    let rendered = screen(&reader, 40, 10);
+    assert!(!rendered.contains("Line 0") && rendered.contains("Line 4"));
+    assert!(
+        reader.take_requests().is_empty(),
+        "same chapter: no request"
+    );
+
+    // A page turn from the middle of a page goes to the next page start…
+    press(&mut reader, KeyCode::Char('l'));
+    assert_eq!((epub(&reader).top, epub(&reader).page), (second_page, 1));
+    // …scrolling up crosses back into the page before…
+    press(&mut reader, KeyCode::Char('k'));
+    assert_eq!(
+        (epub(&reader).top, epub(&reader).page),
+        (second_page - 1, 0)
+    );
+    // …and turning back from the middle of a page goes to its start.
+    press(&mut reader, KeyCode::Right);
+    press(&mut reader, KeyCode::Down);
+    press(&mut reader, KeyCode::Char('h'));
+    assert_eq!((epub(&reader).top, epub(&reader).page), (second_page, 1));
+    press(&mut reader, KeyCode::Left);
+    assert_eq!(epub(&reader).top, 0);
+    press(&mut reader, KeyCode::Up);
+    assert!(screen(&reader, 100, 10).contains("Start of the book"));
+    assert_eq!(epub(&reader).position().0, Position::default());
+}
+
+#[test]
+fn test_epub_scrolling_crosses_chapters() {
+    let mut reader = Reader::new(opened_epub(None), SCREEN, ReaderOptions::default());
+    reader.take_requests();
+    deliver(&mut reader, 0, chapter(2));
+    press(&mut reader, KeyCode::Char('j'));
+    assert_eq!(
+        reader.take_requests()[0],
+        Request::Chapter(1),
+        "the whole chapter is shown: the next one"
+    );
+    deliver(&mut reader, 1, chapter(30));
+    assert_eq!(epub(&reader).top, 0);
+    for _ in 0..3 {
+        press(&mut reader, KeyCode::Char('j'));
+    }
+    assert_eq!(epub(&reader).top, 3);
+    for _ in 0..3 {
+        press(&mut reader, KeyCode::Char('k'));
+    }
+    assert!(reader.take_requests().is_empty());
+    press(&mut reader, KeyCode::Char('k'));
+    assert_eq!(reader.take_requests()[0], Request::Chapter(0));
+    deliver(&mut reader, 0, chapter(30));
+    let current = epub(&reader);
+    let layout = &current.loaded.as_ref().unwrap().layout;
+    assert_eq!(
+        current.top,
+        layout.page_start(layout.page_count() - 1),
+        "the previous chapter opens on its last page"
+    );
+
+    // Scrolling down to the last line, then into the next chapter.
+    let mut presses = 0;
+    while reader.take_requests().is_empty() {
+        press(&mut reader, KeyCode::Char('j'));
+        presses += 1;
+        assert!(presses < 20, "never reached the next chapter");
+    }
+    assert!(screen(&reader, 40, 10).contains("Loading…"));
+    press(&mut reader, KeyCode::Char('G'));
+    reader.take_requests();
+    deliver(&mut reader, 2, chapter(2));
+    press(&mut reader, KeyCode::Char('j'));
+    assert!(screen(&reader, 100, 10).contains("End of the book"));
+}
+
+#[test]
+fn test_epub_page_separator_marks_page_ends() {
+    let separator = "─".repeat(10);
+    let mut reader = reading();
+    for _ in 0..3 {
+        press(&mut reader, KeyCode::Char('j'));
+    }
+    assert!(
+        !screen(&reader, 40, 10).contains(&separator),
+        "off by default"
+    );
+
+    let options = ReaderOptions {
+        page_separator: true,
+        ..ReaderOptions::default()
+    };
+    let mut reader = Reader::new(opened_epub(None), SCREEN, options);
+    reader.take_requests();
+    deliver(&mut reader, 0, chapter(30));
+    assert!(
+        !screen(&reader, 40, 10).contains(&separator),
+        "not above the top row"
+    );
+    for _ in 0..3 {
+        press(&mut reader, KeyCode::Char('j'));
+    }
+    let current = epub(&reader);
+    let shown = current.shown();
+    assert_eq!(shown.len(), usize::from(current.geometry().height));
+    let at = shown
+        .iter()
+        .position(|row| matches!(row, Shown::Separator))
+        .expect("a separator");
+    let layout = &current.loaded.as_ref().unwrap().layout;
+    assert_eq!(
+        current.top + at,
+        layout.page_start(1),
+        "where page 2 starts"
+    );
+    let rendered = screen(&reader, 40, 10);
+    let lines: Vec<&str> = rendered.lines().collect();
+    let drawn = lines
+        .iter()
+        .position(|line| line.contains(&separator))
+        .expect("a separator line");
+    assert!(lines[drawn + 1].contains("Line 4"), "{rendered}");
+}
+
+#[test]
+fn test_epub_images_cut_by_the_screen_show_a_placeholder() {
+    let mut reader = Reader::new(opened_epub(None), SCREEN, ReaderOptions::default());
+    reader.take_requests();
+    let mut content = chapter(30);
+    content.document.blocks.insert(
+        6,
+        Block {
+            kind: BlockKind::Image {
+                href: "/pic.png".into(),
+                alt: String::new(),
+            },
+            content: Vec::new(),
+            list_depth: 0,
+            quote_depth: 0,
+        },
+    );
+    content.image_sizes.insert("/pic.png".into(), (40, 40));
+    deliver(&mut reader, 0, content);
+    let rows = &epub(&reader).loaded.as_ref().unwrap().layout.rows;
+    let image = rows
+        .iter()
+        .position(|row| matches!(row.content, RowContent::Image { .. }))
+        .unwrap();
+    let height = usize::from(epub(&reader).geometry().height);
+    let placeholder = "scroll to see it whole";
+
+    // Image top on the last screen row: its bottom is cut.
+    while epub(&reader).top + height - 1 < image {
+        press(&mut reader, KeyCode::Char('j'));
+    }
+    reader.take_requests();
+    assert!(screen(&reader, 40, 10).contains(placeholder));
+    // Fully visible: drawn (requested) once more.
+    press(&mut reader, KeyCode::Char('j'));
+    assert!(!screen(&reader, 40, 10).contains(placeholder));
+    // Image top above the screen: its covered rows are cut.
+    while epub(&reader).top <= image {
+        press(&mut reader, KeyCode::Char('j'));
+    }
+    assert!(screen(&reader, 40, 10).contains(placeholder));
 }
 
 #[test]

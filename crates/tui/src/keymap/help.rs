@@ -82,6 +82,10 @@ pub const EPUB_HELP: &[HelpEntry<EpubAction>] = {
         entry(&[Do::NextPage], "next page"),
         entry(&[Do::PreviousPage], "previous page"),
         entry(
+            &[Do::ScrollDown, Do::ScrollUp],
+            "one line down / up (into the next / previous chapter)",
+        ),
+        entry(
             &[Do::NextChapter, Do::PreviousChapter],
             "next / previous chapter",
         ),

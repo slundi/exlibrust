@@ -211,3 +211,4 @@ fn test_list_movement_is_clamped() {
 mod comic;
 mod epub;
 mod keymap;
+mod layout;

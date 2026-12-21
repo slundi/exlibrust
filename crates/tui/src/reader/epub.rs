@@ -1,11 +1,11 @@
-//! EPUB reader state: chapter loading, pagination, navigation, table of
-//! contents, search and bookmarks.
+//! EPUB reader state: chapter loading, pagination, line scrolling and page
+//! turns, table of contents, search and bookmarks.
 
 use std::collections::{HashMap, hash_map::Entry};
 
 use super::{
     Common, Overlay,
-    layout::{Geometry, Layout, RowContent},
+    layout::{Geometry, Layout, Row, RowContent},
 };
 use crate::worker::{LoadedChapter, OpenedBook, OpenedContent, Picture, Request, Response};
 use exlibrust_core::{Chapter, Position, ReaderOptions, SearchHit, TocEntry, reading_fraction};
@@ -43,6 +43,15 @@ pub(super) struct Loaded {
     pub(super) layout: Layout,
 }
 
+/// What one screen row of the text column shows.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum Shown<'a> {
+    /// A row of the layout, with its index.
+    Row(usize, &'a Row),
+    /// The line marking the end of a page.
+    Separator,
+}
+
 /// Search results of the last query.
 #[derive(Debug, Default)]
 pub(super) struct Search {
@@ -61,6 +70,10 @@ pub struct EpubReader {
     pub(super) options: ReaderOptions,
     pub(super) chapter: usize,
     pub(super) loaded: Option<Loaded>,
+    /// First row on screen; line scrolling moves it by one, page turns to
+    /// the start of a page.
+    pub(super) top: usize,
+    /// Page holding `top`, for the status line and the reading progress.
     pub(super) page: usize,
     pub(super) target: Target,
     pub(super) images: HashMap<(String, (u16, u16)), ImageState>,
@@ -96,6 +109,7 @@ impl EpubReader {
             options,
             chapter,
             loaded: None,
+            top: 0,
             page: 0,
             target,
             images: HashMap::new(),
@@ -128,7 +142,7 @@ impl EpubReader {
                 let pages = loaded.layout.page_count();
                 #[allow(clippy::cast_precision_loss)] // page counts are small
                 let within = (self.page + 1) as f32 / pages as f32;
-                (loaded.layout.first_block(self.page), within)
+                (loaded.layout.block_of_row(self.top), within)
             }
             None => match self.target {
                 Target::Block(block) => (block, 0.0),
@@ -158,15 +172,75 @@ impl EpubReader {
         if loaded.layout.geometry == geometry {
             return;
         }
-        let block = loaded.layout.first_block(self.page);
+        let block = loaded.layout.block_of_row(self.top);
         loaded.layout = Layout::new(
             &loaded.chapter.document,
             &loaded.chapter.image_sizes,
             geometry,
         );
-        self.page = loaded.layout.page_of_block(block);
+        let row = loaded.layout.row_of_block(block);
         self.images.clear();
+        self.show_row(row);
+    }
+
+    /// Puts row `row` at the top of the screen.
+    fn show_row(&mut self, row: usize) {
+        if let Some(loaded) = &self.loaded {
+            self.top = row.min(loaded.layout.rows.len().saturating_sub(1));
+            self.page = loaded.layout.page_of_row(self.top);
+        }
         self.request_images();
+    }
+
+    /// Row of `target` in the loaded chapter. Blocks and anchors land on the
+    /// start of the page holding them, so page turns stay aligned and no
+    /// text above them is skipped.
+    fn target_row(&self, target: &Target) -> usize {
+        let Some(loaded) = &self.loaded else {
+            return 0;
+        };
+        let layout = &loaded.layout;
+        let page_of = |block| layout.page_start(layout.page_of_row(layout.row_of_block(block)));
+        match target {
+            Target::Start => 0,
+            Target::End => layout.page_start(layout.page_count().saturating_sub(1)),
+            Target::Block(block) => page_of(*block),
+            Target::Anchor(anchor) => loaded.chapter.document.anchor(anchor).map_or(0, page_of),
+        }
+    }
+
+    /// The screen rows of the text column, from `top`: layout rows, and a
+    /// separator before each page start when the option is on.
+    pub(super) fn shown(&self) -> Vec<Shown<'_>> {
+        let Some(loaded) = &self.loaded else {
+            return Vec::new();
+        };
+        let height = usize::from(self.geometry().height);
+        let layout = &loaded.layout;
+        let mut shown = Vec::with_capacity(height);
+        for (index, row) in layout.rows.iter().enumerate().skip(self.top) {
+            if self.options.page_separator && index != self.top && layout.starts_page(index) {
+                shown.push(Shown::Separator);
+            }
+            if shown.len() >= height {
+                break;
+            }
+            shown.push(Shown::Row(index, row));
+        }
+        shown.truncate(height);
+        shown
+    }
+
+    /// The last row of the chapter is on screen.
+    fn at_bottom(&self) -> bool {
+        let Some(loaded) = &self.loaded else {
+            return true;
+        };
+        let last = self.shown().iter().rev().find_map(|shown| match shown {
+            Shown::Row(index, _) => Some(*index),
+            Shown::Separator => None,
+        });
+        last.is_none_or(|index| index + 1 >= loaded.layout.rows.len())
     }
 
     pub(super) fn on_response(&mut self, response: Response) -> Option<Response> {
@@ -214,36 +288,33 @@ impl EpubReader {
 
     fn chapter_loaded(&mut self, chapter: LoadedChapter) {
         let layout = Layout::new(&chapter.document, &chapter.image_sizes, self.geometry());
-        let last = layout.page_count().saturating_sub(1);
-        self.page = match &self.target {
-            Target::Start => 0,
-            Target::End => last,
-            Target::Block(block) => layout.page_of_block(*block),
-            Target::Anchor(anchor) => chapter
-                .document
-                .anchor(anchor)
-                .map_or(0, |block| layout.page_of_block(block)),
-        };
-        self.target = Target::Start;
         self.loaded = Some(Loaded { chapter, layout });
+        let target = std::mem::replace(&mut self.target, Target::Start);
+        let row = self.target_row(&target);
         self.images.clear();
-        self.request_images();
+        self.show_row(row);
     }
 
-    /// Asks for the images of the current page not requested yet.
+    /// Asks for the images on screen not requested yet.
     fn request_images(&mut self) {
-        let Some(loaded) = &self.loaded else {
-            return;
-        };
-        for row in loaded.layout.page_rows(self.page) {
-            if let RowContent::Image { href, size } = &row.content
-                && let Entry::Vacant(entry) = self.images.entry((href.clone(), *size))
-            {
+        let wanted: Vec<(String, (u16, u16))> = self
+            .shown()
+            .iter()
+            .filter_map(|shown| match shown {
+                Shown::Row(
+                    _,
+                    Row {
+                        content: RowContent::Image { href, size },
+                        ..
+                    },
+                ) => Some((href.clone(), *size)),
+                _ => None,
+            })
+            .collect();
+        for (href, size) in wanted {
+            if let Entry::Vacant(entry) = self.images.entry((href.clone(), size)) {
                 entry.insert(ImageState::Pending);
-                self.common.requests.push(Request::EpubImage {
-                    href: href.clone(),
-                    size: *size,
-                });
+                self.common.requests.push(Request::EpubImage { href, size });
             }
         }
     }
@@ -253,25 +324,14 @@ impl EpubReader {
         if chapter >= self.chapters.len() {
             return;
         }
-        if chapter == self.chapter
-            && let Some(loaded) = &self.loaded
-        {
-            let layout = &loaded.layout;
-            self.page = match target {
-                Target::Start => 0,
-                Target::End => layout.page_count().saturating_sub(1),
-                Target::Block(block) => layout.page_of_block(block),
-                Target::Anchor(anchor) => loaded
-                    .chapter
-                    .document
-                    .anchor(&anchor)
-                    .map_or(0, |block| layout.page_of_block(block)),
-            };
-            self.request_images();
+        if chapter == self.chapter && self.loaded.is_some() {
+            let row = self.target_row(&target);
+            self.show_row(row);
             return;
         }
         self.chapter = chapter;
         self.loaded = None;
+        self.top = 0;
         self.page = 0;
         self.target = target;
         self.common.requests.push(Request::Chapter(chapter));
@@ -288,28 +348,71 @@ impl EpubReader {
         }
     }
 
+    /// Start of the next page, or the next chapter.
     pub(super) fn next_page(&mut self) {
         let Some(loaded) = &self.loaded else {
             return;
         };
-        if self.page + 1 < loaded.layout.page_count() {
-            self.page += 1;
-            self.request_images();
-        } else if self.chapter + 1 < self.chapters.len() {
+        let next = self.page + 1;
+        if next < loaded.layout.page_count() {
+            let row = loaded.layout.page_start(next);
+            self.show_row(row);
+        } else {
+            self.next_chapter();
+        }
+    }
+
+    /// Start of the current page when scrolled into it, else of the page
+    /// before, or the end of the previous chapter.
+    pub(super) fn previous_page(&mut self) {
+        let Some(loaded) = &self.loaded else {
+            return;
+        };
+        let start = loaded.layout.page_start(self.page);
+        if self.top > start {
+            self.show_row(start);
+        } else if self.page > 0 {
+            let row = loaded.layout.page_start(self.page - 1);
+            self.show_row(row);
+        } else {
+            self.previous_chapter();
+        }
+    }
+
+    /// One row down, or the next chapter once its end is on screen.
+    pub(super) fn scroll_down(&mut self) {
+        if self.loaded.is_none() {
+            return;
+        }
+        if self.at_bottom() {
+            self.next_chapter();
+        } else {
+            self.show_row(self.top + 1);
+        }
+    }
+
+    /// One row up, or the end of the previous chapter.
+    pub(super) fn scroll_up(&mut self) {
+        if self.loaded.is_none() {
+            return;
+        }
+        if self.top > 0 {
+            self.show_row(self.top - 1);
+        } else {
+            self.previous_chapter();
+        }
+    }
+
+    fn next_chapter(&mut self) {
+        if self.chapter + 1 < self.chapters.len() {
             self.go_to(self.chapter + 1, Target::Start);
         } else {
             self.common.info("End of the book");
         }
     }
 
-    pub(super) fn previous_page(&mut self) {
-        if self.loaded.is_none() {
-            return;
-        }
-        if self.page > 0 {
-            self.page -= 1;
-            self.request_images();
-        } else if self.chapter > 0 {
+    fn previous_chapter(&mut self) {
+        if self.chapter > 0 {
             self.go_to(self.chapter - 1, Target::End);
         } else {
             self.common.info("Start of the book");
@@ -367,21 +470,21 @@ impl EpubReader {
 
     pub(super) fn bookmark_label(&self) -> String {
         let text: String = self
-            .loaded
-            .as_ref()
-            .and_then(|loaded| {
-                loaded
-                    .layout
-                    .page_rows(self.page)
-                    .iter()
-                    .find_map(|row| match &row.content {
-                        RowContent::Text(line) => {
-                            let text = line.to_string();
-                            let text = text.trim_start_matches(['│', ' ']).trim();
-                            (!text.is_empty()).then(|| text.to_owned())
-                        }
-                        _ => None,
-                    })
+            .shown()
+            .iter()
+            .find_map(|shown| match shown {
+                Shown::Row(
+                    _,
+                    Row {
+                        content: RowContent::Text(line),
+                        ..
+                    },
+                ) => {
+                    let text = line.to_string();
+                    let text = text.trim_start_matches(['│', ' ']).trim();
+                    (!text.is_empty()).then(|| text.to_owned())
+                }
+                _ => None,
             })
             .unwrap_or_default();
         let snippet: String = text.chars().take(LABEL_LENGTH).collect();

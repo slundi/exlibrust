@@ -55,6 +55,8 @@ impl EpubReader {
             EpubAction::Close => {}
             EpubAction::NextPage => self.next_page(),
             EpubAction::PreviousPage => self.previous_page(),
+            EpubAction::ScrollDown => self.scroll_down(),
+            EpubAction::ScrollUp => self.scroll_up(),
             EpubAction::NextChapter => {
                 if self.chapter + 1 < self.chapters.len() {
                     self.go_to(self.chapter + 1, Target::Start);

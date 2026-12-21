@@ -66,6 +66,8 @@ pub const TEMPLATE: &str = r##"# exlibrust configuration. Every key is optional;
 # EPUB text column: maximum width and side margins, in terminal cells.
 # max_width = 80
 # margin = 2
+# A line where each page ends, seen when scrolling line by line (j k ↑ ↓).
+# page_separator = false
 
 # E-reader profiles, one table per device. Presets (detected automatically when
 # mounted over USB): kobo, kindle, pocketbook, boox, generic. A table named like a
@@ -276,9 +278,16 @@ impl Config {
             }
         }
         if let Some(reader_table) = reader.table(root, "reader")? {
-            reader.only_keys(reader_table, "reader.", &["max_width", "margin"])?;
+            reader.only_keys(
+                reader_table,
+                "reader.",
+                &["max_width", "margin", "page_separator"],
+            )?;
             if let Some(width) = reader.integer::<u16>(reader_table, "max_width", 20)? {
                 config.reader.max_width = width;
+            }
+            if let Some(separator) = reader.boolean(reader_table, "page_separator")? {
+                config.reader.page_separator = separator;
             }
             if let Some(margin) = reader.integer::<u16>(reader_table, "margin", 0)? {
                 config.reader.margin = margin;
@@ -304,6 +313,9 @@ pub struct ReaderOptions {
     pub max_width: u16,
     /// Blank cells on each side of the text column.
     pub margin: u16,
+    /// Draws a line where a page ends, so the page breaks show while
+    /// scrolling line by line.
+    pub page_separator: bool,
 }
 
 impl Default for ReaderOptions {
@@ -311,6 +323,7 @@ impl Default for ReaderOptions {
         Self {
             max_width: 80,
             margin: 2,
+            page_separator: false,
         }
     }
 }
@@ -403,7 +416,8 @@ mod tests {
             config.reader,
             ReaderOptions {
                 max_width: 100,
-                margin: 0
+                margin: 0,
+                ..ReaderOptions::default()
             }
         );
     }
@@ -493,6 +507,19 @@ mod tests {
         assert!(error_message("[library\n").starts_with("1:"));
         assert!(error_message("[reader]\nmax_width = 10").contains("at least 20"));
         assert!(error_message("[reader]\nmargin = 70000").contains("too large"));
+    }
+
+    #[test]
+    fn test_page_separator_is_parsed() {
+        assert!(
+            !Config::new().unwrap().reader.page_separator,
+            "off by default"
+        );
+        let config = Config::parse("[reader]\npage_separator = true").unwrap();
+        assert!(config.reader.page_separator);
+        assert_eq!(config.reader.max_width, 80, "others keep their default");
+        let error = Config::parse("[reader]\npage_separator = 1").unwrap_err();
+        assert!(error.to_string().contains("page_separator"), "{error}");
     }
 
     #[test]

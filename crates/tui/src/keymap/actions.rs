@@ -95,10 +95,13 @@ actions! {
         /// Back to the library.
         Close = "close" ["q"],
         /// Next page.
-        NextPage = "next_page" ["Space", "l", "j", "Right", "Down", "PageDown", "ctrl-f", "ctrl-d"],
+        NextPage = "next_page" ["Space", "l", "Right", "PageDown", "ctrl-f", "ctrl-d"],
         /// Previous page.
-        PreviousPage = "previous_page"
-            ["h", "k", "Left", "Up", "PageUp", "Backspace", "ctrl-b", "ctrl-u"],
+        PreviousPage = "previous_page" ["h", "Left", "PageUp", "Backspace", "ctrl-b", "ctrl-u"],
+        /// One line down.
+        ScrollDown = "scroll_down" ["j", "Down"],
+        /// One line up.
+        ScrollUp = "scroll_up" ["k", "Up"],
         /// Next chapter.
         NextChapter = "next_chapter" ["]"],
         /// Previous chapter.

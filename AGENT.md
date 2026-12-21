@@ -98,7 +98,7 @@ metadata matching against online databases, and sending books to e-readers with 
 │           │   └── *tests.rs # worker and reader-session tests (fixtures built in code)
 │           ├── reader/      # readers, pure state like App: keys and answers → requests
 │           │   ├── mod.rs   # Reader (Epub/Comic), overlays, bookmarks list, Outcome
-│           │   ├── epub.rs, epub_keys.rs # EPUB navigation, ToC, search, bookmarks, width
+│           │   ├── epub.rs, epub_keys.rs # EPUB page turns + line scrolling, ToC, search, bookmarks, width
 │           │   ├── comic.rs # page turns (manga order), spreads, fit, zoom, pan, thumbnails
 │           │   ├── layout.rs # Document → rows → pages (images unsplit, headings kept with text)
 │           │   ├── wrap.rs  # word wrap of styled inlines, preformatted text, tables

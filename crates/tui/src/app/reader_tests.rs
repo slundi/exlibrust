@@ -120,6 +120,7 @@ fn test_reader_options_and_first_size_are_used() {
     app.set_reader_options(ReaderOptions {
         max_width: 30,
         margin: 0,
+        ..ReaderOptions::default()
     });
     press(&mut app, KeyCode::Enter);
     app.on_response(Response::Opened(opened(1)));

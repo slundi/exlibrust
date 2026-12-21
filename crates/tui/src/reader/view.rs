@@ -13,7 +13,7 @@ use ratatui_image::Image;
 use super::{
     Common, Overlay, Reader,
     comic::{ComicReader, SLOT_COLUMNS, STRIP_ROWS},
-    epub::{EpubReader, ImageState},
+    epub::{EpubReader, ImageState, Shown},
     layout::RowContent,
 };
 use crate::{
@@ -61,13 +61,21 @@ impl EpubReader {
             .areas(body);
         match &self.loaded {
             None => frame.render_widget(Paragraph::new("Loading…".muted()).centered(), column),
-            Some(loaded) => {
-                for (index, row) in loaded.layout.page_rows(self.page).iter().enumerate() {
+            Some(_) => {
+                for (index, shown) in self.shown().into_iter().enumerate() {
                     let offset = u16::try_from(index).unwrap_or(u16::MAX);
                     if offset >= column.height {
                         break;
                     }
                     let line_area = Rect::new(column.x, column.y + offset, column.width, 1);
+                    let row = match shown {
+                        Shown::Separator => {
+                            let rule = "─".repeat(usize::from(column.width));
+                            frame.render_widget(Paragraph::new(rule.muted()), line_area);
+                            continue;
+                        }
+                        Shown::Row(_, row) => row,
+                    };
                     if self.highlight == Some((self.chapter, row.block)) && column.x >= 2 {
                         let marker = Rect::new(column.x - 2, line_area.y, 1, 1);
                         frame.render_widget(Paragraph::new("▌".accent()), marker);
@@ -75,6 +83,13 @@ impl EpubReader {
                     match &row.content {
                         RowContent::Text(line) => {
                             frame.render_widget(Paragraph::new(line.clone()), line_area);
+                        }
+                        // Scrolled half out of the screen: drawn once whole.
+                        RowContent::Image { size, .. } if size.1 > column.height - offset => {
+                            frame.render_widget(cut_image(), line_area);
+                        }
+                        RowContent::Covered if offset == 0 => {
+                            frame.render_widget(cut_image(), line_area);
                         }
                         RowContent::Image { href, size } => {
                             let height = size.1.min(column.height - offset);
@@ -295,6 +310,11 @@ impl ComicReader {
             frame.render_widget(Paragraph::new(label).centered(), label_area);
         }
     }
+}
+
+/// Placeholder of an image partly scrolled out of the screen.
+fn cut_image() -> Paragraph<'static> {
+    Paragraph::new("[image: scroll to see it whole]".muted().italic()).centered()
 }
 
 fn render_picture(frame: &mut Frame, picture: &Picture, area: Rect) {

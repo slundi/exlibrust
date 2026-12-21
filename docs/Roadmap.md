@@ -257,9 +257,12 @@ ones; global options go before the sub-command (phase 7).
   - [x] Search inside the book (accent- and case-insensitive), bookmarks
   - [x] Theme (margins, width cap for readability): `[reader]` in the configuration, `+`/`-` keys
 - [x] Reading progress saved in the library and restored on open (schema migration 2)
-- [ ] EPUB scrolling: `Up`/`Down` and `j`/`k` scroll by line, `Left`/`Right` and `h`/`l` turn pages
+- [x] EPUB scrolling: `Up`/`Down` and `j`/`k` scroll by line, `Left`/`Right` and `h`/`l` turn pages
       (today all of them turn pages); optional page separator line (`─────`) where a page would end,
       `[reader] page_separator` in the configuration
+  - [x] The top row is the position: page turns snap to page starts, scrolling crosses chapters at
+        the edges, jumps (progress, contents, bookmarks, search) open on the page holding the target
+  - [x] Configurable `scroll_down` / `scroll_up` actions; images cut by the screen show a placeholder
 - [ ] Known gaps: links are styled but cannot be followed; search matches are not highlighted inside
       the line (the block is marked); SVG images show their alt text; CSS is ignored; the reader width
       set with `+`/`-` is not saved
