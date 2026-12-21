@@ -1,7 +1,8 @@
-//! Headless sub-commands (`import`, `list`, `info`, `devices`, `send`):
-//! results as plain text or JSON on standard output, problems on standard
-//! error, no terminal UI.
+//! Headless sub-commands (`import`, `list`, `info`, `devices`, `send`,
+//! `duplicates`): results as plain text or JSON on standard output,
+//! problems on standard error, no terminal UI.
 
+mod duplicates;
 mod json;
 mod output;
 
@@ -93,6 +94,12 @@ pub fn run(command: Command, config: &Config, output: &mut Output<'_>) -> Result
                 limits: config.import.limits,
             };
             send(&library, &request, output)
+        }
+        Command::Duplicates { check, json } if check.is_empty() => {
+            duplicates::report(&mut open(config)?, config.import.limits, json, output)
+        }
+        Command::Duplicates { check, json } => {
+            duplicates::check(&open(config)?, &config.import, &check, json, output)
         }
         Command::Run | Command::Completions(_) => bail!("not a headless command"),
     }

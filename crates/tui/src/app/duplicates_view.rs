@@ -284,7 +284,7 @@ fn render_confirm(frame: &mut Frame, area: Rect, plan: &MergePlan) {
 }
 
 /// What a quality reason means, in a few words.
-fn reason_text(reason: &QualityReason) -> String {
+pub(crate) fn reason_text(reason: &QualityReason) -> String {
     match reason {
         QualityReason::Metadata { filled, locked } => {
             format!("{filled} of 9 metadata fields, {locked} edited")
@@ -337,7 +337,7 @@ fn confidence_span(confidence: Confidence, text: String) -> Span<'static> {
 }
 
 /// The confidence of a group in words.
-fn confidence_name(group: &DuplicateGroup) -> String {
+pub(crate) fn confidence_name(group: &DuplicateGroup) -> String {
     match group.confidence {
         Confidence::ExactCopy => "Exact copies (same file)".to_owned(),
         Confidence::SameContent => match group.similarity {

@@ -5,7 +5,7 @@
 mod bulk;
 mod devices;
 mod duplicates;
-mod duplicates_view;
+pub(crate) mod duplicates_view;
 mod keys;
 pub(crate) mod popup;
 mod send_images;

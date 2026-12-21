@@ -65,6 +65,7 @@ metadata matching against online databases, and sending books to e-readers with 
 │   │   │       ├── signature.rs # content signatures: text MinHash + LSH, comic page dHash, update_signatures
 │   │   │       ├── store.rs # row ↔ Book mapping, metadata writes, FTS sync
 │   │   │       ├── import.rs # scan (walkdir) → parallel extract (rayon) → save, duplicates
+│   │   │       ├── import_check.rs # check_import: dry run of an import (new, in the library, repeated)
 │   │   │       ├── edit.rs  # set_metadata / merge_metadata / set_locked (FieldSet locks)
 │   │   │       ├── bulk.rs  # bulk_edit: BulkEdit (Edit keep/set/clear, tags, renumbering) on many books
 │   │   │       ├── duplicates/ # find_duplicates (hash / ISBN / metadata keys, union-find), dismissed pairs,
@@ -86,9 +87,10 @@ metadata matching against online databases, and sending books to e-readers with 
 │       └── src/
 │           ├── main.rs      # entry point: arguments, config, log, headless command or UI event loop
 │           ├── cli.rs       # bpaf parser: global options, sub-commands, shell completions
-│           ├── commands/    # headless sub-commands: import, list, info, devices, send
+│           ├── commands/    # headless sub-commands: import, list, info, devices, send, duplicates
 │           │   ├── mod.rs   # run, Output (stdout / stderr / progress), Status (exit code)
 │           │   ├── output.rs # text tables and JSON of books, devices, import reports
+│           │   ├── duplicates.rs # duplicate groups report, --check (import dry run), text and JSON
 │           │   ├── json.rs  # minimal JSON writer (no serde)
 │           │   └── tests.rs # commands on temporary libraries and e-readers
 │           ├── keymap/      # configurable keys (Elm-friendly: App and readers look actions up)

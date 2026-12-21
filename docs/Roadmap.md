@@ -351,8 +351,15 @@ ones; global options go before the sub-command (phase 7).
       (text or JSON on stdout, failures on stderr, exit status 1 on partial failure; JSON written
       without an extra crate)
 - [ ] `fetch-metadata` sub-command (needs the phase 5 providers)
-- [ ] `duplicates [--json]` sub-command: report the groups of the library (no changes), or check a
+- [x] `duplicates [--json]` sub-command: report the groups of the library (no changes), or check a
       folder against the library before importing it (`duplicates --check <path>`)
+  - [x] Report: the groups of the duplicates panel (missing content signatures computed first),
+        each copy with its files, score and quality reasons, `*` on the copy to keep; JSON with
+        stable slugs for confidences and reasons
+  - [x] `--check PATH` (repeatable): core `Library::check_import`, a dry run of `import` sharing
+        its lookups (same file, ISBN, title + first author per `skip_duplicates`), also matching the
+        checked files against each other (`repeated`); covers and signatures not read; unreadable
+        files give exit status 1
 - [x] Shell completions (`exlibrust completions bash|zsh|fish|elvish`, bpaf dynamic completion of
       commands, options, paths and values)
 - [x] Configurable key bindings (`[keys.library]`, `[keys.epub]`, `[keys.comic]`: actions of the main

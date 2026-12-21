@@ -62,9 +62,10 @@ pub use isbn::Isbn;
 pub use library::{
     Book, BookFile, BookId, BookQuery, BookSummary, Bookmark, BookmarkId, BulkEdit, BulkEditReport,
     Confidence, CopyCheck, DeviceCopy, Duplicate, DuplicateCopy, DuplicateGroup, DuplicateReason,
-    FieldSet, FileCheck, FileRename, ImportFailure, ImportOptions, ImportProgress, ImportReport,
-    ImportStage, Library, LibraryMode, MergeOthers, MergePlan, Pattern, Placeholder, Position,
-    Progress, Quality, QualityReason, RemoveFiles, RenameOptions, SendOutcome, SortKey,
+    FieldSet, FileCheck, FileRename, ImportCheck, ImportFailure, ImportOptions, ImportProgress,
+    ImportReport, ImportStage, Library, LibraryMode, MergeOthers, MergePlan, Pattern, Placeholder,
+    Position, Progress, Quality, QualityReason, RemoveFiles, RenameOptions, Repeated, SendOutcome,
+    SortKey,
 };
 pub use limits::Limits;
 pub use link::{LinkTarget, resolve_link};

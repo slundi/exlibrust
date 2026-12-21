@@ -10,8 +10,8 @@ use std::{
 
 use common::{TempDir, image, opf, png, write_epub, write_simple_epub, write_zip};
 use exlibrust_core::{
-    BookFormat, BookId, BookQuery, Confidence, Error, FieldSet, ImportOptions, Isbn, Library,
-    LibraryMode, Limits, MergeOthers, Position, QualityReason, RemoveFiles,
+    BookFormat, BookId, BookQuery, Confidence, DuplicateReason, Error, FieldSet, ImportOptions,
+    Isbn, Library, LibraryMode, Limits, MergeOthers, Position, QualityReason, RemoveFiles,
 };
 
 const PLACE: Position = Position {
@@ -425,4 +425,133 @@ fn test_merge_moves_the_cover_and_keeps_files_when_asked() {
         .unwrap();
     assert!(plan.removed.is_empty() && plan.filled.is_empty());
     assert_eq!(library.book(keep).unwrap().metadata, plan.metadata);
+}
+
+#[test]
+fn test_check_import_predicts_the_import_without_changing_anything() {
+    let mut fixture = fixture(LibraryMode::Managed);
+    let folder = fixture.sources.join("incoming");
+    fs::create_dir_all(&folder).unwrap();
+    fs::copy(
+        fixture.sources.join("berserk1.cbz"),
+        folder.join("berserk-copy.cbz"),
+    )
+    .unwrap();
+    let isbn = Some("9780553293357");
+    write_simple_epub(
+        &folder.join("a-foundation.epub"),
+        "Foundation",
+        "Isaac Asimov",
+        isbn,
+    );
+    write_simple_epub(
+        &folder.join("b-fondation.epub"),
+        "Fondation",
+        "Isaac Asimov",
+        isbn,
+    );
+    fs::copy(folder.join("a-foundation.epub"), folder.join("c-copy.epub")).unwrap();
+    write_simple_epub(
+        &folder.join("dune-again.epub"),
+        "DUNE",
+        "Frank Herbert",
+        None,
+    );
+    fs::write(folder.join("broken.epub"), "not a zip").unwrap();
+    fs::write(folder.join("notes.txt"), "not a book").unwrap();
+    let inputs = [folder.clone()];
+    let books_before = fixture.library.books(&BookQuery::default()).unwrap().len();
+
+    let check = fixture
+        .library
+        .check_import(&inputs, &ImportOptions::default(), &|_| {})
+        .unwrap();
+    let names = |paths: Vec<&PathBuf>| -> Vec<String> {
+        paths
+            .iter()
+            .map(|path| path.file_name().unwrap().to_string_lossy().into_owned())
+            .collect()
+    };
+    assert_eq!(names(check.new.iter().collect()), ["a-foundation.epub"]);
+    let duplicates: Vec<(String, BookId, DuplicateReason)> = check
+        .duplicates
+        .iter()
+        .map(|duplicate| {
+            (
+                names(vec![&duplicate.path]).remove(0),
+                duplicate.existing,
+                duplicate.reason,
+            )
+        })
+        .collect();
+    assert_eq!(duplicates.len(), 2, "{duplicates:?}");
+    assert_eq!(
+        duplicates[0],
+        (
+            "berserk-copy.cbz".to_owned(),
+            fixture.volumes[0],
+            DuplicateReason::SameFile
+        )
+    );
+    assert_eq!(duplicates[1].0, "dune-again.epub");
+    assert_eq!(duplicates[1].2, DuplicateReason::SameTitleAndAuthor);
+    assert!([fixture.dune3, fixture.dune2, fixture.french].contains(&duplicates[1].1));
+    let repeated: Vec<(String, String, DuplicateReason)> = check
+        .repeated
+        .iter()
+        .map(|repeated| {
+            let mut pair = names(vec![&repeated.path, &repeated.first]);
+            (pair.remove(0), pair.remove(0), repeated.reason)
+        })
+        .collect();
+    assert_eq!(
+        repeated,
+        [
+            (
+                "b-fondation.epub".to_owned(),
+                "a-foundation.epub".to_owned(),
+                DuplicateReason::SameIsbn
+            ),
+            (
+                "c-copy.epub".to_owned(),
+                "a-foundation.epub".to_owned(),
+                DuplicateReason::SameFile
+            ),
+        ]
+    );
+    assert_eq!(
+        names(check.failures.iter().map(|failure| &failure.path).collect()),
+        ["broken.epub"]
+    );
+
+    let relaxed = ImportOptions {
+        skip_duplicates: false,
+        ..ImportOptions::default()
+    };
+    let loose = fixture
+        .library
+        .check_import(&inputs, &relaxed, &|_| {})
+        .unwrap();
+    assert_eq!(
+        names(loose.new.iter().collect()),
+        ["a-foundation.epub", "b-fondation.epub", "dune-again.epub"],
+        "only identical files are skipped"
+    );
+    assert_eq!((loose.duplicates.len(), loose.repeated.len()), (1, 1));
+    assert_eq!(
+        fixture.library.books(&BookQuery::default()).unwrap().len(),
+        books_before,
+        "nothing imported"
+    );
+
+    let report = fixture
+        .library
+        .import(&inputs, &ImportOptions::default(), &|_| {})
+        .unwrap();
+    assert_eq!(report.added.len(), check.new.len());
+    assert_eq!(
+        report.duplicates.len(),
+        check.duplicates.len() + check.repeated.len()
+    );
+    assert_eq!(report.failures.len(), check.failures.len());
 }

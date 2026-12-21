@@ -67,7 +67,7 @@ pub struct ImportProgress {
 }
 
 /// Why a file was not imported as a new book.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DuplicateReason {
     /// Same content as a file already in the library.
     SameFile,
@@ -191,58 +191,37 @@ impl Library {
         Ok(report)
     }
 
+    /// The book of the library matching `key` for `reason`, if any.
+    pub(super) fn lookup(&self, reason: DuplicateReason, key: &str) -> Result<Option<BookId>> {
+        let sql = match reason {
+            DuplicateReason::SameFile => "SELECT book_id FROM files WHERE hash = ?1",
+            DuplicateReason::SameIsbn => "SELECT id FROM books WHERE isbn = ?1",
+            DuplicateReason::SameTitleAndAuthor => "SELECT id FROM books WHERE match_key = ?1",
+        };
+        Ok(self
+            .connection
+            .prepare_cached(sql)?
+            .query_row([key], |row| row.get(0))
+            .optional()?
+            .map(BookId))
+    }
+
     fn find_duplicate(
         &self,
-        item: &Extracted,
+        keys: &MatchKeys,
         options: &ImportOptions,
     ) -> Result<Option<(BookId, DuplicateReason)>> {
-        let by_hash = self
-            .connection
-            .query_row(
-                "SELECT book_id FROM files WHERE hash = ?1",
-                [&item.hash],
-                |row| row.get(0),
-            )
-            .optional()?;
-        if let Some(id) = by_hash {
-            return Ok(Some((BookId(id), DuplicateReason::SameFile)));
-        }
-        if !options.skip_duplicates {
-            return Ok(None);
-        }
-        if let Some(isbn) = &item.metadata.isbn {
-            let by_isbn = self
-                .connection
-                .query_row(
-                    "SELECT id FROM books WHERE isbn = ?1",
-                    [isbn.as_isbn13()],
-                    |row| row.get(0),
-                )
-                .optional()?;
-            if let Some(id) = by_isbn {
-                return Ok(Some((BookId(id), DuplicateReason::SameIsbn)));
-            }
-        }
-        let key = text::match_key(
-            item.metadata.title.as_deref(),
-            item.metadata.authors.first().map(String::as_str),
-        );
-        if let Some(key) = key {
-            let by_key = self
-                .connection
-                .query_row("SELECT id FROM books WHERE match_key = ?1", [key], |row| {
-                    row.get(0)
-                })
-                .optional()?;
-            if let Some(id) = by_key {
-                return Ok(Some((BookId(id), DuplicateReason::SameTitleAndAuthor)));
+        for (reason, key) in keys.candidates(options.skip_duplicates) {
+            if let Some(id) = self.lookup(reason, key)? {
+                return Ok(Some((id, reason)));
             }
         }
         Ok(None)
     }
 
     fn save(&mut self, item: Extracted, options: &ImportOptions) -> Result<Saved> {
-        if let Some((existing, reason)) = self.find_duplicate(&item, options)? {
+        let keys = MatchKeys::new(item.hash.clone(), &item.metadata);
+        if let Some((existing, reason)) = self.find_duplicate(&keys, options)? {
             return Ok(Saved::Duplicate(existing, reason));
         }
         let source = path_str(&item.path)?.to_owned();
@@ -322,6 +301,53 @@ enum Saved {
     Duplicate(BookId, DuplicateReason),
 }
 
+/// What a file is compared with the library on, strongest first.
+pub(super) struct MatchKeys {
+    /// Content hash.
+    hash: String,
+    /// ISBN-13.
+    isbn: Option<String>,
+    /// Normalised title and first author.
+    title_author: Option<String>,
+}
+
+impl MatchKeys {
+    pub(super) fn new(hash: String, metadata: &BookMetadata) -> Self {
+        Self {
+            hash,
+            isbn: metadata
+                .isbn
+                .as_ref()
+                .map(|isbn| isbn.as_isbn13().to_owned()),
+            title_author: text::match_key(
+                metadata.title.as_deref(),
+                metadata.authors.first().map(String::as_str),
+            ),
+        }
+    }
+
+    /// The keys to look up, in order: the hash always, the ISBN and the
+    /// title and author only with `skip_duplicates`.
+    pub(super) fn candidates(
+        &self,
+        skip_duplicates: bool,
+    ) -> impl Iterator<Item = (DuplicateReason, &str)> {
+        let metadata = [
+            (DuplicateReason::SameIsbn, self.isbn.as_deref()),
+            (
+                DuplicateReason::SameTitleAndAuthor,
+                self.title_author.as_deref(),
+            ),
+        ];
+        std::iter::once((DuplicateReason::SameFile, self.hash.as_str())).chain(
+            metadata
+                .into_iter()
+                .filter(move |_| skip_duplicates)
+                .filter_map(|(reason, key)| Some((reason, key?))),
+        )
+    }
+}
+
 /// Reads everything needed from a file; runs on worker threads.
 fn extract(path: &Path, options: &ImportOptions) -> Result<Extracted> {
     let size = fs::metadata(path)?.len();
@@ -349,6 +375,14 @@ fn extract(path: &Path, options: &ImportOptions) -> Result<Extracted> {
         thumbnail,
         signature,
     })
+}
+
+/// The match keys of a file, read like [`extract`] reads it but without the
+/// cover and the content signature; runs on worker threads.
+pub(super) fn identify(path: &Path, limits: Limits) -> Result<MatchKeys> {
+    let hash = hash_file(path)?;
+    let record = open_with_limits(path, limits)?;
+    Ok(MatchKeys::new(hash, &record.metadata()?))
 }
 
 /// XXH3-128 of a file's content, as 32 hex digits.

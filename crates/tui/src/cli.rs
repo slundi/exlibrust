@@ -66,6 +66,14 @@ pub enum Command {
         /// Preparation options.
         options: SendOptions,
     },
+    /// Report the duplicates of the library, or check files against it.
+    Duplicates {
+        /// Files and folders to check before importing them; empty: report
+        /// the groups of the library.
+        check: Vec<PathBuf>,
+        /// JSON output.
+        json: bool,
+    },
     /// Print a shell completion script.
     Completions(Shell),
 }
@@ -117,6 +125,7 @@ pub fn parser() -> OptionParser<Arguments> {
         info_command(),
         devices_command(),
         send_command(),
+        duplicates_command(),
         completions_command(),
     ])
     .optional()
@@ -237,6 +246,19 @@ fn send_command() -> impl Parser<Command> {
     .to_options()
     .descr("Send books to an e-reader, converted and optimised for it")
     .command("send")
+}
+
+fn duplicates_command() -> impl Parser<Command> {
+    let check = long("check")
+        .help("Check this file or folder against the library instead: what `import` would add or skip (repeat for several)")
+        .argument::<PathBuf>("PATH")
+        .complete_shell(ShellComp::File { mask: None })
+        .many();
+    let json = json_switch("Print the report as JSON");
+    construct!(Command::Duplicates { check, json })
+        .to_options()
+        .descr("Report the groups of duplicates of the library (nothing is changed), or check files before importing them")
+        .command("duplicates")
 }
 
 fn completions_command() -> impl Parser<Command> {
@@ -455,6 +477,30 @@ mod tests {
             }
         );
         assert!(parse(&["send"]).unwrap_err().contains("at least one book"));
+    }
+
+    #[test]
+    fn test_parse_duplicates() {
+        assert_eq!(
+            command(&["duplicates"]),
+            Command::Duplicates {
+                check: Vec::new(),
+                json: false,
+            }
+        );
+        assert_eq!(
+            command(&["duplicates", "--check", "usb/", "--json", "--check=b.epub"]),
+            Command::Duplicates {
+                check: vec![PathBuf::from("usb/"), PathBuf::from("b.epub")],
+                json: true,
+            }
+        );
+        assert!(parse(&["duplicates", "--check"]).is_err());
+        assert!(
+            parse(&["duplicates", "--help"])
+                .unwrap_err()
+                .contains("--check")
+        );
     }
 
     #[test]

@@ -15,6 +15,7 @@ mod edit;
 mod fields;
 mod files;
 mod import;
+mod import_check;
 mod layout;
 mod pattern;
 mod reading;
@@ -44,6 +45,7 @@ pub use import::{
     Duplicate, DuplicateReason, ImportFailure, ImportOptions, ImportProgress, ImportReport,
     ImportStage,
 };
+pub use import_check::{ImportCheck, Repeated};
 pub use pattern::{Pattern, Placeholder};
 pub use reading::{Bookmark, BookmarkId, Position, Progress};
 pub use rename::{FileRename, RenameOptions};

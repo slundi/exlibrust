@@ -40,6 +40,7 @@ processed).
 | `info [--json] ID`                                          | Metadata, locked fields, dates (UTC), reading progress, files and synopsis of a book                                                                                            |
 | `devices [--json]`                                          | Connected e-readers: key, volume name, profile and books folder                                                                                                                 |
 | `send [-d NAME] [--no-optimise] [--remove-images] [-f] ID…` | Sends books to the e-reader named by its key, profile or volume name (`--device` can be left out when one is connected); `-f` sends unchanged books again                       |
+| `duplicates [--json] [--check PATH]…`                       | Groups of duplicates of the library, strongest first, each copy with its quality reasons (`*` the one to keep; no changes); `--check` tells what `import` would add or skip     |
 | `completions SHELL`                                         | Prints the completion script for `bash`, `zsh`, `fish` or `elvish`                                                                                                              |
 
 ```sh
@@ -47,7 +48,19 @@ exlibrust import ~/Downloads/manga
 exlibrust list --search dune --sort added --reverse
 exlibrust list --json | jq '.[] | select(.missing) | .id'
 exlibrust send --device kobo 12 15
+exlibrust duplicates
+exlibrust duplicates --check /media/usb/books --json | jq '.new[]'
 ```
+
+`duplicates` finds the same groups as the duplicates panel (`D`); it only computes the content
+signatures of books imported before they existed (stored as a cache). Its JSON is an array of groups
+(`confidence`: `exact_copy`, `same_content`, `same_isbn`, `same_metadata` or `doubtful`; `similarity`;
+`recommended`; `copies` with `id`, `title`, `authors`, `series`, `series_index`, `pages`, `score`,
+`files` and `reasons`, each with a `reason` slug, its values and its `points`). `duplicates --check`
+reads the files without importing them and matches them as `import` would (same file, then same ISBN
+or title and first author unless `[import] skip_duplicates` is off), also against each other; its JSON has `new`
+(paths), `duplicates` (`path`, `existing`, `title`, `reason`), `repeated` (`path`, `first`, `reason`)
+and `failures`. Unreadable files make the exit status 1.
 
 `list` and `info` need an existing library; JSON field names are stable (`id`, `title`, `authors`,
 `series`, `series_index`, `language`, `kind`, `format`, `missing`; `info` adds `publisher`, `year`, `isbn`,

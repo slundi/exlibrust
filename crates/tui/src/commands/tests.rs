@@ -40,8 +40,14 @@ impl Drop for TempDir {
 
 /// A CBZ with one PNG page and a ComicInfo.xml.
 fn write_cbz(path: &Path, series: &str, number: u32, writer: &str) {
+    write_coloured_cbz(path, series, number, writer, [200, 30, 30]);
+}
+
+/// [`write_cbz`] with a page of another colour: the same book in a
+/// different file.
+fn write_coloured_cbz(path: &Path, series: &str, number: u32, writer: &str, colour: [u8; 3]) {
     let mut page = Vec::new();
-    image::RgbImage::from_pixel(60, 90, image::Rgb([200, 30, 30]))
+    image::RgbImage::from_pixel(60, 90, image::Rgb(colour))
         .write_to(
             &mut std::io::Cursor::new(&mut page),
             image::ImageFormat::Png,
@@ -468,4 +474,178 @@ fn test_info_shows_the_year() {
     let json = String::from_utf8(out).unwrap();
     assert!(json.contains("\"year\": 2012"), "{json}");
     assert!(json.contains("\"locked\": [\n    \"year\"\n  ]"), "{json}");
+}
+
+#[test]
+fn test_duplicates_reports_groups_as_text_and_json() {
+    let dir = TempDir::new("duplicates");
+    let (mut library, ids) = library_with_books(&dir);
+    let mut captured = Captured::default();
+    let status = duplicates::report(
+        &mut library,
+        Limits::default(),
+        false,
+        &mut captured.output(),
+    )
+    .unwrap();
+    assert_eq!(status, Status::Success);
+    assert_eq!(captured.out(), "No duplicates found.\n");
+
+    let rescan = dir.0.join("saga-rescan.cbz");
+    write_coloured_cbz(&rescan, "Saga", 1, "Brian K. Vaughan", [10, 200, 10]);
+    let options = ImportOptions {
+        skip_duplicates: false,
+        ..ImportOptions::default()
+    };
+    let report = library.import(&[rescan], &options, &|_| {}).unwrap();
+    assert_eq!(report.added.len(), 1, "{:?}", report.failures);
+    let (saga, copy) = (ids[1], report.added[0]);
+
+    let mut captured = Captured::default();
+    duplicates::report(
+        &mut library,
+        Limits::default(),
+        false,
+        &mut captured.output(),
+    )
+    .unwrap();
+    let text = captured.out();
+    assert!(
+        text.ends_with("1 group of duplicates (2 books); * marks the copy to keep.\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains("Saga #1 — Brian K. Vaughan · 1 page · score "),
+        "{text}"
+    );
+    assert!(
+        text.contains(&format!(" {saga}  ")) && text.contains(&format!(" {copy}  ")),
+        "{text}"
+    );
+    assert!(text.contains("  * ") && text.contains("· score "), "{text}");
+    assert!(
+        text.contains("metadata fields") && text.contains("(cbz, "),
+        "{text}"
+    );
+
+    let mut captured = Captured::default();
+    duplicates::report(
+        &mut library,
+        Limits::default(),
+        true,
+        &mut captured.output(),
+    )
+    .unwrap();
+    let json = captured.out();
+    assert!(json.starts_with('['), "{json}");
+    for expected in [
+        "\"confidence\": ",
+        "\"recommended\": ",
+        "\"pages\": 1",
+        "\"reason\": \"metadata\"",
+        "\"reason\": \"format\"",
+        "\"format\": \"cbz\"",
+        "\"points\": ",
+    ] {
+        assert!(json.contains(expected), "{expected} in {json}");
+    }
+    assert!(captured.err().is_empty());
+}
+
+#[test]
+fn test_duplicates_check_shows_what_an_import_would_do() {
+    let dir = TempDir::new("duplicates-check");
+    let (library, ids) = library_with_books(&dir);
+    drop(library);
+    let incoming = dir.0.join("incoming");
+    fs::create_dir_all(&incoming).unwrap();
+    fs::copy(dir.0.join("saga.cbz"), incoming.join("saga.cbz")).unwrap();
+    write_cbz(&incoming.join("monster.cbz"), "Monster", 1, "Naoki Urasawa");
+    fs::copy(
+        incoming.join("monster.cbz"),
+        incoming.join("zz-monster.cbz"),
+    )
+    .unwrap();
+    fs::write(incoming.join("broken.cbz"), b"not a zip").unwrap();
+    let mut config = Config::new().unwrap();
+    config.library_path = dir.0.join("library");
+
+    let mut captured = Captured::default();
+    let status = run(
+        Command::Duplicates {
+            check: vec![incoming.clone()],
+            json: false,
+        },
+        &config,
+        &mut captured.output(),
+    )
+    .unwrap();
+    assert_eq!(status, Status::PartialFailure, "the broken file");
+    let text = captured.out();
+    assert!(text.starts_with("Already in the library:\n"), "{text}");
+    assert!(
+        text.contains(&format!("saga.cbz: same file as book {} “", ids[1])),
+        "{text}"
+    );
+    assert!(
+        text.contains("Repeated in the checked files (only the first would be added):\n"),
+        "{text}"
+    );
+    assert!(text.contains("zz-monster.cbz: same file as "), "{text}");
+    assert!(
+        text.contains("New:\n") && text.contains("monster.cbz\n"),
+        "{text}"
+    );
+    assert!(
+        text.ends_with("1 new, 1 already in the library, 1 repeated, 1 unreadable.\n"),
+        "{text}"
+    );
+    let err = captured.err();
+    assert!(
+        err.starts_with("Failed ") && err.contains("broken.cbz"),
+        "{err}"
+    );
+
+    let mut captured = Captured::default();
+    run(
+        Command::Duplicates {
+            check: vec![incoming],
+            json: true,
+        },
+        &config,
+        &mut captured.output(),
+    )
+    .unwrap();
+    let json = captured.out();
+    for expected in [
+        "\"new\": [".to_owned(),
+        format!("\"existing\": {}", ids[1]),
+        "\"reason\": \"same_file\"".to_owned(),
+        "\"first\": ".to_owned(),
+        "\"failures\": [".to_owned(),
+    ] {
+        assert!(json.contains(&expected), "{expected} in {json}");
+    }
+    assert_eq!(
+        Library::open(&config.library_path)
+            .unwrap()
+            .books(&BookQuery::default())
+            .unwrap()
+            .len(),
+        2,
+        "nothing imported"
+    );
+
+    let mut captured = Captured::default();
+    let status = run(
+        Command::Duplicates {
+            check: Vec::new(),
+            json: false,
+        },
+        &config,
+        &mut captured.output(),
+    )
+    .unwrap();
+    assert_eq!(status, Status::Success);
+    assert_eq!(captured.out(), "No duplicates found.\n");
 }
