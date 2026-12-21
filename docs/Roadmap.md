@@ -161,24 +161,33 @@ ones; global options go before the sub-command (phase 7).
   - [x] "Not duplicates" list: dismissed pairs are stored (table in the initial schema while it is
         unreleased) and never shown again (`not_duplicates`; `Library::dismiss_duplicates` /
         `undismiss_duplicates`; a third book linked to both still shows them in one group)
-- [ ] Content signatures for the duplicate finder, computed at import off the UI thread and stored in
-      the catalogue
-  - [ ] Text: whole book through the `Document` model (independent of how chapters are split),
+- [x] Content signatures for the duplicate finder, computed at import off the UI thread and stored in
+      the catalogue (`signatures` table, migration 4, with an algorithm version; computed in the
+      parallel reading stage of the import, ~40 ms for a 100k-word novel; `Library::update_signatures`
+      fills in books imported before, or with an older version); new `Confidence::SameContent`
+      between exact copy and same ISBN, `DuplicateGroup::similarity` = lowest content similarity
+  - [x] Text: whole book through the `Document` model (independent of how chapters are split),
         normalized (case, accents, punctuation, whitespace), overlapping ~8-word windows hashed with
         XXH3, MinHash signature of 64–128 values; the estimated share of common text is the
         confidence; locality-sensitive hashing buckets avoid comparing every pair (std + existing
-        crates only)
-  - [ ] Comics: page count as a cheap filter, then 64-bit perceptual hashes (dHash with `image`) of the
+        crates only) (128 values, 32 bands of 4, linked from 50 % estimated similarity; image
+        blocks skipped; under 50 words no signature)
+  - [x] Comics: page count as a cheap filter, then 64-bit perceptual hashes (dHash with `image`) of the
         cover, a middle page and the last page, compared by the number of differing bits, so
-        re-encoded or resized scans still match
+        re-encoded or resized scans still match (page counts within 2 pages or 5 %, sorted so only neighbours are
+        compared; at most 10 differing bits; 2 of the 3 pages must match; flat pages hash to 0 and never
+        match)
 - [ ] Known gaps: comics (`ComicInfo.xml`) are not written; an ISBN used as the package's
       unique identifier cannot be removed, only replaced; a rename never takes a path another file
       leaves in the same run (swaps and chains get a numbered suffix, fixed by the next rename);
       `<number>` is not zero-padded; no front-end calls `rename_files` yet (TUI bulk rename, phase 3);
-      "same content" confidence waits for content signatures; a merge renames the kept copy before
+      a merge renames the kept copy before
       the other files are deleted, so it may keep a numbered suffix (fixed by the next rename); a
       removed book's device copy on a device that already holds the kept book is forgotten, its file
-      stays on the device
+      stays on the device; MinHash estimates the Jaccard similarity, so a single volume is
+      not linked to an omnibus that contains it; text without spaces (Chinese, Japanese) is shingled
+      by paragraph, so small edits weigh more; a comic with extra pages in the middle shifts its
+      middle page and may need cover + last page to match
 
 ## 3 TUI: library browser (`exlibrust-tui`)
 

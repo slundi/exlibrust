@@ -20,6 +20,7 @@ mod pattern;
 mod reading;
 mod rename;
 mod schema;
+mod signature;
 mod store;
 pub(crate) mod text;
 mod thumbnail;

@@ -14,6 +14,7 @@ use walkdir::WalkDir;
 
 use super::{
     BookId, Library, LibraryMode, now, path_str, remove_empty_parents, rename,
+    signature::{self, Signature},
     store::{kind_str, write_metadata},
     text, thumbnail,
 };
@@ -116,6 +117,7 @@ struct Extracted {
     media_kind: MediaKind,
     metadata: BookMetadata,
     thumbnail: Option<Vec<u8>>,
+    signature: Signature,
 }
 
 impl Library {
@@ -279,7 +281,9 @@ impl Library {
                     item.hash
                 ],
             )
-            .and_then(|_| transaction.commit());
+            .map_err(Error::from)
+            .and_then(|_| signature::store(&transaction, id, &item.signature))
+            .and_then(|()| transaction.commit().map_err(Error::from));
         if let Err(error) = committed {
             if let Some(copy) = copy {
                 if let Err(cleanup) = fs::remove_file(&copy) {
@@ -287,7 +291,7 @@ impl Library {
                 }
                 remove_empty_parents(&self.root, &copy);
             }
-            return Err(error.into());
+            return Err(error);
         }
 
         if let Some(jpeg) = item.thumbnail {
@@ -324,6 +328,7 @@ fn extract(path: &Path, options: &ImportOptions) -> Result<Extracted> {
     let hash = hash_file(path)?;
     let record = open_with_limits(path, options.limits)?;
     let metadata = record.metadata()?;
+    let signature = signature::compute(&record);
     let thumbnail = match record.cover() {
         Ok(Some(cover)) => thumbnail::make(&cover.data, options.thumbnail_height)
             .map_err(|error| log::warn!("unreadable cover in {}: {error}", path.display()))
@@ -342,6 +347,7 @@ fn extract(path: &Path, options: &ImportOptions) -> Result<Extracted> {
         media_kind: record.media_kind(),
         metadata,
         thumbnail,
+        signature,
     })
 }
 

@@ -122,6 +122,17 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (device, book_id)
     ) STRICT;
     ",
+    // 4: content signatures for the duplicate finder. `text`: MinHash
+    // values (u32 LE); `images`: dHash of three pages (u64 LE).
+    r"
+    CREATE TABLE IF NOT EXISTS signatures (
+        book_id INTEGER PRIMARY KEY REFERENCES books (id) ON DELETE CASCADE,
+        version INTEGER NOT NULL,
+        pages   INTEGER,
+        text    BLOB,
+        images  BLOB
+    ) STRICT;
+    ",
 ];
 
 /// Schema version this build creates and understands.

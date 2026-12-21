@@ -20,6 +20,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use super::{
     Book, BookId, Library,
     import::{Duplicate, DuplicateReason, ImportFailure, from_i64, hash_file, walk_files},
+    signature,
     store::read_book,
 };
 use crate::{BookFormat, Error, Limits, Result};
@@ -35,6 +36,10 @@ pub enum Confidence {
     SameMetadata,
     /// Same ISBN.
     SameIsbn,
+    /// Same content in different files: most of the text in common, or the
+    /// same pages (re-encoded or resized scans); see
+    /// [`DuplicateGroup::similarity`].
+    SameContent,
     /// Byte-identical files.
     ExactCopy,
 }
@@ -57,6 +62,10 @@ pub struct DuplicateGroup {
     pub confidence: Confidence,
     /// The copies, best quality first.
     pub copies: Vec<DuplicateCopy>,
+    /// Lowest content similarity (0 to 1) among the content links of the
+    /// group: the estimated share of common text of EPUBs, or of matching
+    /// sampled pages of comics. `None` without content links.
+    pub similarity: Option<f32>,
 }
 
 impl DuplicateGroup {
@@ -82,9 +91,11 @@ pub struct CopyCheck {
 impl Library {
     /// Finds the books that are probably the same, strongest groups first.
     ///
-    /// Books are grouped when they share a file (same XXH3-128 hash), an
-    /// ISBN, or a normalised title + first author + volume number +
-    /// language, so comic volumes and translations stay apart. Pairs
+    /// Books are grouped when they share a file (same XXH3-128 hash), their
+    /// content (text or pages, from the signatures computed at import or by
+    /// [`Library::update_signatures`]), an ISBN, or a normalised title +
+    /// first author + volume number + language, so comic volumes and
+    /// translations stay apart. Pairs
     /// dismissed with [`Library::dismiss_duplicates`] are not linked again.
     /// The files of grouped books are then opened (in parallel, bounded by
     /// `limits`) to rate each copy; `progress(done, total)` follows that
@@ -115,7 +126,7 @@ impl Library {
     ) -> Result<Vec<DuplicateGroup>> {
         let groups = candidate_groups(&self.connection)?;
         let mut books = Vec::new();
-        for (members, _) in &groups {
+        for (members, ..) in &groups {
             for id in members {
                 let book = read_book(&self.connection, &self.root, *id)?;
                 let activity = quality::Activity {
@@ -145,7 +156,7 @@ impl Library {
 
         let mut found: Vec<DuplicateGroup> = groups
             .into_iter()
-            .map(|(members, confidence)| {
+            .map(|(members, confidence, similarity)| {
                 let mut copies: Vec<DuplicateCopy> = members
                     .iter()
                     .filter_map(|id| inspected.remove(id))
@@ -157,12 +168,16 @@ impl Library {
                         .cmp(&left.quality.score)
                         .then(left.book.id.cmp(&right.book.id))
                 });
-                let confidence = if confidence < Confidence::ExactCopy && isbn_conflict(&copies) {
+                let confidence = if confidence <= Confidence::SameIsbn && isbn_conflict(&copies) {
                     Confidence::Doubtful
                 } else {
                     confidence
                 };
-                DuplicateGroup { confidence, copies }
+                DuplicateGroup {
+                    confidence,
+                    copies,
+                    similarity,
+                }
             })
             .collect();
         found.sort_by_key(|group| {
@@ -327,9 +342,12 @@ fn isbn_conflict(copies: &[DuplicateCopy]) -> bool {
 /// Books sharing a key, with the confidence such a link gives.
 type KeyGroup = (Confidence, Vec<BookId>);
 
-/// Groups of books linked by a shared hash, ISBN or metadata key, with
-/// their confidence; dismissed pairs are not linked.
-fn candidate_groups(connection: &Connection) -> Result<Vec<(Vec<BookId>, Confidence)>> {
+/// A group of books, its confidence and its lowest content similarity.
+type Candidate = (Vec<BookId>, Confidence, Option<f32>);
+
+/// Groups of books linked by a shared hash, content, ISBN or metadata key,
+/// with their confidence; dismissed pairs are not linked.
+fn candidate_groups(connection: &Connection) -> Result<Vec<Candidate>> {
     let dismissed: HashSet<(BookId, BookId)> = connection
         .prepare("SELECT book_a, book_b FROM not_duplicates")?
         .query_map([], |row| Ok((BookId(row.get(0)?), BookId(row.get(1)?))))?
@@ -354,6 +372,12 @@ fn candidate_groups(connection: &Connection) -> Result<Vec<(Vec<BookId>, Confide
          ORDER BY id",
     )?;
     keyed.extend(by_isbn.into_values().map(|ids| (Confidence::SameIsbn, ids)));
+    let content = signature::content_links(connection)?;
+    keyed.extend(
+        content
+            .iter()
+            .map(|(first, second, _)| (Confidence::SameContent, vec![*first, *second])),
+    );
 
     let mut by_metadata: HashMap<(String, Option<u32>, String), Vec<BookId>> = HashMap::new();
     let mut statement = connection.prepare(
@@ -382,7 +406,18 @@ fn candidate_groups(connection: &Connection) -> Result<Vec<(Vec<BookId>, Confide
             .filter(|ids| ids.len() > 1)
             .map(|ids| (Confidence::SameMetadata, ids)),
     );
-    Ok(group_books(&keyed, &dismissed))
+    Ok(group_books(&keyed, &dismissed)
+        .into_iter()
+        .map(|(members, confidence)| {
+            let similarity = content
+                .iter()
+                .filter(|(first, second, _)| members.contains(first) && members.contains(second))
+                .filter(|(first, second, _)| !dismissed.contains(&(*first, *second)))
+                .map(|(_, _, similarity)| *similarity)
+                .reduce(f32::min);
+            (members, confidence, similarity)
+        })
+        .collect())
 }
 
 /// `(key, book id)` rows gathered by key, each book once.
@@ -435,7 +470,11 @@ fn group_books(
         }
     }
 
-    let levels = [Confidence::ExactCopy, Confidence::SameIsbn];
+    let levels = [
+        Confidence::ExactCopy,
+        Confidence::SameContent,
+        Confidence::SameIsbn,
+    ];
     let mut strict: Vec<(Confidence, Forest)> = levels
         .iter()
         .map(|level| {

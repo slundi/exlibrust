@@ -53,6 +53,7 @@ metadata matching against online databases, and sending books to e-readers with 
 │   │   │   └── library/     # Library: SQLite catalogue (rusqlite), import, search, edits
 │   │   │       ├── mod.rs   # Library (create/open/books/book/remove), Book, BookQuery, modes
 │   │   │       ├── schema.rs # migrations (PRAGMA user_version), NATSORT collation, FTS5
+│   │   │       ├── signature.rs # content signatures: text MinHash + LSH, comic page dHash, update_signatures
 │   │   │       ├── store.rs # row ↔ Book mapping, metadata writes, FTS sync
 │   │   │       ├── import.rs # scan (walkdir) → parallel extract (rayon) → save, duplicates
 │   │   │       ├── edit.rs  # set_metadata / merge_metadata / set_locked (FieldSet locks)
