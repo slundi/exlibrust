@@ -39,9 +39,9 @@ const FIELDS: [(&str, FieldSet); 10] = [
     ("Tags", FieldSet::TAGS),
     ("Synopsis", FieldSet::SYNOPSIS),
 ];
-const LABEL_WIDTH: u16 = 12;
+pub(crate) const LABEL_WIDTH: u16 = 12;
 /// Separator of list fields (authors, tags): names may contain commas.
-const LIST_SEPARATOR: char = ';';
+pub(crate) const LIST_SEPARATOR: char = ';';
 
 /// What the form asks the application to do after a key.
 #[derive(Debug, PartialEq)]
@@ -252,7 +252,7 @@ impl EditForm {
 }
 
 /// Parses a publication year (`1965`); empty means none.
-fn parse_year(value: &str) -> Result<Option<i32>, String> {
+pub(crate) fn parse_year(value: &str) -> Result<Option<i32>, String> {
     if value.is_empty() {
         return Ok(None);
     }
@@ -263,7 +263,7 @@ fn parse_year(value: &str) -> Result<Option<i32>, String> {
 }
 
 /// Parses a series number (`3`, `1.5`, `1,5`); empty means none.
-fn parse_number(value: &str) -> Result<Option<f32>, String> {
+pub(crate) fn parse_number(value: &str) -> Result<Option<f32>, String> {
     if value.is_empty() {
         return Ok(None);
     }

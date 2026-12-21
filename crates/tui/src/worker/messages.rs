@@ -4,9 +4,9 @@
 use std::{collections::HashMap, fmt, path::PathBuf};
 
 use exlibrust_core::{
-    Book, BookId, BookMetadata, BookQuery, BookSummary, Bookmark, BookmarkId, Chapter, Device,
-    DeviceCopy, Document, FieldSet, ImportProgress, Position, Progress, RemoveFiles, SearchHit,
-    SendOptions, SendOutcome, SendProgress, SizeEstimate, TocEntry,
+    Book, BookId, BookMetadata, BookQuery, BookSummary, Bookmark, BookmarkId, BulkEdit, Chapter,
+    Device, DeviceCopy, Document, FieldSet, FileRename, ImportProgress, Position, Progress,
+    RemoveFiles, SearchHit, SendOptions, SendOutcome, SendProgress, SizeEstimate, TocEntry,
 };
 use ratatui::crossterm::event::Event;
 use ratatui_image::{
@@ -150,6 +150,31 @@ pub enum Request {
         /// Reader holding it.
         device: Box<Device>,
     },
+    /// Full records of the marked books, for the bulk edit form.
+    MarkedBooks(Vec<BookId>),
+    /// Apply the same edit to many books.
+    BulkEdit {
+        /// Books, in the order used to renumber them.
+        ids: Vec<BookId>,
+        /// The change.
+        edit: Box<BulkEdit>,
+    },
+    /// Dry run of a rename after the library's pattern.
+    PlanRenames {
+        /// Books whose files are renamed.
+        ids: Vec<BookId>,
+        /// Folder for files outside the library (`None`: left in place).
+        folder: Option<PathBuf>,
+    },
+    /// Rename the files of books after the library's pattern.
+    Rename {
+        /// Books whose files are renamed.
+        ids: Vec<BookId>,
+        /// Folder for files outside the library (`None`: left in place).
+        folder: Option<PathBuf>,
+    },
+    /// Write the library metadata into the EPUB files of many books.
+    WriteMetadataMany(Vec<BookId>),
 }
 
 /// An image encoded for the terminal, ready to draw at a fixed size.
@@ -350,6 +375,54 @@ pub enum Response {
         /// Its books, by title.
         copies: Vec<DeviceCopy>,
     },
+    /// Full records of the marked books, in the requested order.
+    MarkedBooks(Vec<Book>),
+    /// A bulk edit was saved.
+    BulkEdited {
+        /// Edited books.
+        ids: Vec<BookId>,
+        /// Books whose metadata changed.
+        changed: usize,
+        /// Library copies renamed after the pattern.
+        renamed: usize,
+    },
+    /// Answer to [`Request::PlanRenames`].
+    RenamePlan(Box<RenamePlan>),
+    /// Files renamed.
+    Renamed(Vec<FileRename>),
+    /// Progress of [`Request::WriteMetadataMany`].
+    WriteProgress {
+        /// Books handled.
+        done: usize,
+        /// Books to handle.
+        total: usize,
+    },
+    /// [`Request::WriteMetadataMany`] finished.
+    MetadataWrittenMany {
+        /// Books handled.
+        ids: Vec<BookId>,
+        /// Files updated.
+        written: usize,
+        /// Books without an EPUB file on disk.
+        skipped: usize,
+        /// Files that could not be written (details in the log).
+        failed: usize,
+    },
     /// A request failed.
     Failed(String),
+}
+
+/// Moves a rename would make, for the preview.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RenamePlan {
+    /// Books whose files are renamed.
+    pub ids: Vec<BookId>,
+    /// Folder for files outside the library the plan was made with.
+    pub folder: Option<PathBuf>,
+    /// The library's pattern, for the dialog.
+    pub pattern: String,
+    /// Moves, in order.
+    pub renames: Vec<FileRename>,
+    /// Files of these books outside the library folder.
+    pub referenced: usize,
 }

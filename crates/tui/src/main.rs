@@ -1,6 +1,7 @@
 //! `exlibrust` terminal front-end: entry point and event loop.
 
 mod app;
+mod bulk_form;
 mod cli;
 mod commands;
 mod completion;

@@ -56,6 +56,10 @@ actions! {
         Open = "open" ["Enter"],
         /// Search as you type.
         Search = "search" ["/"],
+        /// Mark or unmark the selected book, then move down.
+        Mark = "mark" ["Space"],
+        /// Mark every book shown (matching the search), or unmark them.
+        MarkAll = "mark_all" ["*"],
         /// Next sort key.
         Sort = "sort" ["s"],
         /// Reverse the order.
@@ -70,6 +74,8 @@ actions! {
         CheckFiles = "check_files" ["c"],
         /// Write the metadata into the EPUB file.
         WriteMetadata = "write_metadata" ["w"],
+        /// Rename the files after the library's pattern (with a preview).
+        Rename = "rename" ["R"],
         /// Send to an e-reader.
         Send = "send" ["p"],
         /// Books on the e-readers.

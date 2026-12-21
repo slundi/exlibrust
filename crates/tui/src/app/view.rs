@@ -31,6 +31,7 @@ const BROWSE_HINTS: &[(LibraryAction, &str)] = &[
     (LibraryAction::Open, "read"),
     (LibraryAction::Help, "help"),
     (LibraryAction::Search, "search"),
+    (LibraryAction::Mark, "mark"),
     (LibraryAction::Import, "import"),
     (LibraryAction::Edit, "edit"),
     (LibraryAction::Remove, "remove"),
@@ -41,6 +42,12 @@ const BROWSE_HINTS: &[(LibraryAction, &str)] = &[
 const SEARCH_KEYS: &[(&str, &str)] = &[("Enter", "keep filter"), ("Esc", "clear"), ("↑↓", "move")];
 const IMPORT_KEYS: &[(&str, &str)] = &[("Tab", "complete"), ("Enter", "import"), ("Esc", "cancel")];
 const EDIT_KEYS: &[(&str, &str)] = &[("Enter", "save"), ("Tab ↑↓", "field"), ("Esc", "cancel")];
+const BULK_EDIT_KEYS: &[(&str, &str)] = &[
+    ("Enter", "save"),
+    ("Tab ↑↓", "field"),
+    ("^d", "clear on every book"),
+    ("Esc", "cancel"),
+];
 pub(super) const CONFIRM_KEYS: &[(&str, &str)] = &[
     ("y", "remove, keep files"),
     ("D", "remove and delete files"),
@@ -120,6 +127,9 @@ impl App {
             )
             .muted(),
         );
+        if !self.marked.is_empty() {
+            spans.push(format!("· {} marked ", self.marked.len()).bold().accent());
+        }
         Line::from(spans)
     }
 
@@ -144,7 +154,10 @@ impl App {
             heading("Lang", None),
         ])
         .bold();
-        let rows = self.books.iter().map(book_row);
+        let rows = self
+            .books
+            .iter()
+            .map(|book| book_row(book, self.marked.contains(&book.id)));
         let table = Table::new(
             rows,
             [
@@ -255,6 +268,9 @@ impl App {
         if let Some(text) = self.send_status() {
             spans.push(text.accent());
         }
+        if let Some((done, total)) = self.writing {
+            spans.push(format!("Writing metadata {done}/{total} ").accent());
+        }
         if let Some(status) = &self.status {
             let text = Span::from(status.text.clone());
             spans.push(if status.error {
@@ -275,8 +291,10 @@ impl App {
             Mode::Search(_) => SEARCH_KEYS,
             Mode::Import { .. } => IMPORT_KEYS,
             Mode::Edit(_) => EDIT_KEYS,
+            Mode::BulkEdit(_) => BULK_EDIT_KEYS,
+            Mode::Rename(ref dialog) => return dialog.keys(),
             Mode::ConfirmRemove { .. } => CONFIRM_KEYS,
-            Mode::ConfirmWrite { .. } => WRITE_KEYS,
+            Mode::ConfirmWrite { .. } | Mode::ConfirmWriteMany { .. } => WRITE_KEYS,
             Mode::Help => HELP_KEYS,
             Mode::Send(_) => SEND_KEYS,
             Mode::Devices(_) => DEVICE_KEYS,
@@ -314,12 +332,16 @@ fn render_empty(frame: &mut Frame, block: Block<'_>, area: Rect, import: Option<
     frame.render_widget(Paragraph::new(body).centered(), centred);
 }
 
-fn book_row(book: &BookSummary) -> Row<'_> {
-    let title = if book.missing {
-        Line::from(vec!["! ".error().bold(), display_title(book).into()])
-    } else {
-        Line::from(display_title(book))
-    };
+fn book_row(book: &BookSummary, marked: bool) -> Row<'_> {
+    let mut title = Vec::with_capacity(3);
+    if marked {
+        title.push("● ".accent().bold());
+    }
+    if book.missing {
+        title.push("! ".error().bold());
+    }
+    title.push(display_title(book).into());
+    let title = Line::from(title);
     let series = match (&book.series, book.series_index) {
         (Some(series), Some(index)) => format!("{series} #{index}"),
         (Some(series), None) => series.clone(),

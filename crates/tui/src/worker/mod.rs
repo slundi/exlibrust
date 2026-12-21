@@ -3,6 +3,7 @@
 //! report back to the UI loop through a channel, so the UI never waits on the
 //! disk.
 
+mod bulk;
 mod devices;
 mod messages;
 mod pages;
@@ -14,11 +15,13 @@ use std::{
 };
 
 use anyhow::{Context, Result, anyhow};
-use exlibrust_core::{BookId, DeviceProfile, ImportOptions, Library, Limits};
+use exlibrust_core::{BookId, DeviceProfile, ImportOptions, Library, Limits, RenameOptions};
 // Names the worker tests reach through `use super::*`.
 #[cfg(test)]
 use exlibrust_core::{BookQuery, BookSummary, FieldSet, RemoveFiles};
-pub use messages::{LoadedChapter, Message, OpenedBook, OpenedContent, Picture, Request, Response};
+pub use messages::{
+    LoadedChapter, Message, OpenedBook, OpenedContent, Picture, RenamePlan, Request, Response,
+};
 pub use pages::{Fit, PageView};
 use ratatui_image::{
     picker::Picker,
@@ -135,6 +138,18 @@ impl Worker {
             });
             return;
         }
+        if let Request::WriteMetadataMany(ids) = request {
+            let limits = self.options.limits;
+            tokio::task::spawn_blocking(move || {
+                let response =
+                    bulk::write_many(&library, ids, limits, &messages).unwrap_or_else(|error| {
+                        log::error!("{error:#}");
+                        Response::Failed(format!("{error:#}"))
+                    });
+                send(&messages, response);
+            });
+            return;
+        }
         let picker = Arc::clone(&self.picker);
         let resize = self.resize.clone();
         tokio::task::spawn_blocking(move || {
@@ -211,8 +226,30 @@ fn run(
                 restored: check.restored.len(),
             }
         }
+        Request::MarkedBooks(ids) => Response::MarkedBooks(
+            ids.iter()
+                .map(|id| library.book(*id))
+                .collect::<exlibrust_core::Result<_>>()?,
+        ),
+        Request::BulkEdit { ids, edit } => {
+            let report = library.bulk_edit(&ids, &edit)?;
+            Response::BulkEdited {
+                ids,
+                changed: report.changed.len(),
+                renamed: report.renamed.len(),
+            }
+        }
+        Request::PlanRenames { ids, folder } => bulk::plan(&library, ids, folder)?,
+        Request::Rename { ids, folder } => {
+            let options = RenameOptions {
+                referenced_root: folder,
+            };
+            Response::Renamed(library.rename_files(&ids, &options)?)
+        }
         Request::Import(_) => return Err(anyhow!("imports run on their own connection")),
-        Request::WriteMetadata(_) => return Err(anyhow!("metadata writes are dispatched apart")),
+        Request::WriteMetadata(_) | Request::WriteMetadataMany(_) => {
+            return Err(anyhow!("metadata writes are dispatched apart"));
+        }
         other => return Err(anyhow!("reader request without a session: {other:?}")),
     })
 }
@@ -290,3 +327,6 @@ mod devices_tests;
 
 #[cfg(test)]
 mod write_tests;
+
+#[cfg(test)]
+mod bulk_tests;

@@ -40,13 +40,24 @@ pub const LIBRARY_HELP: &[HelpEntry<LibraryAction>] = {
             text: "clear the search, or quit",
         },
         entry(&[Do::Sort, Do::Reverse], "next sort key / reverse order"),
+        entry(
+            &[Do::Mark, Do::MarkAll],
+            "mark / mark every book shown (Esc after the search unmarks)",
+        ),
         entry(&[Do::Import], "import a file or folder (Tab completes)"),
-        entry(&[Do::Edit], "edit metadata (edited fields get locked)"),
+        entry(
+            &[Do::Edit],
+            "edit metadata, of the marked books if any (fields get locked)",
+        ),
         entry(&[Do::Remove], "remove the selected book"),
         entry(&[Do::CheckFiles], "check for missing files"),
         entry(
             &[Do::WriteMetadata],
-            "write the metadata into the EPUB file",
+            "write the metadata into the EPUB files (marked or selected)",
+        ),
+        entry(
+            &[Do::Rename],
+            "rename the files after the pattern (marked or selected)",
         ),
         entry(&[Do::Send], "send to an e-reader (optimise, remove images)"),
         entry(&[Do::Devices], "e-readers: books sent, delete them"),

@@ -1,5 +1,6 @@
-//! Popups drawn over the main screen: import dialog, edit form, remove
-//! and write-back confirmations, send dialog, device panel and key help.
+//! Popups drawn over the main screen: import dialog, edit forms, remove
+//! and write-back confirmations, rename preview, send dialog, device panel
+//! and key help.
 
 use ratatui::{
     Frame,
@@ -51,6 +52,9 @@ impl App {
             Mode::Send(dialog) => Self::render_send(frame, area, dialog),
             Mode::Devices(panel) => Self::render_devices(frame, area, panel),
             Mode::Edit(form) => form.render(frame, popup(area, width.min(80), form.height())),
+            Mode::BulkEdit(form) => form.render(frame, popup(area, width.min(90), form.height())),
+            Mode::ConfirmWriteMany { ids } => Self::render_write_many(frame, area, ids.len()),
+            Mode::Rename(dialog) => Self::render_rename(frame, area, dialog),
             Mode::ConfirmRemove { title, .. } => {
                 let inner = open_popup(frame, popup(area, width.min(64), 4), " Remove ");
                 let text = vec![
@@ -94,7 +98,7 @@ impl App {
 }
 
 /// The end of `text` in at most `width` characters (`…` marks the cut).
-fn tail(text: &str, width: usize) -> String {
+pub(super) fn tail(text: &str, width: usize) -> String {
     let count = text.chars().count();
     if count <= width {
         return text.to_owned();

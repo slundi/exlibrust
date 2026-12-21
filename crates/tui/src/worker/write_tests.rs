@@ -11,11 +11,12 @@ use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
 use super::{Message, Request, Response, Worker};
 
-const CONTAINER: &str = r#"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#;
+pub(super) const CONTAINER: &str = r#"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#;
 const PACKAGE: &str = r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="uid">urn:uuid:x</dc:identifier><dc:title>Old</dc:title><dc:language>en</dc:language></metadata><manifest><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c"/></spine></package>"#;
-const CHAPTER: &str = r#"<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Hi</p></body></html>"#;
+pub(super) const CHAPTER: &str =
+    r#"<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Hi</p></body></html>"#;
 
-fn write_zip(path: &Path, entries: &[(&str, &str)]) {
+pub(super) fn write_zip(path: &Path, entries: &[(&str, &str)]) {
     let mut zip = ZipWriter::new(fs::File::create(path).unwrap());
     for (name, content) in entries {
         let method = if *name == "mimetype" {
@@ -33,7 +34,7 @@ fn write_zip(path: &Path, entries: &[(&str, &str)]) {
     zip.finish().unwrap();
 }
 
-async fn next(receiver: &mut UnboundedReceiver<Message>) -> Response {
+pub(super) async fn next(receiver: &mut UnboundedReceiver<Message>) -> Response {
     match receiver.recv().await.expect("worker channel open") {
         Message::Worker(response) => response,
         Message::Terminal(_) | Message::InputClosed => panic!("unexpected input"),

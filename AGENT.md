@@ -89,6 +89,7 @@ metadata matching against online databases, and sending books to e-readers with 
 │           ├── theme.rs     # [colours] → Theme (global, set once), Themed span roles
 │           ├── worker/      # Request/Response/Message; Worker runs requests on tokio's blocking pool
 │           │   ├── mod.rs   # dispatch, library requests, import, cover resizing
+│           │   ├── bulk.rs  # rename plans (with files outside the library), metadata written into many EPUBs
 │           │   ├── messages.rs # Message, Request, Response and their payloads
 │           │   ├── devices.rs # detection, estimate, send (own connection), device books
 │           │   ├── session.rs # open book (EPUB/comic record): chapters, images, search, pages, progress
@@ -105,12 +106,14 @@ metadata matching against online databases, and sending books to e-readers with 
 │           ├── logger.rs    # file logger (the terminal belongs to the UI)
 │           ├── input.rs     # single-line text input (readline keys, horizontal scroll)
 │           ├── completion.rs # path Tab completion for the import dialog
+│           ├── bulk_form.rs # bulk edit form: shared values pre-filled, keep / set / clear (Ctrl-d), renumbering
 │           ├── form.rs      # metadata edit form (validation, locks)
 │           └── app/         # App state (Elm architecture), pure: no I/O, no library access
 │               ├── mod.rs   # state, on_message/on_response, selection, request queue
 │               ├── keys.rs  # key handling per mode (browse, search, import, edit, confirm)
 │               ├── view.rs  # rendering: table, detail pane + cover, status and help lines
 │               ├── popup.rs # import dialog, remove confirmation, key help
+│               ├── bulk.rs  # marks (Space, *), bulk form opening, rename preview (R), write into many files (w)
 │               ├── devices.rs # send dialog (p) and device panel (P): state, keys, rendering
 │               └── *_tests.rs # update and TestBackend rendering tests (+ reader open/close)
 ├── docs/                    # Roadmap.md, CLI.md, Nix.md

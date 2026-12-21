@@ -2,6 +2,7 @@
 //! answers update the state and queue [`Request`]s for the worker; `view`
 //! (in [`view`]) renders the state.
 
+mod bulk;
 mod devices;
 mod keys;
 pub(crate) mod popup;
@@ -9,6 +10,7 @@ pub(crate) mod view;
 
 use std::{
     cell::{Cell, RefCell},
+    collections::HashSet,
     fmt, mem,
     path::PathBuf,
     sync::Arc,
@@ -21,6 +23,7 @@ use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModif
 use ratatui_image::thread::ThreadProtocol;
 
 use crate::{
+    bulk_form::BulkForm,
     form::EditForm,
     input::Input,
     keymap::Keymap,
@@ -51,6 +54,10 @@ pub struct App {
     progress: Option<ImportProgress>,
     /// Progress of the running send to an e-reader.
     sending: Option<SendProgress>,
+    /// Books marked for a bulk action.
+    marked: HashSet<BookId>,
+    /// Progress (done, total) of metadata written into many files.
+    writing: Option<(usize, usize)>,
     /// First visible row, kept between renders so scrolling is stable.
     offset: Cell<usize>,
     /// Visible rows, measured at render time.
@@ -89,6 +96,12 @@ enum Mode {
         /// The file belongs to the library (managed mode).
         managed: bool,
     },
+    /// Edit form of the marked books.
+    BulkEdit(Box<BulkForm>),
+    /// Confirmation before writing the metadata into many files.
+    ConfirmWriteMany { ids: Vec<BookId> },
+    /// Rename preview.
+    Rename(Box<bulk::RenameDialog>),
     /// Key help.
     Help,
     /// Send dialog: reader, options, size estimate.
@@ -198,6 +211,9 @@ impl App {
                 path,
                 managed,
             } => self.on_confirm_write_key(id, title, path, managed, key),
+            Mode::BulkEdit(form) => self.on_bulk_form_key(form, key),
+            Mode::ConfirmWriteMany { ids } => self.on_confirm_write_many_key(ids, key),
+            Mode::Rename(dialog) => self.on_rename_key(dialog, key),
             Mode::Help => {}
             Mode::Send(dialog) => self.on_send_key(dialog, key),
             Mode::Devices(panel) => self.on_devices_key(panel, key),
@@ -301,6 +317,7 @@ impl App {
             }
             Response::Removed(id) => {
                 self.info("Removed");
+                self.marked.remove(&id);
                 if self.detail.as_ref().is_some_and(|book| book.id == id) {
                     self.detail = None;
                     *self.cover.get_mut() = None;
@@ -345,7 +362,18 @@ impl App {
             | Response::Sent { .. }
             | Response::SendFailed(_)
             | Response::DeviceBooks { .. }) => self.on_device_response(response),
-            Response::Failed(message) => self.error(&message),
+            response @ (Response::MarkedBooks(_)
+            | Response::BulkEdited { .. }
+            | Response::RenamePlan(_)
+            | Response::Renamed(_)
+            | Response::WriteProgress { .. }
+            | Response::MetadataWrittenMany { .. }) => self.on_bulk_response(response),
+            Response::Failed(message) => {
+                if let Mode::Rename(dialog) = &mut self.mode {
+                    dialog.failed();
+                }
+                self.error(&message);
+            }
         }
     }
 
@@ -354,6 +382,11 @@ impl App {
     fn set_books(&mut self, books: Vec<BookSummary>) {
         let previous = self.selected_id();
         let previous_index = self.selected.unwrap_or(0);
+        if self.query.search.is_none() && !self.marked.is_empty() {
+            // The whole library: forget marks of books removed meanwhile.
+            let listed: HashSet<BookId> = books.iter().map(|book| book.id).collect();
+            self.marked.retain(|id| listed.contains(id));
+        }
         self.books = books;
         self.selected = previous
             .and_then(|id| self.books.iter().position(|book| book.id == id))
@@ -499,6 +532,8 @@ mod tests {
     }
 }
 
+#[cfg(test)]
+mod bulk_tests;
 #[cfg(test)]
 mod devices_tests;
 #[cfg(test)]

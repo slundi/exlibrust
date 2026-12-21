@@ -20,11 +20,15 @@ impl App {
     pub(super) fn on_browse_key(&mut self, key: KeyEvent) {
         match self.keymap.library.action(key) {
             Some(action) => self.on_library_action(action),
-            // Esc is fixed: it clears the search first, then quits.
+            // Esc is fixed: it clears the search first, then the marks, then
+            // quits.
             None if key.code == KeyCode::Esc => {
                 if self.query.search.is_some() {
                     self.query.search = None;
                     self.reload();
+                } else if !self.marked.is_empty() {
+                    self.marked.clear();
+                    self.info("Marks cleared");
                 } else {
                     self.should_quit = true;
                 }
@@ -64,6 +68,9 @@ impl App {
                     candidates: Vec::new(),
                 };
             }
+            LibraryAction::Mark => self.toggle_mark(),
+            LibraryAction::MarkAll => self.mark_all(),
+            LibraryAction::Edit if !self.marked.is_empty() => self.open_bulk_form(),
             LibraryAction::Edit => match &self.detail {
                 Some(book) if Some(book.id) == self.selected_id() => {
                     self.mode = Mode::Edit(Box::new(EditForm::new(book)));
@@ -90,6 +97,10 @@ impl App {
                     self.info(&text);
                 }
             }
+            LibraryAction::WriteMetadata if !self.marked.is_empty() => {
+                self.confirm_write_marked();
+            }
+            LibraryAction::Rename => self.plan_rename(),
             LibraryAction::WriteMetadata => {
                 match self.selected_id().map(|id| self.write_confirmation(id)) {
                     Some(Ok(mode)) => self.mode = mode,

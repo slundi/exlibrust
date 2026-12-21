@@ -17,10 +17,10 @@ conversion zoo, no content server, no plugin system.
 
 **Open decisions** (resolve before starting the phase that needs them)
 
-| Phase | Decision       | Options                                                                                   | Leaning |
-| ----- | -------------- | ----------------------------------------------------------------------------------------- | ------- |
-| 3     | NFO generation | which consumer (Kodi-style XML, scene-style text), one per book or per folder, or drop it | —       |
-| 9     | GUI front-end  | TypeScript (Svelte / vanilla) / Rust WASM (Leptos)                                        | —       |
+| Phase | Decision       | Options                                                                                                 | Leaning                   |
+| ----- | -------------- | ------------------------------------------------------------------------------------------------------- | ------------------------- |
+| later | NFO generation | for sharing (scene-style text, as on torrent sites) rather than library use; one per book or per folder | deferred (not in phase 3) |
+| 9     | GUI front-end  | TypeScript (Svelte / vanilla) / Rust WASM (Leptos)                                                      | —                         |
 
 Decided: providers use native `async fn` in traits with enum dispatch (no `async-trait`); errors use
 `thiserror` in `exlibrust-core` and `anyhow` in front-ends; library code logs through `log`. CBR uses the
@@ -180,8 +180,7 @@ ones; global options go before the sub-command (phase 7).
 - [ ] Known gaps: comics (`ComicInfo.xml`) are not written; an ISBN used as the package's
       unique identifier cannot be removed, only replaced; a rename never takes a path another file
       leaves in the same run (swaps and chains get a numbered suffix, fixed by the next rename);
-      `<number>` is not zero-padded; no front-end calls `rename_files` yet (TUI bulk rename, phase 3);
-      a merge renames the kept copy before
+      `<number>` is not zero-padded; a merge renames the kept copy before
       the other files are deleted, so it may keep a numbered suffix (fixed by the next rename); a
       removed book's device copy on a device that already holds the kept book is forgotten, its file
       stays on the device; MinHash estimates the Jaccard similarity, so a single volume is
@@ -205,15 +204,30 @@ ones; global options go before the sub-command (phase 7).
       `EXLIBRUST_LOG`
 - [x] Rendering tests with `TestBackend`
 - [x] `--config` / `--library` options; default configuration written on first run
-- [ ] Multi-selection (mark / unmark, mark all matching the filter) and bulk actions on the marked
+- [x] Multi-selection (mark / unmark, mark all matching the filter) and bulk actions on the marked
       books: edit common fields (author, series, language, publisher, tags), rename from the configured
-      pattern with a preview of old → new paths, match and fill from ISBN (needs phase 5), write
-      metadata back, generate NFO files (see open decisions)
+      pattern with a preview of old → new paths, write metadata back (`Space` marks and moves
+      down, `*` marks every book shown or unmarks them, `Esc` clears the search, then the marks; marks
+      survive searches and are dropped with their books; `e` `w` `R` act on the marked books, else
+      on the selected one). Matching from ISBN moved to the phase 5 TUI action; NFO files deferred
+      (see open decisions)
+  - [x] Bulk edit form (`Library::bulk_edit`): fields start with the value every marked book
+        shares; untouched kept, new value set, emptied cleared, `Ctrl-d` clears a field whose values
+        differ; "Number from" renumbers the series in table order; add / remove tags
+  - [x] Rename preview (`Library::plan_renames`, then `rename_files`): old path, then the new one,
+        relative to the library, scrollable; files outside the library move only under a folder
+        typed in the dialog (Tab completes, Enter previews again)
+  - [x] Write back into many EPUB files: confirmation, progress in the status bar, the library
+        locked one book at a time; books without an EPUB file on disk skipped, failures counted
+        and logged
 - [ ] Duplicates panel: groups with their confidence, each copy's quality reasons, the recommended
       copy preselected; merge, keep both or dismiss as "not duplicates"; scan runs in the worker
 - [ ] Known gaps: the detail pane does not scroll (long synopses are cut); characters are assumed one
       column wide in text inputs (CJK input scrolls imprecisely); path completion reads the folder on
-      the UI thread
+      the UI thread; remove (`d`) and send (`p`) still act on the selected book only, not the marked
+      ones; the rename is planned again when applied, so files changed after the preview may get
+      other names than shown; a search does not drop marks of books removed by another program
+      (the next full listing does)
 
 ## 4 Readers (`exlibrust-tui`)
 
@@ -259,7 +273,8 @@ ones; global options go before the sub-command (phase 7).
   - [ ] Merge with `BookMetadata::fill_missing_from` in source priority order, respecting locked fields
 - [ ] Sanitise HTML synopses (Google Books, AniList) to plain text
 - [ ] Tests on recorded JSON fixtures; live tests `#[ignore]`d
-- [ ] TUI: "fetch metadata" action with a candidate picker showing covers
+- [ ] TUI: "fetch metadata" action with a candidate picker showing covers; on the marked books
+      (phase 3 multi-selection), match and fill from ISBN
 
 ## 6 Send to e-reader (`exlibrust-core` + TUI)
 

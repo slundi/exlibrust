@@ -117,8 +117,8 @@ Kentaro Miura/Berserk/1 - Berserk #1.cbz
 ```
 
 A library copy is renamed when its metadata changes. Changing the pattern moves nothing by itself:
-books already in the library keep their names until their metadata is next edited. Books without a
-title keep their names.
+books already in the library keep their names until their metadata is next edited, or until `R`
+renames them (mark them all with `*` first). Books without a title keep their names.
 
 ### E-readers
 
@@ -163,13 +163,16 @@ Press `?` in the application for the same list.
 | `g` `G` `Home` `End`            | First / last book                                                                        |
 | `PgDn` `PgUp` `Ctrl-d` `Ctrl-u` | Page down / up                                                                           |
 | `/`                             | Search title, authors, series, tags and synopsis as you type; `Enter` keeps the filter   |
-| `Esc`                           | Clear the search, or quit                                                                |
+| `Esc`                           | Clear the search, then the marks, then quit                                              |
 | `s` / `S`                       | Next sort key (title, author, series, date added) / reverse the order                    |
+| `Space`                         | Mark or unmark the selected book (marked `●`), then move down                            |
+| `*`                             | Mark every book shown (all those matching the search), or unmark them                    |
 | `i`                             | Import a file or folder (`Tab` completes the path)                                       |
-| `e`                             | Edit metadata; edited fields are locked against automatic updates                        |
+| `e`                             | Edit metadata, of all the marked books if any; edited fields are locked                  |
 | `d` `Del`                       | Remove the selected book (`y` keep its files, `D` delete them too)                       |
 | `c`                             | Check for missing files (marked `!` in the table)                                        |
-| `w`                             | Write the metadata into the EPUB file (asks first; also offered after an edit)           |
+| `w`                             | Write the metadata into the EPUB files of the marked books, else the selected one (asks) |
+| `R`                             | Rename the files of the marked books, else the selected one, after the pattern (preview) |
 | `p`                             | Send to an e-reader: `j` `k` choose it, `o` optimise, `x` remove images, `f` send anyway |
 | `P`                             | E-readers: books sent (`Tab` next reader, `d` delete from it)                            |
 | `r` `Ctrl-l`                    | Reload                                                                                   |
@@ -180,6 +183,18 @@ cancels; authors and tags are separated by `;`. After saving an EPUB, a popup of
 metadata into the file too (`y` writes, `n` keeps the file as it is); in a referenced library this
 changes your original file. Other identifiers, contributors and the cover are kept. Text inputs
 support the usual readline shortcuts (`Ctrl-a`, `Ctrl-e`, `Ctrl-u`, `Ctrl-k`, `Ctrl-w`).
+
+With books marked, `e` opens one form for all of them: authors, series, language, publisher, year and
+tags start with the value the books share (empty when they differ). A field left untouched is kept on
+every book, a new value is set on all of them, and an emptied field is cleared; `Ctrl-d` clears a
+field whose values differ. "Number from" renumbers the books in the series from that value, in table
+order; "Add tags" and "Remove tags" change the tags without replacing them. Marks survive a new
+search, so search, mark with `*`, search again and mark more.
+
+`R` previews the moves (old path, then `→` new path; `↑` `↓` `PgUp` `PgDn` scroll) before `Enter`
+renames. Files outside the library (referenced) stay where they are unless a folder is typed in
+the dialog: `Enter` then previews the moves under that folder (`Tab` completes), and `Enter` again
+renames.
 
 ### Reader
 
@@ -236,7 +251,7 @@ The status line and the `?` help show the keys in use.
 
 | Screen    | Actions                                                                                                                                                                                                                                                                                          |
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `library` | `quit`, `down`, `up`, `page_down`, `page_up`, `first`, `last`, `open`, `search`, `sort`, `reverse`, `import`, `edit`, `remove`, `check_files`, `write_metadata`, `send`, `devices`, `reload`, `help`                                                                                             |
+| `library` | `quit`, `down`, `up`, `page_down`, `page_up`, `first`, `last`, `open`, `search`, `mark`, `mark_all`, `sort`, `reverse`, `import`, `edit`, `remove`, `check_files`, `write_metadata`, `rename`, `send`, `devices`, `reload`, `help`                                                               |
 | `epub`    | `close`, `next_page`, `previous_page`, `next_chapter`, `previous_chapter`, `start`, `end`, `contents`, `search`, `next_match`, `previous_match`, `bookmark`, `bookmarks`, `wider`, `narrower`, `help`                                                                                            |
 | `comic`   | `close`, `next_page`, `previous_page`, `page_right`, `page_left` (swapped in manga order), `scroll_down`, `scroll_up`, `scroll_right`, `scroll_left`, `first`, `last`, `go_to`, `fit`, `zoom_in`, `zoom_out`, `zoom_reset`, `spread`, `direction`, `thumbnails`, `bookmark`, `bookmarks`, `help` |
 
