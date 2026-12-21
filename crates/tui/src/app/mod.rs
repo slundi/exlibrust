@@ -4,6 +4,8 @@
 
 mod bulk;
 mod devices;
+mod duplicates;
+mod duplicates_view;
 mod keys;
 pub(crate) mod popup;
 pub(crate) mod view;
@@ -17,7 +19,8 @@ use std::{
 };
 
 use exlibrust_core::{
-    Book, BookId, BookQuery, BookSummary, ImportProgress, ReaderOptions, SendProgress, SortKey,
+    Book, BookId, BookQuery, BookSummary, DuplicateGroup, ImportProgress, ReaderOptions,
+    SendProgress, SortKey,
 };
 use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui_image::thread::ThreadProtocol;
@@ -28,7 +31,7 @@ use crate::{
     input::Input,
     keymap::Keymap,
     reader::{Outcome, Reader},
-    worker::{Message, Request, Response},
+    worker::{Message, Request, Response, ScanStage},
 };
 
 /// Rows moved by Page Up / Page Down before the first render.
@@ -58,6 +61,10 @@ pub struct App {
     marked: HashSet<BookId>,
     /// Progress (done, total) of metadata written into many files.
     writing: Option<(usize, usize)>,
+    /// Progress of the running duplicate scan (stage, done, total).
+    scan: Option<(ScanStage, usize, usize)>,
+    /// Groups of the last scan, kept while the panel is closed.
+    found: Option<Vec<DuplicateGroup>>,
     /// First visible row, kept between renders so scrolling is stable.
     offset: Cell<usize>,
     /// Visible rows, measured at render time.
@@ -102,6 +109,8 @@ enum Mode {
     ConfirmWriteMany { ids: Vec<BookId> },
     /// Rename preview.
     Rename(Box<bulk::RenameDialog>),
+    /// Groups of duplicates.
+    Duplicates(Box<duplicates::DuplicatePanel>),
     /// Key help.
     Help,
     /// Send dialog: reader, options, size estimate.
@@ -214,6 +223,7 @@ impl App {
             Mode::BulkEdit(form) => self.on_bulk_form_key(form, key),
             Mode::ConfirmWriteMany { ids } => self.on_confirm_write_many_key(ids, key),
             Mode::Rename(dialog) => self.on_rename_key(dialog, key),
+            Mode::Duplicates(panel) => self.on_duplicates_key(panel, key),
             Mode::Help => {}
             Mode::Send(dialog) => self.on_send_key(dialog, key),
             Mode::Devices(panel) => self.on_devices_key(panel, key),
@@ -368,6 +378,12 @@ impl App {
             | Response::Renamed(_)
             | Response::WriteProgress { .. }
             | Response::MetadataWrittenMany { .. }) => self.on_bulk_response(response),
+            response @ (Response::ScanProgress { .. }
+            | Response::Duplicates(_)
+            | Response::ScanFailed(_)
+            | Response::MergePlan(_)
+            | Response::Merged(_)
+            | Response::Dismissed(_)) => self.on_duplicates_response(response),
             Response::Failed(message) => {
                 if let Mode::Rename(dialog) = &mut self.mode {
                     dialog.failed();
@@ -536,6 +552,8 @@ mod tests {
 mod bulk_tests;
 #[cfg(test)]
 mod devices_tests;
+#[cfg(test)]
+mod duplicates_tests;
 #[cfg(test)]
 mod keymap_tests;
 #[cfg(test)]

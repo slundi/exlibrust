@@ -92,6 +92,7 @@ metadata matching against online databases, and sending books to e-readers with 
 │           │   ├── bulk.rs  # rename plans (with files outside the library), metadata written into many EPUBs
 │           │   ├── messages.rs # Message, Request, Response and their payloads
 │           │   ├── devices.rs # detection, estimate, send (own connection), device books
+│           │   ├── duplicates.rs # duplicate scan (own connection, signatures first), merge, dismiss
 │           │   ├── session.rs # open book (EPUB/comic record): chapters, images, search, pages, progress
 │           │   ├── pages.rs # comic page cache, spreads, fit / zoom / pan composition
 │           │   └── *tests.rs # worker and reader-session tests (fixtures built in code)
@@ -115,6 +116,8 @@ metadata matching against online databases, and sending books to e-readers with 
 │               ├── popup.rs # import dialog, remove confirmation, key help
 │               ├── bulk.rs  # marks (Space, *), bulk form opening, rename preview (R), write into many files (w)
 │               ├── devices.rs # send dialog (p) and device panel (P): state, keys, rendering
+│               ├── duplicates.rs # duplicates panel (D): scan state, copy to keep, merge / keep both / dismiss
+│               ├── duplicates_view.rs # panel rendering: groups, copies with quality reasons, merge confirmation
 │               └── *_tests.rs # update and TestBackend rendering tests (+ reader open/close)
 ├── docs/                    # Roadmap.md, CLI.md, Nix.md
 ├── .cargo/config.toml       # Cargo aliases

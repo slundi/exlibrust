@@ -220,14 +220,25 @@ ones; global options go before the sub-command (phase 7).
   - [x] Write back into many EPUB files: confirmation, progress in the status bar, the library
         locked one book at a time; books without an EPUB file on disk skipped, failures counted
         and logged
-- [ ] Duplicates panel: groups with their confidence, each copy's quality reasons, the recommended
+- [x] Duplicates panel: groups with their confidence, each copy's quality reasons, the recommended
       copy preselected; merge, keep both or dismiss as "not duplicates"; scan runs in the worker
+      (`D`; the scan runs on its own connection like imports, signatures of older books first
+      (`Library::update_signatures`), progress of both stages in the status bar; a result that
+      arrives with the panel closed waits for `D`; groups listed strongest first with the content
+      similarity, each copy with its score, file and the points of each reason; `Tab` / `Space`
+      choose the copy to keep; `m` shows the `plan_merge` dry run (fields filled, reading position,
+      bookmarks, cover, e-reader copies, renames), then `y` keeps the others' files, `D` deletes
+      them, `a` attaches them as formats; `s` keeps both until the next scan, `x` dismisses for
+      good; closing keeps the groups until `r` rescans)
 - [ ] Known gaps: the detail pane does not scroll (long synopses are cut); characters are assumed one
       column wide in text inputs (CJK input scrolls imprecisely); path completion reads the folder on
       the UI thread; remove (`d`) and send (`p`) still act on the selected book only, not the marked
       ones; the rename is planned again when applied, so files changed after the preview may get
       other names than shown; a search does not drop marks of books removed by another program
-      (the next full listing does)
+      (the next full listing does); the duplicate groups kept after closing the panel are not
+      updated by later edits or imports (`r` rescans; a merge of a book removed meanwhile fails with
+      its error); a merge takes every other copy of the group (three copies cannot be merged two
+      by two, `x` then dismisses them all)
 
 ## 4 Readers (`exlibrust-tui`)
 

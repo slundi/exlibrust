@@ -5,8 +5,9 @@ use std::{collections::HashMap, fmt, path::PathBuf};
 
 use exlibrust_core::{
     Book, BookId, BookMetadata, BookQuery, BookSummary, Bookmark, BookmarkId, BulkEdit, Chapter,
-    Device, DeviceCopy, Document, FieldSet, FileRename, ImportProgress, Position, Progress,
-    RemoveFiles, SearchHit, SendOptions, SendOutcome, SendProgress, SizeEstimate, TocEntry,
+    Device, DeviceCopy, Document, DuplicateGroup, FieldSet, FileRename, ImportProgress,
+    MergeOthers, MergePlan, Position, Progress, RemoveFiles, SearchHit, SendOptions, SendOutcome,
+    SendProgress, SizeEstimate, TocEntry,
 };
 use ratatui::crossterm::event::Event;
 use ratatui_image::{
@@ -175,6 +176,36 @@ pub enum Request {
     },
     /// Write the library metadata into the EPUB files of many books.
     WriteMetadataMany(Vec<BookId>),
+    /// Look for duplicates over the whole library (signatures of older
+    /// books first), on a connection of its own.
+    FindDuplicates,
+    /// Dry run of a merge.
+    PlanMerge {
+        /// Book kept.
+        keep: BookId,
+        /// Books merged into it, in priority order.
+        others: Vec<BookId>,
+    },
+    /// Merge books into one.
+    Merge {
+        /// Book kept.
+        keep: BookId,
+        /// Books merged into it, in priority order.
+        others: Vec<BookId>,
+        /// What happens to them.
+        action: MergeOthers,
+    },
+    /// Never show these books as duplicates of each other again.
+    DismissDuplicates(Vec<BookId>),
+}
+
+/// Stage of a duplicate scan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScanStage {
+    /// Content signatures of books imported before they existed.
+    Signatures,
+    /// Opening the files of grouped books to rate each copy.
+    Rating,
 }
 
 /// An image encoded for the terminal, ready to draw at a fixed size.
@@ -408,6 +439,25 @@ pub enum Response {
         /// Files that could not be written (details in the log).
         failed: usize,
     },
+    /// Progress of [`Request::FindDuplicates`].
+    ScanProgress {
+        /// Current stage.
+        stage: ScanStage,
+        /// Books handled in this stage.
+        done: usize,
+        /// Books to handle in this stage.
+        total: usize,
+    },
+    /// Groups of duplicates, strongest first.
+    Duplicates(Vec<DuplicateGroup>),
+    /// The duplicate scan could not run.
+    ScanFailed(String),
+    /// Answer to [`Request::PlanMerge`].
+    MergePlan(Box<MergePlan>),
+    /// Books merged.
+    Merged(Box<MergePlan>),
+    /// Books dismissed as not duplicates.
+    Dismissed(Vec<BookId>),
     /// A request failed.
     Failed(String),
 }

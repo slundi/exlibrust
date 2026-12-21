@@ -110,6 +110,7 @@ impl App {
             }
             LibraryAction::Send => self.open_send_dialog(),
             LibraryAction::Devices => self.open_device_panel(),
+            LibraryAction::Duplicates => self.open_duplicates(),
             LibraryAction::Help => self.mode = Mode::Help,
         }
     }

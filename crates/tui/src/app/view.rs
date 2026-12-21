@@ -268,6 +268,9 @@ impl App {
         if let Some(text) = self.send_status() {
             spans.push(text.accent());
         }
+        if let Some(text) = self.scan_status() {
+            spans.push(text.accent());
+        }
         if let Some((done, total)) = self.writing {
             spans.push(format!("Writing metadata {done}/{total} ").accent());
         }
@@ -293,6 +296,10 @@ impl App {
             Mode::Edit(_) => EDIT_KEYS,
             Mode::BulkEdit(_) => BULK_EDIT_KEYS,
             Mode::Rename(ref dialog) => return dialog.keys(),
+            Mode::Duplicates(ref panel) if panel.confirm.is_some() => {
+                super::duplicates_view::MERGE_KEYS
+            }
+            Mode::Duplicates(_) => super::duplicates_view::DUPLICATE_KEYS,
             Mode::ConfirmRemove { .. } => CONFIRM_KEYS,
             Mode::ConfirmWrite { .. } | Mode::ConfirmWriteMany { .. } => WRITE_KEYS,
             Mode::Help => HELP_KEYS,

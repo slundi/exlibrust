@@ -5,6 +5,7 @@
 
 mod bulk;
 mod devices;
+mod duplicates;
 mod messages;
 mod pages;
 mod session;
@@ -21,6 +22,7 @@ use exlibrust_core::{BookId, DeviceProfile, ImportOptions, Library, Limits, Rena
 use exlibrust_core::{BookQuery, BookSummary, FieldSet, RemoveFiles};
 pub use messages::{
     LoadedChapter, Message, OpenedBook, OpenedContent, Picture, RenamePlan, Request, Response,
+    ScanStage,
 };
 pub use pages::{Fit, PageView};
 use ratatui_image::{
@@ -83,6 +85,18 @@ impl Worker {
             tokio::task::spawn_blocking(move || {
                 let response = import(&root, &paths, &options, &messages)
                     .unwrap_or_else(|error| Response::ImportFailed(format!("{error:#}")));
+                send(&messages, response);
+            });
+            return;
+        }
+        if matches!(request, Request::FindDuplicates) {
+            let root = self.root.clone();
+            let limits = self.options.limits;
+            tokio::task::spawn_blocking(move || {
+                let response = duplicates::scan(&root, limits, &messages).unwrap_or_else(|error| {
+                    log::error!("{error:#}");
+                    Response::ScanFailed(format!("{error:#}"))
+                });
                 send(&messages, response);
             });
             return;
@@ -246,6 +260,10 @@ fn run(
             };
             Response::Renamed(library.rename_files(&ids, &options)?)
         }
+        request @ (Request::PlanMerge { .. }
+        | Request::Merge { .. }
+        | Request::DismissDuplicates(_)) => duplicates::handle(&mut library, request)?,
+        Request::FindDuplicates => return Err(anyhow!("scans run on their own connection")),
         Request::Import(_) => return Err(anyhow!("imports run on their own connection")),
         Request::WriteMetadata(_) | Request::WriteMetadataMany(_) => {
             return Err(anyhow!("metadata writes are dispatched apart"));
@@ -324,6 +342,9 @@ mod session_tests;
 
 #[cfg(test)]
 mod devices_tests;
+
+#[cfg(test)]
+mod duplicates_tests;
 
 #[cfg(test)]
 mod write_tests;

@@ -61,6 +61,10 @@ pub const LIBRARY_HELP: &[HelpEntry<LibraryAction>] = {
         ),
         entry(&[Do::Send], "send to an e-reader (optimise, remove images)"),
         entry(&[Do::Devices], "e-readers: books sent, delete them"),
+        entry(
+            &[Do::Duplicates],
+            "duplicates: merge, keep both or dismiss (scan in the background)",
+        ),
         entry(&[Do::Reload], "reload"),
         entry(&[Do::Help], "this help"),
         HelpEntry {

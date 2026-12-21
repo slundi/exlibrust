@@ -80,6 +80,8 @@ actions! {
         Send = "send" ["p"],
         /// Books on the e-readers.
         Devices = "devices" ["P"],
+        /// Groups of duplicates: merge, keep both or dismiss.
+        Duplicates = "duplicates" ["D"],
         /// Reload the list.
         Reload = "reload" ["r", "ctrl-l"],
         /// Key help.

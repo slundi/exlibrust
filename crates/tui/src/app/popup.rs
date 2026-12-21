@@ -55,6 +55,7 @@ impl App {
             Mode::BulkEdit(form) => form.render(frame, popup(area, width.min(90), form.height())),
             Mode::ConfirmWriteMany { ids } => Self::render_write_many(frame, area, ids.len()),
             Mode::Rename(dialog) => Self::render_rename(frame, area, dialog),
+            Mode::Duplicates(panel) => Self::render_duplicates(frame, area, panel),
             Mode::ConfirmRemove { title, .. } => {
                 let inner = open_popup(frame, popup(area, width.min(64), 4), " Remove ");
                 let text = vec![

@@ -175,6 +175,7 @@ Press `?` in the application for the same list.
 | `R`                             | Rename the files of the marked books, else the selected one, after the pattern (preview) |
 | `p`                             | Send to an e-reader: `j` `k` choose it, `o` optimise, `x` remove images, `f` send anyway |
 | `P`                             | E-readers: books sent (`Tab` next reader, `d` delete from it)                            |
+| `D`                             | Duplicates: merge, keep both or mark as not duplicates (the scan runs in the background) |
 | `r` `Ctrl-l`                    | Reload                                                                                   |
 | `q` `Ctrl-c`                    | Quit                                                                                     |
 
@@ -195,6 +196,18 @@ search, so search, mark with `*`, search again and mark more.
 renames. Files outside the library (referenced) stay where they are unless a folder is typed in
 the dialog: `Enter` then previews the moves under that folder (`Tab` completes), and `Enter` again
 renames.
+
+`D` looks for duplicates in the background (browsing goes on; progress in the status bar): the same
+file, the same text or scanned pages, the same ISBN, or the same title, author, volume and language.
+Books imported before content signatures existed get theirs first. The panel lists the groups,
+strongest first (`j` `k`); on the right, each copy with its score and the reasons for it (cover,
+format, table of contents, broken chapters, metadata, reading progress…). The best copy is kept by
+default: `Tab` moves to another copy and `Space` keeps it instead. `m` shows what a merge would do
+(fields filled from the others, reading position, bookmarks, cover, e-reader copies), then `y` merges
+and removes the others keeping their files, `D` deletes their files, `a` attaches them to the kept
+book as other formats (one file per format), `n` cancels. `s` keeps both for now (the group comes
+back at the next scan), `x` marks them as not duplicates for good. Closing the panel keeps the groups
+until `r` scans again.
 
 ### Reader
 
@@ -251,7 +264,7 @@ The status line and the `?` help show the keys in use.
 
 | Screen    | Actions                                                                                                                                                                                                                                                                                          |
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `library` | `quit`, `down`, `up`, `page_down`, `page_up`, `first`, `last`, `open`, `search`, `mark`, `mark_all`, `sort`, `reverse`, `import`, `edit`, `remove`, `check_files`, `write_metadata`, `rename`, `send`, `devices`, `reload`, `help`                                                               |
+| `library` | `quit`, `down`, `up`, `page_down`, `page_up`, `first`, `last`, `open`, `search`, `mark`, `mark_all`, `sort`, `reverse`, `import`, `edit`, `remove`, `check_files`, `write_metadata`, `rename`, `send`, `devices`, `duplicates`, `reload`, `help`                                                 |
 | `epub`    | `close`, `next_page`, `previous_page`, `next_chapter`, `previous_chapter`, `start`, `end`, `contents`, `search`, `next_match`, `previous_match`, `bookmark`, `bookmarks`, `wider`, `narrower`, `help`                                                                                            |
 | `comic`   | `close`, `next_page`, `previous_page`, `page_right`, `page_left` (swapped in manga order), `scroll_down`, `scroll_up`, `scroll_right`, `scroll_left`, `first`, `last`, `go_to`, `fit`, `zoom_in`, `zoom_out`, `zoom_reset`, `spread`, `direction`, `thumbnails`, `bookmark`, `bookmarks`, `help` |
 
