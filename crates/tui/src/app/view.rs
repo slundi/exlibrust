@@ -59,6 +59,7 @@ const SEND_KEYS: &[(&str, &str)] = &[
     ("Enter", "send"),
     ("j k", "e-reader"),
     ("o x f", "options"),
+    ("i", "choose images"),
     ("r", "rescan"),
     ("Esc", "cancel"),
 ];
@@ -303,6 +304,7 @@ impl App {
             Mode::ConfirmRemove { .. } => CONFIRM_KEYS,
             Mode::ConfirmWrite { .. } | Mode::ConfirmWriteMany { .. } => WRITE_KEYS,
             Mode::Help => HELP_KEYS,
+            Mode::Send(ref dialog) if dialog.choosing_images() => super::send_images::IMAGE_KEYS,
             Mode::Send(_) => SEND_KEYS,
             Mode::Devices(_) => DEVICE_KEYS,
             Mode::Reader(_) => &[],

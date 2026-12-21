@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 use bpaf::{Args, OptionParser, Parser, ShellComp, construct, long, positional};
-use exlibrust_core::{BookId, SendOptions, SortKey};
+use exlibrust_core::{BookId, ImageChoice, SendOptions, SortKey};
 
 /// Text after the option list of `--help`.
 const FOOTER: &str = "Without a command, the library opens in the terminal UI. Global options go \
@@ -217,7 +217,11 @@ fn send_command() -> impl Parser<Command> {
         construct!(no_optimise, remove_images, force).map(|(no_optimise, remove_images, force)| {
             SendOptions {
                 optimise: !no_optimise,
-                remove_images,
+                images: if remove_images {
+                    ImageChoice::CoverOnly
+                } else {
+                    ImageChoice::All
+                },
                 force,
             }
         });
@@ -445,7 +449,7 @@ mod tests {
                 device: Some("kobo".to_owned()),
                 options: SendOptions {
                     optimise: false,
-                    remove_images: true,
+                    images: ImageChoice::CoverOnly,
                     force: true,
                 },
             }

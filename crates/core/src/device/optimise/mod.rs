@@ -1,6 +1,7 @@
 //! Preparing a book for a reader: which format it is sent as, image
 //! transformations, and the size estimate shown before sending.
 
+mod choice;
 mod comic;
 mod epub;
 mod image;
@@ -11,7 +12,11 @@ use std::{
     path::Path,
 };
 
-pub(crate) use self::image::ImageSettings;
+pub use self::choice::{BookImage, ImageChoice};
+pub(crate) use self::{
+    epub::{book_images, read_image},
+    image::ImageSettings,
+};
 use crate::{
     BookFormat, DeviceProfile, Error, Limits, Result,
     archive::Archive,
@@ -22,13 +27,12 @@ use crate::{
 const ESTIMATE_SAMPLES: usize = 6;
 
 /// Per-send choices.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[allow(clippy::struct_excessive_bools)] // independent toggles shown in the UI
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SendOptions {
     /// Resize, grey and re-encode images for the device.
     pub optimise: bool,
-    /// Drop every image but the cover (EPUB only).
-    pub remove_images: bool,
+    /// Images sent (EPUB only; comic pages are always sent).
+    pub images: ImageChoice,
     /// Send again even if the device already has this version.
     pub force: bool,
 }
@@ -37,7 +41,7 @@ impl Default for SendOptions {
     fn default() -> Self {
         Self {
             optimise: true,
-            remove_images: false,
+            images: ImageChoice::All,
             force: false,
         }
     }
@@ -53,14 +57,14 @@ pub struct SizeEstimate {
 }
 
 /// How a book is written for a device.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Preparation {
     /// Format on the device.
     pub output: BookFormat,
     /// Image transformation, if any.
     pub images: Option<ImageSettings>,
-    /// Drop non-cover images.
-    pub remove_images: bool,
+    /// Images kept (always [`ImageChoice::All`] for comics).
+    pub keep: ImageChoice,
     /// Format of re-encoded comic pages.
     pub page_format: crate::ImageFormat,
 }
@@ -70,7 +74,7 @@ impl Preparation {
     pub(crate) fn new(
         format: BookFormat,
         profile: &DeviceProfile,
-        options: SendOptions,
+        options: &SendOptions,
     ) -> Result<Self> {
         let output = if profile.supports(format) {
             format
@@ -91,14 +95,18 @@ impl Preparation {
         Ok(Self {
             output,
             images,
-            remove_images: options.remove_images && format == BookFormat::Epub,
+            keep: if format == BookFormat::Epub {
+                options.images.clone()
+            } else {
+                ImageChoice::All
+            },
             page_format: profile.image_format,
         })
     }
 
     /// Whether the file can be copied as is.
     pub(crate) fn is_plain_copy(&self, format: BookFormat) -> bool {
-        self.output == format && self.images.is_none() && !self.remove_images
+        self.output == format && self.images.is_none() && self.keep == ImageChoice::All
     }
 }
 
@@ -130,7 +138,7 @@ pub(crate) fn write_prepared<W: Write + Seek>(
 pub fn estimate(
     source: &Path,
     profile: &DeviceProfile,
-    options: SendOptions,
+    options: &SendOptions,
     limits: Limits,
 ) -> Result<SizeEstimate> {
     let original = fs::metadata(source)?.len();
@@ -143,10 +151,10 @@ pub fn estimate(
         });
     }
     let mut archive = Archive::open(source, format, limits)?;
-    let removed = if preparation.remove_images {
-        epub::removable_images(source, limits)?
-    } else {
+    let removed = if preparation.keep == ImageChoice::All {
         Default::default()
+    } else {
+        epub::removed_images(source, &preparation.keep, limits)?
     };
     let images: Vec<(String, u64)> = archive
         .entries()

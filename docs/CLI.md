@@ -156,7 +156,10 @@ image_format = "jpeg" # comic pages: "jpeg" or "png"
 
 Sending (`p`) converts CBR/CB7 to CBZ when the reader needs it and, with "optimise", turns images grey
 (unless `colour`), shrinks them to the screen (never enlarges) and re-encodes them; "remove images"
-drops every EPUB image but the cover. The book is copied to `<folder>/<Author>/<Title>.<ext>` through a
+(`x`, `--remove-images`) drops every EPUB image but the cover. `i` opens the list of the EPUB's images
+(cover first, with sizes and a thumbnail of the highlighted one) to choose which ones to send: `Space`
+keeps or drops one, `a` / `n` / `c` keep all, none or the cover only, `Enter` or `Esc` goes back; the
+size estimate follows the choice. Comic pages are always sent. The book is copied to `<folder>/<Author>/<Title>.<ext>` through a
 temporary file; the catalogue remembers the copy, so sending an unchanged book again is skipped
 unless "send anyway" (`f`) is on. `P` lists the books sent to each reader and deletes them (`d`).
 
@@ -183,7 +186,7 @@ Press `?` in the application for the same list.
 | `c`                             | Check for missing files (marked `!` in the table)                                        |
 | `w`                             | Write the metadata into the EPUB files of the marked books, else the selected one (asks) |
 | `R`                             | Rename the files of the marked books, else the selected one, after the pattern (preview) |
-| `p`                             | Send to an e-reader: `j` `k` choose it, `o` optimise, `x` remove images, `f` send anyway |
+| `p`                             | Send to an e-reader: `j` `k` choose it, `o` optimise, `x` / `i` images, `f` send anyway  |
 | `P`                             | E-readers: books sent (`Tab` next reader, `d` delete from it)                            |
 | `D`                             | Duplicates: merge, keep both or mark as not duplicates (the scan runs in the background) |
 | `r` `Ctrl-l`                    | Reload                                                                                   |

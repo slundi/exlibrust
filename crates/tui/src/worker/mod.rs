@@ -129,12 +129,14 @@ impl Worker {
         if devices::is_device_request(&request) {
             let root = self.root.clone();
             let profiles = Arc::clone(&self.profiles);
+            let picker = Arc::clone(&self.picker);
             let limits = self.options.limits;
             tokio::task::spawn_blocking(move || {
                 let resources = devices::Resources {
                     root: &root,
                     profiles: &profiles,
                     limits,
+                    picker: &picker,
                     messages: &messages,
                 };
                 let response = devices::handle(&resources, request).unwrap_or_else(|error| {

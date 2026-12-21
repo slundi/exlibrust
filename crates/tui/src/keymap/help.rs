@@ -59,7 +59,7 @@ pub const LIBRARY_HELP: &[HelpEntry<LibraryAction>] = {
             &[Do::Rename],
             "rename the files after the pattern (marked or selected)",
         ),
-        entry(&[Do::Send], "send to an e-reader (optimise, remove images)"),
+        entry(&[Do::Send], "send to an e-reader (optimise, choose images)"),
         entry(&[Do::Devices], "e-readers: books sent, delete them"),
         entry(
             &[Do::Duplicates],

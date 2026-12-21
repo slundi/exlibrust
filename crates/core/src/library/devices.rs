@@ -14,8 +14,9 @@ use super::{BookFile, BookId, Library, layout::sanitise, now, path_str};
 use crate::{
     BookFormat, Error, Limits, Result,
     device::{
-        Device, SendOptions, SendProgress, SendStage, SizeEstimate, TempFile, copy_to_device,
-        optimise::{Preparation, write_prepared},
+        BookImage, Device, DeviceProfile, ImageChoice, SendOptions, SendProgress, SendStage,
+        SizeEstimate, TempFile, copy_to_device,
+        optimise::{Preparation, book_images, read_image, write_prepared},
     },
 };
 
@@ -74,7 +75,7 @@ impl Library {
         &self,
         id: BookId,
         device: &Device,
-        options: SendOptions,
+        options: &SendOptions,
         limits: Limits,
         progress: &(dyn Fn(SendProgress) + Sync),
     ) -> Result<SendOutcome> {
@@ -153,7 +154,7 @@ impl Library {
         &self,
         id: BookId,
         device: &Device,
-        options: SendOptions,
+        options: &SendOptions,
         limits: Limits,
     ) -> Result<SizeEstimate> {
         let plan = self.plan(id, device, options)?;
@@ -167,7 +168,7 @@ impl Library {
     ///
     /// [`Error::BookNotFound`], [`Error::UnsupportedOnDevice`], database
     /// errors.
-    pub fn is_on_device(&self, id: BookId, device: &Device, options: SendOptions) -> Result<bool> {
+    pub fn is_on_device(&self, id: BookId, device: &Device, options: &SendOptions) -> Result<bool> {
         let plan = self.plan(id, device, options)?;
         self.unchanged(device, id, &plan)
     }
@@ -233,13 +234,50 @@ impl Library {
         Ok(true)
     }
 
-    fn plan(&self, id: BookId, device: &Device, options: SendOptions) -> Result<Plan> {
+    /// Images of the book's EPUB file (the one sent to readers that open
+    /// EPUBs), the cover first then in natural order of their names, to
+    /// choose which ones to send ([`SendOptions::images`]). Empty for a book
+    /// without an EPUB file: comic pages are always sent.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::BookNotFound`], archive or I/O errors.
+    pub fn book_images(&self, id: BookId, limits: Limits) -> Result<Vec<BookImage>> {
+        match self.epub_file(id)? {
+            Some(file) => book_images(&file.path, limits),
+            None => Ok(Vec::new()),
+        }
+    }
+
+    /// The bytes of an image listed by [`Library::book_images`], to draw a
+    /// thumbnail.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::BookNotFound`], [`Error::Io`] (not found) when the book has
+    /// no EPUB file, [`Error::Malformed`] when it has no such image, archive
+    /// or I/O errors.
+    pub fn book_image(&self, id: BookId, name: &str, limits: Limits) -> Result<Vec<u8>> {
+        let Some(file) = self.epub_file(id)? else {
+            return Err(Error::Io(std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                "this book has no EPUB file",
+            )));
+        };
+        read_image(&file.path, name, limits)
+    }
+
+    /// The first EPUB file of the book present on disk.
+    fn epub_file(&self, id: BookId) -> Result<Option<BookFile>> {
+        Ok(available_files(&self.book(id)?.files)
+            .into_iter()
+            .find(|file| file.format == BookFormat::Epub)
+            .cloned())
+    }
+
+    fn plan(&self, id: BookId, device: &Device, options: &SendOptions) -> Result<Plan> {
         let book = self.book(id)?;
-        let available: Vec<&BookFile> = book
-            .files
-            .iter()
-            .filter(|file| !file.missing && file.path.is_file())
-            .collect();
+        let available = available_files(&book.files);
         // Prefer a file the device opens as is.
         let file = available
             .iter()
@@ -275,10 +313,7 @@ impl Library {
         let relative = folder
             .join(author)
             .join(format!("{title}.{}", preparation.output.extension()));
-        let fingerprint = format!(
-            "{:?}|{:?}|{}",
-            device.profile, preparation, options.remove_images
-        );
+        let fingerprint = fingerprint(&device.profile, &preparation, options);
         Ok(Plan {
             file: (*file).clone(),
             preparation,
@@ -312,6 +347,43 @@ impl Library {
     }
 }
 
+/// Files of a book present on disk, in the book's order.
+fn available_files(files: &[BookFile]) -> Vec<&BookFile> {
+    files
+        .iter()
+        .filter(|file| !file.missing && file.path.is_file())
+        .collect()
+}
+
+/// Text describing how a book is prepared, hashed to recognise unchanged
+/// copies. It reads as it did when the only image choice was a
+/// `remove_images` flag (cover only), so books sent back then with all
+/// images or the cover only are still recognised; a hand-picked set is
+/// appended.
+fn fingerprint(
+    profile: &DeviceProfile,
+    preparation: &Preparation,
+    options: &SendOptions,
+) -> String {
+    let cover_only = |choice: &ImageChoice| *choice == ImageChoice::CoverOnly;
+    let mut text = format!(
+        "{profile:?}|Preparation {{ output: {:?}, images: {:?}, remove_images: {}, page_format: {:?} }}|{}",
+        preparation.output,
+        preparation.images,
+        cover_only(&preparation.keep),
+        preparation.page_format,
+        cover_only(&options.images),
+    );
+    if let ImageChoice::Only(kept) = &preparation.keep {
+        text.push_str("|only");
+        for name in kept {
+            text.push('|');
+            text.push_str(name);
+        }
+    }
+    text
+}
+
 fn read_copy(row: &rusqlite::Row<'_>) -> rusqlite::Result<DeviceCopy> {
     Ok(DeviceCopy {
         book_id: BookId(row.get(0)?),
@@ -338,5 +410,42 @@ fn remove_file_if_exists(path: &Path) -> Result<()> {
     match fs::remove_file(path) {
         Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.into()),
         _ => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use super::*;
+
+    #[test]
+    fn test_fingerprint_keeps_the_legacy_text_and_lists_hand_picked_images() {
+        let profile = DeviceProfile::preset("kobo").unwrap();
+        let fingerprint_of = |images: ImageChoice| {
+            let options = SendOptions {
+                images,
+                ..SendOptions::default()
+            };
+            let preparation = Preparation::new(BookFormat::Epub, &profile, &options).unwrap();
+            fingerprint(&profile, &preparation, &options)
+        };
+        // The text the fingerprint had with the `remove_images` flag.
+        let settings = Preparation::new(BookFormat::Epub, &profile, &SendOptions::default())
+            .unwrap()
+            .images;
+        let legacy = |remove: bool| {
+            format!(
+                "{profile:?}|Preparation {{ output: Epub, images: {settings:?}, remove_images: {remove}, page_format: {:?} }}|{remove}",
+                profile.image_format
+            )
+        };
+        assert_eq!(fingerprint_of(ImageChoice::All), legacy(false));
+        assert_eq!(fingerprint_of(ImageChoice::CoverOnly), legacy(true));
+        let kept = BTreeSet::from(["b.png".to_owned(), "a.png".to_owned()]);
+        assert_eq!(
+            fingerprint_of(ImageChoice::Only(kept)),
+            format!("{}|only|a.png|b.png", legacy(false))
+        );
     }
 }

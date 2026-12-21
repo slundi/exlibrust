@@ -8,6 +8,7 @@ mod duplicates;
 mod duplicates_view;
 mod keys;
 pub(crate) mod popup;
+mod send_images;
 pub(crate) mod view;
 
 use std::{
@@ -382,6 +383,8 @@ impl App {
             | Response::Bookmarks { .. } => {}
             response @ (Response::Devices(_)
             | Response::Estimate { .. }
+            | Response::BookImages { .. }
+            | Response::ImageThumbnail { .. }
             | Response::SendProgress(_)
             | Response::Sent { .. }
             | Response::SendFailed(_)

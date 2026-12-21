@@ -48,7 +48,8 @@ pub use comic::{ComicRecord, Page};
 pub use comic_info::ReadingDirection;
 pub use config::{Config, ReaderOptions};
 pub use device::{
-    Device, DeviceProfile, ImageFormat, SendOptions, SendProgress, SendStage, SizeEstimate,
+    BookImage, Device, DeviceProfile, ImageChoice, ImageFormat, SendOptions, SendProgress,
+    SendStage, SizeEstimate,
 };
 pub use document::{Block, BlockKind, Document, DocumentMatch, Inline, TableRow, TextStyle};
 pub use epub::EpubRecord;

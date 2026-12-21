@@ -5,6 +5,7 @@
 mod common;
 
 use std::{
+    collections::BTreeSet,
     fs,
     io::Read,
     path::{Path, PathBuf},
@@ -12,8 +13,8 @@ use std::{
 
 use common::{TempDir, gradient_png, write_cb7, write_illustrated_epub};
 use exlibrust_core::{
-    BookId, BookQuery, Device, DeviceProfile, EpubRecord, Error, ImportOptions, Library,
-    LibraryMode, Limits, RemoveFiles, SendOptions, SendOutcome, SendStage,
+    BookId, BookQuery, Device, DeviceProfile, EpubRecord, Error, ImageChoice, ImportOptions,
+    Library, LibraryMode, Limits, RemoveFiles, SendOptions, SendOutcome, SendStage,
     device::{detect_in, effective_profiles},
 };
 
@@ -102,12 +103,12 @@ fn zip_read(path: &Path, name: &str) -> Vec<u8> {
 fn test_epub_is_optimised_and_stripped_of_images() {
     let setup = setup();
     let options = SendOptions {
-        remove_images: true,
+        images: ImageChoice::CoverOnly,
         ..SendOptions::default()
     };
     let estimate = setup
         .library
-        .estimate_send(setup.epub, &setup.kobo, options, Limits::default())
+        .estimate_send(setup.epub, &setup.kobo, &options, Limits::default())
         .unwrap();
     assert!(estimate.estimated < estimate.original / 2, "{estimate:?}");
 
@@ -117,7 +118,7 @@ fn test_epub_is_optimised_and_stripped_of_images() {
         .send_to_device(
             setup.epub,
             &setup.kobo,
-            options,
+            &options,
             Limits::default(),
             &|progress| {
                 stages.lock().unwrap().push(progress.stage);
@@ -169,42 +170,42 @@ fn test_epub_is_optimised_and_stripped_of_images() {
 #[test]
 fn test_unchanged_copies_are_skipped_and_can_be_removed() {
     let setup = setup();
-    let send = |options| {
+    let send = |options: &SendOptions| {
         setup
             .library
             .send_to_device(setup.epub, &setup.kobo, options, Limits::default(), &|_| {})
             .unwrap()
     };
-    let path = sent_path(&send(SendOptions::default()));
+    let path = sent_path(&send(&SendOptions::default()));
     assert!(
         setup
             .library
-            .is_on_device(setup.epub, &setup.kobo, SendOptions::default())
+            .is_on_device(setup.epub, &setup.kobo, &SendOptions::default())
             .unwrap()
     );
     assert!(matches!(
-        send(SendOptions::default()),
+        send(&SendOptions::default()),
         SendOutcome::Unchanged { .. }
     ));
     let forced = SendOptions {
         force: true,
         ..SendOptions::default()
     };
-    assert_eq!(sent_path(&send(forced)), path);
+    assert_eq!(sent_path(&send(&forced)), path);
     let stripped = SendOptions {
-        remove_images: true,
+        images: ImageChoice::CoverOnly,
         ..SendOptions::default()
     };
     assert!(
         !setup
             .library
-            .is_on_device(setup.epub, &setup.kobo, stripped)
+            .is_on_device(setup.epub, &setup.kobo, &stripped)
             .unwrap(),
         "other settings"
     );
-    sent_path(&send(stripped));
+    sent_path(&send(&stripped));
     fs::remove_file(&path).unwrap();
-    sent_path(&send(stripped)); // deleted on the device: sent again
+    sent_path(&send(&stripped)); // deleted on the device: sent again
 
     let copies = setup.library.device_copies(&setup.kobo.key).unwrap();
     assert_eq!(copies.len(), 1);
@@ -249,7 +250,7 @@ fn test_cb7_becomes_a_greyscale_cbz_with_ordered_pages() {
         .estimate_send(
             setup.comic,
             &setup.kobo,
-            SendOptions::default(),
+            &SendOptions::default(),
             Limits::default(),
         )
         .unwrap();
@@ -260,7 +261,7 @@ fn test_cb7_becomes_a_greyscale_cbz_with_ordered_pages() {
             .send_to_device(
                 setup.comic,
                 &setup.kobo,
-                SendOptions::default(),
+                &SendOptions::default(),
                 Limits::default(),
                 &|_| {},
             )
@@ -298,7 +299,7 @@ fn test_plain_copy_png_pages_and_unsupported_devices() {
     let path = sent_path(
         &setup
             .library
-            .send_to_device(setup.comic, &stick, plain, Limits::default(), &|_| {})
+            .send_to_device(setup.comic, &stick, &plain, Limits::default(), &|_| {})
             .unwrap(),
     );
     let source = setup.library.book(setup.comic).unwrap().files[0]
@@ -311,7 +312,7 @@ fn test_plain_copy_png_pages_and_unsupported_devices() {
     );
     let estimate = setup
         .library
-        .estimate_send(setup.comic, &stick, plain, Limits::default())
+        .estimate_send(setup.comic, &stick, &plain, Limits::default())
         .unwrap();
     assert_eq!(estimate.estimated, estimate.original);
 
@@ -324,7 +325,7 @@ fn test_plain_copy_png_pages_and_unsupported_devices() {
             .send_to_device(
                 setup.comic,
                 &png_device,
-                SendOptions::default(),
+                &SendOptions::default(),
                 Limits::default(),
                 &|_| {},
             )
@@ -347,7 +348,7 @@ fn test_plain_copy_png_pages_and_unsupported_devices() {
         setup.library.send_to_device(
             setup.epub,
             &kindle,
-            SendOptions::default(),
+            &SendOptions::default(),
             Limits::default(),
             &|_| {}
         ),
@@ -357,7 +358,7 @@ fn test_plain_copy_png_pages_and_unsupported_devices() {
         setup.library.estimate_send(
             setup.comic,
             &kindle,
-            SendOptions::default(),
+            &SendOptions::default(),
             Limits::default()
         ),
         Err(Error::UnsupportedOnDevice { format: "cb7", .. })
@@ -372,7 +373,7 @@ fn test_removed_books_and_missing_files() {
         .send_to_device(
             setup.epub,
             &setup.kobo,
-            SendOptions::default(),
+            &SendOptions::default(),
             Limits::default(),
             &|_| {},
         )
@@ -395,7 +396,7 @@ fn test_removed_books_and_missing_files() {
         setup.library.send_to_device(
             setup.comic,
             &setup.kobo,
-            SendOptions::default(),
+            &SendOptions::default(),
             Limits::default(),
             &|_| {}
         ),
@@ -405,10 +406,154 @@ fn test_removed_books_and_missing_files() {
         setup.library.send_to_device(
             BookId(999),
             &setup.kobo,
-            SendOptions::default(),
+            &SendOptions::default(),
             Limits::default(),
             &|_| {}
         ),
         Err(Error::BookNotFound(999))
     ));
+}
+
+#[test]
+fn test_book_images_lists_the_cover_first_with_sizes() {
+    let setup = setup();
+    let images = setup
+        .library
+        .book_images(setup.epub, Limits::default())
+        .unwrap();
+    let names: Vec<&str> = images.iter().map(|image| image.name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "OEBPS/images/cover.png",
+            "OEBPS/images/plate 1.png",
+            "OEBPS/images/plate2.png"
+        ]
+    );
+    assert!(images[0].cover && !images[1].cover && !images[2].cover);
+    assert!(
+        images
+            .iter()
+            .all(|image| image.size > 0 && image.media_type == "image/png")
+    );
+
+    let data = setup
+        .library
+        .book_image(setup.epub, "OEBPS/images/plate2.png", Limits::default())
+        .unwrap();
+    let plate = image::load_from_memory(&data).unwrap();
+    assert_eq!((plate.width(), plate.height()), (400, 300));
+    assert!(matches!(
+        setup
+            .library
+            .book_image(setup.epub, "OEBPS/text.xhtml", Limits::default()),
+        Err(Error::Malformed { .. })
+    ));
+
+    assert!(
+        setup
+            .library
+            .book_images(setup.comic, Limits::default())
+            .unwrap()
+            .is_empty(),
+        "comic pages are always sent"
+    );
+    assert!(matches!(
+        setup
+            .library
+            .book_image(setup.comic, "pages/p2.png", Limits::default()),
+        Err(Error::Io(_))
+    ));
+}
+
+#[test]
+fn test_hand_picked_images_are_sent_and_estimated() {
+    let setup = setup();
+    let images = setup
+        .library
+        .book_images(setup.epub, Limits::default())
+        .unwrap();
+    let kept = BTreeSet::from(["OEBPS/images/plate2.png".to_owned()]);
+    let choice = ImageChoice::from_kept(&images, &kept);
+    assert_eq!(choice, ImageChoice::Only(kept.clone()));
+    let options = |images| SendOptions {
+        images,
+        ..SendOptions::default()
+    };
+    let estimated = |images| {
+        setup
+            .library
+            .estimate_send(setup.epub, &setup.kobo, &options(images), Limits::default())
+            .unwrap()
+            .estimated
+    };
+    let none = estimated(ImageChoice::Only(BTreeSet::new()));
+    let picked = estimated(choice.clone());
+    let cover = estimated(ImageChoice::CoverOnly);
+    let all = estimated(ImageChoice::All);
+    assert!(
+        none < picked && picked < cover && cover < all,
+        "{none} {picked} {cover} {all}"
+    );
+
+    let picked_options = options(choice);
+    let path = sent_path(
+        &setup
+            .library
+            .send_to_device(
+                setup.epub,
+                &setup.kobo,
+                &picked_options,
+                Limits::default(),
+                &|_| {},
+            )
+            .unwrap(),
+    );
+    let names: Vec<String> = zip_entries(&path)
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    assert!(
+        names.contains(&"OEBPS/images/plate2.png".to_owned()),
+        "{names:?}"
+    );
+    assert!(
+        !names
+            .iter()
+            .any(|name| name.ends_with("cover.png") || name.ends_with("plate 1.png")),
+        "{names:?}"
+    );
+    let chapter = String::from_utf8(zip_read(&path, "OEBPS/text.xhtml")).unwrap();
+    assert!(
+        chapter.contains("images/plate2.png") && !chapter.contains("cover.png"),
+        "{chapter}"
+    );
+    let package = String::from_utf8(zip_read(&path, "OEBPS/content.opf")).unwrap();
+    assert!(!package.contains("cover-image") && package.contains("plate2.png"));
+    assert_eq!(EpubRecord::open(&path).unwrap().chapters().len(), 1);
+
+    assert!(
+        setup
+            .library
+            .is_on_device(setup.epub, &setup.kobo, &picked_options)
+            .unwrap()
+    );
+    assert!(
+        !setup
+            .library
+            .is_on_device(setup.epub, &setup.kobo, &options(ImageChoice::CoverOnly))
+            .unwrap(),
+        "another choice"
+    );
+    assert!(
+        !setup
+            .library
+            .is_on_device(
+                setup.epub,
+                &setup.kobo,
+                &options(ImageChoice::Only(BTreeSet::new()))
+            )
+            .unwrap(),
+        "another hand-picked set"
+    );
 }

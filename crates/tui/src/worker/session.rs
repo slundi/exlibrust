@@ -374,14 +374,14 @@ fn image_sizes(record: &EpubRecord, document: &Document) -> HashMap<String, (u32
     sizes
 }
 
-fn decode(data: &[u8]) -> Result<DynamicImage> {
+pub(super) fn decode(data: &[u8]) -> Result<DynamicImage> {
     Ok(ImageReader::new(Cursor::new(data))
         .with_guessed_format()?
         .decode()?)
 }
 
 /// An image scaled down (never up) to fit `size` cells.
-fn fit(picker: &Picker, image: DynamicImage, size: (u16, u16)) -> Result<Picture> {
+pub(super) fn fit(picker: &Picker, image: DynamicImage, size: (u16, u16)) -> Result<Picture> {
     Ok(Picture(picker.new_protocol(
         image,
         Size::new(size.0, size.1),

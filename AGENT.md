@@ -56,8 +56,9 @@ metadata matching against online databases, and sending books to e-readers with 
 │   │   │   │   ├── mod.rs   # SendProgress, copy_to_device (temp file + rename, DeviceFull)
 │   │   │   │   ├── profile.rs # DeviceProfile, presets, `[devices]` parsing
 │   │   │   │   ├── detect.rs # Device, mount points (mountinfo / Volumes / drives), markers
-│   │   │   │   └── optimise/ # Preparation, estimate; epub.rs (strip images, rebuild), comic.rs
-│   │   │   │                 # (→ CBZ), image.rs (grey, resize, JPEG/PNG, 16-level dithering)
+│   │   │   │   └── optimise/ # Preparation, estimate; epub.rs (image list, strip images, rebuild), comic.rs
+│   │   │   │                 # (→ CBZ), image.rs (grey, resize, JPEG/PNG, 16-level dithering),
+│   │   │   │                 # choice.rs (ImageChoice: all / cover only / hand-picked, BookImage)
 │   │   │   └── library/     # Library: SQLite catalogue (rusqlite), import, search, edits
 │   │   │       ├── mod.rs   # Library (create/open/books/book/remove), Book, BookQuery, modes
 │   │   │       ├── schema.rs # migrations (PRAGMA user_version), NATSORT collation, FTS5
@@ -128,6 +129,7 @@ metadata matching against online databases, and sending books to e-readers with 
 │               ├── devices.rs # send dialog (p) and device panel (P): state, keys, rendering
 │               ├── duplicates.rs # duplicates panel (D): scan state, copy to keep, merge / keep both / dismiss
 │               ├── duplicates_view.rs # panel rendering: groups, copies with quality reasons, merge confirmation
+│               ├── send_images.rs # image checklist of the send dialog (i): sizes, thumbnail, all / none / cover
 │               └── *_tests.rs # update and TestBackend rendering tests (+ reader open/close)
 ├── docs/                    # Roadmap.md, CLI.md, Nix.md
 ├── .cargo/config.toml       # Cargo aliases

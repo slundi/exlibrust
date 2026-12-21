@@ -326,7 +326,7 @@ pub fn send(
             }
         };
         let outcome =
-            library.send_to_device(id, device, request.options, request.limits, &progress);
+            library.send_to_device(id, device, &request.options, request.limits, &progress);
         output.end_progress()?;
         match outcome {
             Ok(SendOutcome::Sent { path, size }) => writeln!(

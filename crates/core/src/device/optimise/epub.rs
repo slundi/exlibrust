@@ -1,9 +1,11 @@
 //! EPUB rebuilt for a reader: images re-encoded in their own format (so no
-//! reference changes), optionally every image but the cover removed along
-//! with its manifest item and `<img>` / SVG `<image>` elements.
+//! reference changes), optionally the images left out by the
+//! [`ImageChoice`] removed along with their manifest item, `<img>` / SVG
+//! `<image>` elements and EPUB 2 cover `<meta>`. Also lists the images to
+//! choose from.
 
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     io::{Seek, Write},
     path::Path,
 };
@@ -16,11 +18,12 @@ use rayon::prelude::*;
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
 use super::{
-    Preparation, choose,
+    BookImage, ImageChoice, Preparation, choose,
     image::{process, sniff},
 };
 use crate::{
     BookFormat, EpubRecord, Error, Limits, Result, archive::Archive, link::percent_decode,
+    sort::natural_cmp,
 };
 
 const MIMETYPE: &str = "mimetype";
@@ -33,10 +36,21 @@ struct Layout {
     package: String,
     /// XHTML documents (entry names).
     documents: HashSet<String>,
-    /// Images (entry names).
-    images: HashSet<String>,
+    /// Images: entry name → media type.
+    images: HashMap<String, String>,
     /// Cover image (entry name).
     cover: Option<String>,
+}
+
+impl Layout {
+    /// Images the choice leaves out.
+    fn removed(&self, keep: &ImageChoice) -> HashSet<String> {
+        self.images
+            .keys()
+            .filter(|image| !keep.keeps_name(image, self.cover.as_ref() == Some(*image)))
+            .cloned()
+            .collect()
+    }
 }
 
 fn layout(source: &Path, limits: Limits) -> Result<Layout> {
@@ -47,11 +61,11 @@ fn layout(source: &Path, limits: Limits) -> Result<Layout> {
     };
     let manifest = epub.manifest();
     let mut documents = HashSet::new();
-    let mut images = HashSet::new();
+    let mut images = HashMap::new();
     for entry in manifest.iter() {
         let media_type = entry.media_type();
         if media_type.starts_with("image/") {
-            images.insert(entry_name(entry.href()));
+            images.insert(entry_name(entry.href()), media_type.to_owned());
         } else if media_type == "application/xhtml+xml" || media_type == "text/html" {
             documents.insert(entry_name(entry.href()));
         }
@@ -64,14 +78,48 @@ fn layout(source: &Path, limits: Limits) -> Result<Layout> {
     })
 }
 
-/// Images that "remove images" drops: all but the cover.
-pub(super) fn removable_images(source: &Path, limits: Limits) -> Result<HashSet<String>> {
+/// Images the choice leaves out (entry names).
+pub(super) fn removed_images(
+    source: &Path,
+    keep: &ImageChoice,
+    limits: Limits,
+) -> Result<HashSet<String>> {
+    Ok(layout(source, limits)?.removed(keep))
+}
+
+/// The manifest images present in the EPUB at `source`: the cover first,
+/// then in natural order of their names.
+pub(crate) fn book_images(source: &Path, limits: Limits) -> Result<Vec<BookImage>> {
     let layout = layout(source, limits)?;
-    Ok(layout
-        .images
-        .into_iter()
-        .filter(|image| Some(image) != layout.cover.as_ref())
-        .collect())
+    let archive = Archive::open(source, BookFormat::Epub, limits)?;
+    let mut images: Vec<BookImage> = archive
+        .entries()
+        .iter()
+        .filter_map(|entry| {
+            let media_type = layout.images.get(&entry.name)?;
+            Some(BookImage {
+                cover: layout.cover.as_ref() == Some(&entry.name),
+                name: entry.name.clone(),
+                media_type: media_type.clone(),
+                size: entry.size,
+            })
+        })
+        .collect();
+    images.sort_by(|left, right| {
+        right
+            .cover
+            .cmp(&left.cover)
+            .then_with(|| natural_cmp(&left.name, &right.name))
+    });
+    Ok(images)
+}
+
+/// The bytes of the manifest image `name` of the EPUB at `source`.
+pub(crate) fn read_image(source: &Path, name: &str, limits: Limits) -> Result<Vec<u8>> {
+    if !layout(source, limits)?.images.contains_key(name) {
+        return Err(Error::malformed(source, format!("no image named {name:?}")));
+    }
+    Archive::open(source, BookFormat::Epub, limits)?.read_entry(name)
 }
 
 pub(super) fn rewrite<W: Write + Seek>(
@@ -82,16 +130,7 @@ pub(super) fn rewrite<W: Write + Seek>(
     progress: &(dyn Fn(u64, u64) + Sync),
 ) -> Result<W> {
     let layout = layout(source, limits)?;
-    let removed: HashSet<String> = if preparation.remove_images {
-        layout
-            .images
-            .iter()
-            .filter(|image| Some(*image) != layout.cover.as_ref())
-            .cloned()
-            .collect()
-    } else {
-        HashSet::new()
-    };
+    let removed = layout.removed(&preparation.keep);
     let mut archive = Archive::open(source, BookFormat::Epub, limits)?;
     let names: Vec<String> = archive
         .entries()
@@ -118,7 +157,7 @@ pub(super) fn rewrite<W: Write + Seek>(
         let prepared: Vec<(&str, Vec<u8>, bool)> = contents
             .into_par_iter()
             .map(|(name, data)| {
-                if layout.images.contains(name) {
+                if layout.images.contains_key(name) {
                     (name, prepare_image(data, preparation), true)
                 } else if !removed.is_empty() && name == layout.package {
                     (
@@ -178,13 +217,32 @@ fn rewritten(name: &str, data: Vec<u8>, edit: impl Fn(&[u8]) -> XmlResult) -> Ve
     }
 }
 
-/// Removes manifest `<item>`s pointing to removed files.
+/// Removes manifest `<item>`s pointing to removed files, and the EPUB 2
+/// `<meta name="cover">` naming one of them.
 fn strip_manifest(data: &[u8], package: &str, removed: &HashSet<String>) -> XmlResult {
-    filter_elements(data, |element| {
+    let is_removed_item = |element: &BytesStart<'_>| {
         local_name(element) == "item"
             && attribute(element, &["href"])
                 .and_then(|href| resolve(package, &href))
                 .is_some_and(|target| removed.contains(&target))
+    };
+    let mut removed_ids = HashSet::new();
+    let mut reader = Reader::from_reader(data);
+    loop {
+        match reader.read_event().map_err(|error| error.to_string())? {
+            Event::Eof => break,
+            Event::Start(element) | Event::Empty(element) if is_removed_item(&element) => {
+                removed_ids.extend(attribute(&element, &["id"]));
+            }
+            _ => {}
+        }
+    }
+    filter_elements(data, |element| {
+        is_removed_item(element)
+            || (local_name(element) == "meta"
+                && attribute(element, &["name"]).is_some_and(|name| name.trim() == "cover")
+                && attribute(element, &["content"])
+                    .is_some_and(|id| removed_ids.contains(id.trim())))
     })
 }
 
@@ -321,12 +379,25 @@ mod tests {
             r#"<package><manifest><item id="c" href="text/c.xhtml"/></manifest></package>"#
         );
         assert!(filter_elements(b"<a></b>", |_| false).is_err());
+        assert!(strip_manifest(b"<a></b>", "content.opf", &removed).is_err());
         assert_eq!(
             rewritten("x", b"<a></b>".to_vec(), |data| filter_elements(
                 data,
                 |_| false
             )),
             b"<a></b>"
+        );
+    }
+
+    #[test]
+    fn test_strip_manifest_drops_the_cover_meta_of_a_removed_cover() {
+        let removed = HashSet::from(["OEBPS/c.jpg".to_owned()]);
+        let opf = br#"<package><metadata><meta name="cover" content="c"/><meta name="cover" content="other"/><meta name="x" content="c"/></metadata><manifest><item id="c" href="c.jpg"></item><item id="other" href="o.jpg"/></manifest></package>"#;
+        let edited =
+            String::from_utf8(strip_manifest(opf, "OEBPS/content.opf", &removed).unwrap()).unwrap();
+        assert_eq!(
+            edited,
+            r#"<package><metadata><meta name="cover" content="other"/><meta name="x" content="c"/></metadata><manifest><item id="other" href="o.jpg"/></manifest></package>"#
         );
     }
 }

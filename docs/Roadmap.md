@@ -330,9 +330,16 @@ ones; global options go before the sub-command (phase 7).
       partial file is left (std I/O on the blocking pool: core stays runtime-free)
 - [x] Remember which books are on which device; skip unchanged ones (schema migration 3)
 - [x] TUI: device panel (`P`), send action with per-send options (`p`)
-- [ ] Choose which images to keep when sending: checklist of the book's images (cover and the others,
+- [x] Choose which images to keep when sending: checklist of the book's images (cover and the others,
       with thumbnails and sizes), all / none / cover only shortcuts; the size estimate follows the
       selection (core: `Preparation` takes the set of kept images instead of a cover-only flag)
+  - [x] Core: `SendOptions::images` is an `ImageChoice` (`All`, `CoverOnly`, `Only(set)`;
+        `ImageChoice::from_kept` simplifies a checklist); `Library::book_images` / `book_image` list
+        the EPUB's images (cover first) and read one; a removed cover also loses its EPUB 2
+        `<meta name="cover">`; the send fingerprint is unchanged for all / cover only (no re-sends)
+  - [x] TUI: `i` in the send dialog opens the checklist (listed on first use, thumbnail of the
+        highlighted image, Space / `a` / `n` / `c`); `x` still toggles cover only; CLI
+        `--remove-images` is cover only; comic pages are always sent
 - [ ] Known gaps: no free-space check before copying (a full device fails cleanly instead); the
       Kindle preset accepts no format until MOBI/AZW3 conversion or Send-to-Kindle exists; a processed
       image that is neither smaller nor resized keeps the original

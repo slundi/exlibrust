@@ -17,7 +17,7 @@ use std::{
 pub(crate) use self::profile::parse_devices;
 pub use self::{
     detect::{Device, detect, detect_in, effective_profiles, mount_points},
-    optimise::{SendOptions, SizeEstimate, estimate},
+    optimise::{BookImage, ImageChoice, SendOptions, SizeEstimate, estimate},
     profile::{DeviceProfile, ImageFormat, PRESETS},
 };
 use crate::{Error, Result};

@@ -4,8 +4,8 @@
 use std::{collections::HashMap, fmt, path::PathBuf};
 
 use exlibrust_core::{
-    Book, BookId, BookMetadata, BookQuery, BookSummary, Bookmark, BookmarkId, BulkEdit, Chapter,
-    Device, DeviceCopy, Document, DuplicateGroup, FieldSet, FileRename, ImportProgress,
+    Book, BookId, BookImage, BookMetadata, BookQuery, BookSummary, Bookmark, BookmarkId, BulkEdit,
+    Chapter, Device, DeviceCopy, Document, DuplicateGroup, FieldSet, FileRename, ImportProgress,
     MergeOthers, MergePlan, Position, Progress, RemoveFiles, SearchHit, SendOptions, SendOutcome,
     SendProgress, SizeEstimate, TocEntry,
 };
@@ -147,6 +147,17 @@ pub enum Request {
         device: Box<Device>,
         /// Send options.
         options: SendOptions,
+    },
+    /// Images of a book's EPUB, to choose which ones to send.
+    BookImages(BookId),
+    /// Draw an image of a book's EPUB, fitting `size` cells.
+    ImageThumbnail {
+        /// Book.
+        id: BookId,
+        /// Entry name of the image.
+        name: String,
+        /// Thumbnail size (columns, rows).
+        size: (u16, u16),
     },
     /// Books sent to a device.
     DeviceBooks(Box<Device>),
@@ -391,6 +402,23 @@ pub enum Response {
         /// Sizes and whether the device already has this version, or why
         /// the book cannot go there.
         estimate: Result<(SizeEstimate, bool), String>,
+    },
+    /// Answer to [`Request::BookImages`].
+    BookImages {
+        /// Book.
+        id: BookId,
+        /// Its EPUB images, cover first (empty for comics), or why they
+        /// cannot be listed.
+        images: Result<Vec<BookImage>, String>,
+    },
+    /// Answer to [`Request::ImageThumbnail`].
+    ImageThumbnail {
+        /// Book.
+        id: BookId,
+        /// Entry name of the image.
+        name: String,
+        /// Encoded thumbnail (`None` if it cannot be decoded).
+        picture: Option<Picture>,
     },
     /// Send progress.
     SendProgress(SendProgress),

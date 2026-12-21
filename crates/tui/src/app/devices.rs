@@ -1,9 +1,10 @@
 //! E-reader popups: the send dialog (`p`: choose a reader and the options,
-//! see the size estimate) and the device panel (`P`: books on each reader,
-//! delete them).
+//! the images to keep with `i`, see the size estimate) and the device panel
+//! (`P`: books on each reader, delete them).
 
 use exlibrust_core::{
-    BookId, Device, DeviceCopy, SendOptions, SendOutcome, SendProgress, SendStage, SizeEstimate,
+    BookId, Device, DeviceCopy, ImageChoice, SendOptions, SendOutcome, SendProgress, SendStage,
+    SizeEstimate,
 };
 use ratatui::{
     Frame,
@@ -16,6 +17,7 @@ use ratatui::{
 use super::{
     App, Mode, display_title,
     popup::{open_popup, popup},
+    send_images::ImageList,
     view::human_size,
 };
 use crate::{
@@ -75,6 +77,15 @@ pub(super) struct SendDialog {
     options: SendOptions,
     /// `None` while estimating (or without a device).
     estimate: Option<Estimate>,
+    /// The book's images and their checklist.
+    images: ImageList,
+}
+
+impl SendDialog {
+    /// Whether the image checklist has the keyboard.
+    pub(super) fn choosing_images(&self) -> bool {
+        self.images.is_open()
+    }
 }
 
 /// The device panel.
@@ -105,6 +116,7 @@ impl App {
             devices: Devices::default(),
             options: SendOptions::default(),
             estimate: None,
+            images: ImageList::default(),
         }));
         self.requests.push(Request::Devices);
     }
@@ -117,6 +129,17 @@ impl App {
 
     pub(super) fn on_send_key(&mut self, mut dialog: Box<SendDialog>, key: super::KeyEvent) {
         use super::KeyCode;
+        if dialog.images.is_open() {
+            let outcome = dialog
+                .images
+                .on_key(key, &mut dialog.options.images, dialog.id);
+            self.requests.extend(outcome.requests);
+            if outcome.changed {
+                self.requests.extend(estimate_request(&mut dialog));
+            }
+            self.mode = Mode::Send(dialog);
+            return;
+        }
         let mut estimate = false;
         match key.code {
             KeyCode::Esc | KeyCode::Char('q') => return,
@@ -129,9 +152,17 @@ impl App {
                 estimate = true;
             }
             KeyCode::Char('x') => {
-                dialog.options.remove_images = !dialog.options.remove_images;
+                dialog.options.images = if dialog.options.images == ImageChoice::CoverOnly {
+                    ImageChoice::All
+                } else {
+                    ImageChoice::CoverOnly
+                };
                 estimate = true;
             }
+            KeyCode::Char('i') => match dialog.images.open(dialog.id) {
+                Ok(requests) => self.requests.extend(requests),
+                Err(message) => self.error(message),
+            },
             KeyCode::Char('f') => dialog.options.force = !dialog.options.force,
             KeyCode::Char('r') => {
                 dialog.devices.list = None;
@@ -244,9 +275,27 @@ impl App {
                         .current()
                         .is_some_and(|current| current.key == device)
                     && dialog.options.optimise == options.optimise
-                    && dialog.options.remove_images == options.remove_images
+                    && dialog.options.images == options.images
                 {
                     dialog.estimate = Some(estimate);
+                }
+            }
+            Response::BookImages { id, images } => {
+                if let Mode::Send(dialog) = &mut self.mode
+                    && dialog.id == id
+                {
+                    let (requests, problem) = dialog.images.set_images(id, images);
+                    self.requests.extend(requests);
+                    if let Some(problem) = problem {
+                        self.error(&problem);
+                    }
+                }
+            }
+            Response::ImageThumbnail { id, name, picture } => {
+                if let Mode::Send(dialog) = &mut self.mode
+                    && dialog.id == id
+                {
+                    dialog.images.set_thumbnail(name, picture);
                 }
             }
             Response::SendProgress(progress) => {
@@ -300,12 +349,22 @@ impl App {
     }
 
     pub(super) fn render_send(frame: &mut Frame, area: Rect, dialog: &SendDialog) {
+        if dialog.images.is_open() {
+            dialog.images.render(
+                frame,
+                area,
+                &dialog.title,
+                &dialog.options.images,
+                estimate_line(dialog),
+            );
+            return;
+        }
         let device_rows = dialog
             .devices
             .list
             .as_ref()
             .map_or(1, |list| list.len().max(2));
-        let height = u16::try_from(device_rows + 10).unwrap_or(u16::MAX);
+        let height = u16::try_from(device_rows + 11).unwrap_or(u16::MAX);
         let inner = open_popup(
             frame,
             popup(area, area.width.saturating_sub(4).min(72), height),
@@ -314,35 +373,21 @@ impl App {
         let mut lines = vec![Line::from(dialog.title.clone().bold()), Line::default()];
         lines.extend(device_lines(&dialog.devices));
         lines.push(Line::default());
-        let options = dialog.options;
+        let options = &dialog.options;
         lines.push(toggle(
             options.optimise,
             "o",
             "optimise images for the screen",
         ));
         lines.push(toggle(
-            options.remove_images,
+            options.images == ImageChoice::CoverOnly,
             "x",
             "remove images (keep the cover)",
         ));
+        lines.push(dialog.images.summary(&options.images));
         lines.push(toggle(options.force, "f", "send even if already there"));
         lines.push(Line::default());
-        lines.push(match (&dialog.estimate, dialog.devices.current()) {
-            (_, None) => Line::default(),
-            (None, Some(_)) => Line::from("Estimating the size…".muted()),
-            (Some(Err(message)), Some(_)) => Line::from(message.clone().error()),
-            (Some(Ok((estimate, present))), Some(_)) => {
-                let mut spans = vec![Span::from(format!(
-                    "{} → about {}",
-                    human_size(estimate.original),
-                    human_size(estimate.estimated)
-                ))];
-                if *present && !options.force {
-                    spans.push(" · already on the e-reader".warning());
-                }
-                Line::from(spans)
-            }
-        });
+        lines.push(estimate_line(dialog));
         frame.render_widget(Paragraph::new(lines), inner);
     }
 
@@ -403,8 +448,28 @@ fn estimate_request(dialog: &mut SendDialog) -> Option<Request> {
     Some(Request::Estimate {
         id: dialog.id,
         device: dialog.devices.boxed()?,
-        options: dialog.options,
+        options: dialog.options.clone(),
     })
+}
+
+/// The size estimate, or why the book cannot be sent.
+fn estimate_line(dialog: &SendDialog) -> Line<'static> {
+    match (&dialog.estimate, dialog.devices.current()) {
+        (_, None) => Line::default(),
+        (None, Some(_)) => Line::from("Estimating the size…".muted()),
+        (Some(Err(message)), Some(_)) => Line::from(message.clone().error()),
+        (Some(Ok((estimate, present))), Some(_)) => {
+            let mut spans = vec![Span::from(format!(
+                "{} → about {}",
+                human_size(estimate.original),
+                human_size(estimate.estimated)
+            ))];
+            if *present && !dialog.options.force {
+                spans.push(" · already on the e-reader".warning());
+            }
+            Line::from(spans)
+        }
+    }
 }
 
 fn device_lines(devices: &Devices) -> Vec<Line<'static>> {

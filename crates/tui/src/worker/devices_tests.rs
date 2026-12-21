@@ -227,3 +227,142 @@ fn test_device_requests_are_routed_to_the_device_handler() {
     assert!(!is_device_request(&Request::CheckFiles));
     assert!(!is_device_request(&Request::Open(BookId(1))));
 }
+
+/// An EPUB with a declared cover and one plate (and a broken image).
+fn write_epub(path: &Path) {
+    let png = |width, height| {
+        let mut data = Vec::new();
+        image::RgbImage::from_pixel(width, height, image::Rgb([200, 30, 30]))
+            .write_to(
+                &mut std::io::Cursor::new(&mut data),
+                image::ImageFormat::Png,
+            )
+            .unwrap();
+        data
+    };
+    let container = r#"<?xml version="1.0"?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+<rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles>
+</container>"#;
+    let package = r#"<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid">
+<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+<dc:identifier id="uid">urn:uuid:plates</dc:identifier><dc:title>Plates</dc:title><dc:language>en</dc:language>
+</metadata>
+<manifest>
+<item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/>
+<item id="cover" href="img/cover.png" media-type="image/png" properties="cover-image"/>
+<item id="plate" href="img/plate.png" media-type="image/png"/>
+<item id="broken" href="img/broken.png" media-type="image/png"/>
+</manifest>
+<spine><itemref idref="c1"/></spine>
+</package>"#;
+    let chapter = r#"<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Hi</p><img src="img/plate.png"/></body></html>"#;
+    let mut zip = ZipWriter::new(fs::File::create(path).unwrap());
+    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+    let files: [(&str, Vec<u8>); 7] = [
+        ("mimetype", b"application/epub+zip".to_vec()),
+        ("META-INF/container.xml", container.as_bytes().to_vec()),
+        ("OEBPS/content.opf", package.as_bytes().to_vec()),
+        ("OEBPS/c1.xhtml", chapter.as_bytes().to_vec()),
+        ("OEBPS/img/cover.png", png(60, 90)),
+        ("OEBPS/img/plate.png", png(80, 40)),
+        ("OEBPS/img/broken.png", b"not an image".to_vec()),
+    ];
+    for (name, content) in files {
+        zip.start_file(name, options).unwrap();
+        zip.write_all(&content).unwrap();
+    }
+    zip.finish().unwrap();
+}
+
+#[tokio::test]
+async fn test_book_images_and_thumbnails_for_the_send_dialog() {
+    let dir = TempDir::new("images");
+    write_epub(&dir.0.join("plates.epub"));
+    write_cbz(&dir.0.join("comic.cbz"));
+    let mut library = Library::create(&dir.0.join("library"), LibraryMode::Referenced).unwrap();
+    let report = library
+        .import(
+            &[dir.0.join("plates.epub"), dir.0.join("comic.cbz")],
+            &ImportOptions::default(),
+            &|_| {},
+        )
+        .unwrap();
+    assert_eq!(report.added.len(), 2, "{:?}", report.failures);
+    let format = |id| library.book(id).unwrap().files[0].format;
+    let (epub, comic) = match format(report.added[0]) {
+        BookFormat::Epub => (report.added[0], report.added[1]),
+        _ => (report.added[1], report.added[0]),
+    };
+    let (sender, mut receiver) = unbounded_channel();
+    let worker = Worker::new(
+        library,
+        ImportOptions::default(),
+        Picker::halfblocks(),
+        sender,
+    );
+    let mut progress = 0;
+
+    worker.dispatch(Request::BookImages(epub));
+    let Response::BookImages { id, images } = next(&mut receiver, &mut progress).await else {
+        panic!("expected the images");
+    };
+    let images = images.unwrap();
+    let names: Vec<&str> = images.iter().map(|image| image.name.as_str()).collect();
+    assert_eq!(id, epub);
+    assert_eq!(
+        names,
+        [
+            "OEBPS/img/cover.png",
+            "OEBPS/img/broken.png",
+            "OEBPS/img/plate.png"
+        ]
+    );
+    assert!(images[0].cover);
+
+    worker.dispatch(Request::ImageThumbnail {
+        id: epub,
+        name: "OEBPS/img/plate.png".into(),
+        size: (20, 10),
+    });
+    let Response::ImageThumbnail { id, name, picture } = next(&mut receiver, &mut progress).await
+    else {
+        panic!("expected a thumbnail");
+    };
+    assert_eq!((id, name.as_str()), (epub, "OEBPS/img/plate.png"));
+    let picture = picture.expect("drawn");
+    assert!(picture.0.size().width <= 20 && picture.0.size().height <= 10);
+
+    worker.dispatch(Request::ImageThumbnail {
+        id: epub,
+        name: "OEBPS/img/broken.png".into(),
+        size: (20, 10),
+    });
+    assert!(matches!(
+        next(&mut receiver, &mut progress).await,
+        Response::ImageThumbnail { picture: None, .. }
+    ));
+
+    worker.dispatch(Request::BookImages(comic));
+    let Response::BookImages { images, .. } = next(&mut receiver, &mut progress).await else {
+        panic!("expected the images");
+    };
+    assert!(images.unwrap().is_empty(), "comic pages are always sent");
+
+    worker.dispatch(Request::BookImages(BookId(99)));
+    let Response::BookImages { images, .. } = next(&mut receiver, &mut progress).await else {
+        panic!("expected the images");
+    };
+    assert!(images.unwrap_err().contains("no book with id 99"));
+}
+
+#[test]
+fn test_image_requests_are_device_requests() {
+    assert!(is_device_request(&Request::BookImages(BookId(1))));
+    assert!(is_device_request(&Request::ImageThumbnail {
+        id: BookId(1),
+        name: "a.png".into(),
+        size: (1, 1),
+    }));
+}
