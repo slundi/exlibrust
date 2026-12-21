@@ -1,11 +1,32 @@
 //! Word wrapping of styled inline text and plain-text tables into terminal
-//! lines (widths measured in cells, so wide characters count double).
+//! lines (widths measured in cells, so wide characters count double). The
+//! cells of each line that belong to a link are recorded, for mouse clicks.
+
+use std::ops::Range;
 
 use exlibrust_core::{Inline, TableRow, TextStyle};
 use ratatui::{
     style::{Style, Stylize},
     text::{Line, Span},
 };
+
+/// Cells of a line that belong to a link.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LinkSpan {
+    /// Columns, from the start of the line.
+    pub columns: Range<u16>,
+    /// Link number, as given to [`wrap_linked`].
+    pub link: usize,
+}
+
+/// A wrapped line and the links on it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Wrapped {
+    /// The line.
+    pub line: Line<'static>,
+    /// Cells of the line that belong to links.
+    pub links: Vec<LinkSpan>,
+}
 
 /// Narrowest table column before tables fall back to one line per row.
 const MIN_COLUMN: usize = 3;
@@ -41,16 +62,24 @@ pub fn width(text: &str) -> usize {
     Span::raw(text).width()
 }
 
+/// Part of a word in one style and link.
+#[derive(Debug)]
+struct Part {
+    text: String,
+    style: Style,
+    link: Option<usize>,
+}
+
 /// A word: consecutive non-space characters, possibly in several styles.
 #[derive(Debug, Default)]
 struct Word {
-    parts: Vec<(String, Style)>,
+    parts: Vec<Part>,
     width: usize,
     space_before: bool,
 }
 
 impl Word {
-    fn push(&mut self, character: char, style: Style) {
+    fn push(&mut self, character: char, style: Style, link: Option<usize>) {
         // No-break spaces keep words together but are drawn as spaces.
         let character = if character == '\u{a0}' {
             ' '
@@ -60,9 +89,17 @@ impl Word {
         let mut buffer = [0; 4];
         self.width += width(character.encode_utf8(&mut buffer));
         match self.parts.last_mut() {
-            Some((text, last)) if *last == style => text.push(character),
-            _ => self.parts.push((character.to_string(), style)),
+            Some(last) if last.style == style && last.link == link => last.text.push(character),
+            _ => self.parts.push(Part {
+                text: character.to_string(),
+                style,
+                link,
+            }),
         }
+    }
+
+    fn first_link(&self) -> Option<usize> {
+        self.parts.first().and_then(|part| part.link)
     }
 }
 
@@ -71,7 +108,12 @@ enum Token {
     Break,
 }
 
-fn tokens(inlines: &[Inline], base: Style) -> Vec<Token> {
+/// Link number of inline `index` (`links` may be shorter than the inlines).
+fn link_of(links: &[Option<usize>], index: usize) -> Option<usize> {
+    links.get(index).copied().flatten()
+}
+
+fn tokens(inlines: &[Inline], links: &[Option<usize>], base: Style) -> Vec<Token> {
     let mut tokens = Vec::new();
     let mut word = Word::default();
     let mut space = false;
@@ -80,8 +122,9 @@ fn tokens(inlines: &[Inline], base: Style) -> Vec<Token> {
             tokens.push(Token::Word(std::mem::take(word)));
         }
     };
-    for inline in inlines {
+    for (index, inline) in inlines.iter().enumerate() {
         let style = base.patch(inline_style(inline.style, inline.link.is_some()));
+        let link = link_of(links, index);
         for character in inline.text.chars() {
             match character {
                 '\n' => {
@@ -98,7 +141,7 @@ fn tokens(inlines: &[Inline], base: Style) -> Vec<Token> {
                         word.space_before = space;
                         space = false;
                     }
-                    word.push(other, style);
+                    word.push(other, style, link);
                 }
             }
         }
@@ -116,9 +159,27 @@ pub fn wrap(
     first: &[Span<'static>],
     rest: &[Span<'static>],
 ) -> Vec<Line<'static>> {
+    lines_only(wrap_linked(inlines, &[], base, width_limit, (first, rest)))
+}
+
+fn lines_only(wrapped: Vec<Wrapped>) -> Vec<Line<'static>> {
+    wrapped.into_iter().map(|wrapped| wrapped.line).collect()
+}
+
+/// [`wrap`], recording where the links are: `links[i]` is the link number
+/// of `inlines[i]` (`None`, or missing, for plain text). A space between
+/// two words of one link belongs to it. `prefixes`: first and following
+/// line prefixes.
+pub fn wrap_linked(
+    inlines: &[Inline],
+    links: &[Option<usize>],
+    base: Style,
+    width_limit: usize,
+    (first, rest): (&[Span<'static>], &[Span<'static>]),
+) -> Vec<Wrapped> {
     let mut lines = Vec::new();
     let mut builder = LineBuilder::new(first, width_limit);
-    for token in tokens(inlines, base) {
+    for token in tokens(inlines, links, base) {
         match token {
             Token::Break => {
                 lines.push(builder.finish());
@@ -132,8 +193,8 @@ pub fn wrap(
                 }
                 if word.width > builder.available {
                     // Longer than a line: cut it.
-                    for (text, style) in word.parts {
-                        for character in text.chars() {
+                    for part in word.parts {
+                        for character in part.text.chars() {
                             let mut buffer = [0; 4];
                             let character_width = width(character.encode_utf8(&mut buffer));
                             if builder.used + character_width > builder.available
@@ -142,16 +203,21 @@ pub fn wrap(
                                 lines.push(builder.finish());
                                 builder = LineBuilder::new(rest, width_limit);
                             }
-                            builder.push(character.to_string(), style, character_width);
+                            let text = character.to_string();
+                            builder.push(text, part.style, character_width, part.link);
                         }
                     }
                 } else {
                     if !builder.is_empty() && word.space_before {
-                        builder.push(" ".to_owned(), base, 1);
+                        let link = builder.open_link().filter(|&link| {
+                            // Same link on both sides: the space is part of it.
+                            word.first_link() == Some(link)
+                        });
+                        builder.push(" ".to_owned(), base, 1, link);
                     }
-                    for (text, style) in word.parts {
-                        let text_width = width(&text);
-                        builder.push(text, style, text_width);
+                    for part in word.parts {
+                        let text_width = width(&part.text);
+                        builder.push(part.text, part.style, text_width, part.link);
                     }
                 }
             }
@@ -164,16 +230,29 @@ pub fn wrap(
 }
 
 /// Preformatted text: line breaks and spaces kept, long lines cut.
+#[cfg(test)]
 pub fn preformatted(
     inlines: &[Inline],
     base: Style,
     width_limit: usize,
     prefix: &[Span<'static>],
 ) -> Vec<Line<'static>> {
+    lines_only(preformatted_linked(inlines, &[], base, width_limit, prefix))
+}
+
+/// [`preformatted`], recording where the links are (as [`wrap_linked`]).
+pub fn preformatted_linked(
+    inlines: &[Inline],
+    links: &[Option<usize>],
+    base: Style,
+    width_limit: usize,
+    prefix: &[Span<'static>],
+) -> Vec<Wrapped> {
     let mut lines = Vec::new();
     let mut builder = LineBuilder::new(prefix, width_limit);
-    for inline in inlines {
+    for (index, inline) in inlines.iter().enumerate() {
         let style = base.patch(inline_style(inline.style, inline.link.is_some()));
+        let link = link_of(links, index);
         for character in inline.text.chars() {
             if character == '\n' {
                 lines.push(builder.finish());
@@ -187,7 +266,7 @@ pub fn preformatted(
                 lines.push(builder.finish());
                 builder = LineBuilder::new(prefix, width_limit);
             }
-            builder.push(character.to_string(), style, character_width);
+            builder.push(character.to_string(), style, character_width, link);
         }
     }
     lines.push(builder.finish());
@@ -291,17 +370,27 @@ fn spans_width(spans: &[Span<'_>]) -> usize {
 struct LineBuilder {
     spans: Vec<Span<'static>>,
     prefix_len: usize,
+    prefix_width: usize,
     used: usize,
     available: usize,
+    links: Vec<LinkSpan>,
+}
+
+/// A column as stored in [`LinkSpan`] (lines are far narrower than 65535).
+fn column(cells: usize) -> u16 {
+    u16::try_from(cells).unwrap_or(u16::MAX)
 }
 
 impl LineBuilder {
     fn new(prefix: &[Span<'static>], width_limit: usize) -> Self {
+        let prefix_width = spans_width(prefix);
         Self {
             spans: prefix.to_vec(),
             prefix_len: prefix.len(),
+            prefix_width,
             used: 0,
-            available: width_limit.saturating_sub(spans_width(prefix)).max(1),
+            available: width_limit.saturating_sub(prefix_width).max(1),
+            links: Vec::new(),
         }
     }
 
@@ -309,7 +398,29 @@ impl LineBuilder {
         self.spans.len() == self.prefix_len
     }
 
-    fn push(&mut self, text: String, style: Style, text_width: usize) {
+    /// Link of the last cell pushed, if any.
+    fn open_link(&self) -> Option<usize> {
+        let end = column(self.prefix_width + self.used);
+        self.links
+            .last()
+            .filter(|last| last.columns.end == end)
+            .map(|last| last.link)
+    }
+
+    fn push(&mut self, text: String, style: Style, text_width: usize, link: Option<usize>) {
+        if let Some(link) = link {
+            let start = column(self.prefix_width + self.used);
+            let end = column(self.prefix_width + self.used + text_width);
+            match self.links.last_mut() {
+                Some(last) if last.link == link && last.columns.end == start => {
+                    last.columns.end = end;
+                }
+                _ => self.links.push(LinkSpan {
+                    columns: start..end,
+                    link,
+                }),
+            }
+        }
         self.used += text_width;
         let has_text = self.spans.len() > self.prefix_len;
         match self.spans.last_mut() {
@@ -320,131 +431,10 @@ impl LineBuilder {
         }
     }
 
-    fn finish(self) -> Line<'static> {
-        Line::from(self.spans)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn plain(text: &str) -> Inline {
-        Inline {
-            text: text.to_owned(),
-            style: TextStyle::default(),
-            link: None,
+    fn finish(self) -> Wrapped {
+        Wrapped {
+            line: Line::from(self.spans),
+            links: self.links,
         }
-    }
-
-    fn texts(lines: &[Line<'_>]) -> Vec<String> {
-        lines.iter().map(ToString::to_string).collect()
-    }
-
-    #[test]
-    fn test_wrap_breaks_between_words() {
-        let lines = wrap(
-            &[plain("the quick brown fox jumps")],
-            Style::new(),
-            10,
-            &[],
-            &[],
-        );
-        assert_eq!(texts(&lines), ["the quick", "brown fox", "jumps"]);
-    }
-
-    #[test]
-    fn test_wrap_keeps_styles_and_joins_words_across_inlines() {
-        let bold = Inline {
-            text: "bold".to_owned(),
-            style: TextStyle {
-                bold: true,
-                ..TextStyle::default()
-            },
-            link: None,
-        };
-        let lines = wrap(
-            &[plain("un"), bold, plain(" end")],
-            Style::new(),
-            20,
-            &[],
-            &[],
-        );
-        assert_eq!(texts(&lines), ["unbold end"]);
-        assert_eq!(lines[0].spans[1].content, "bold");
-        assert_eq!(lines[0].spans[1].style, Style::new().bold());
-    }
-
-    #[test]
-    fn test_wrap_prefixes_breaks_and_long_words() {
-        let lines = wrap(
-            &[plain("• item\nabcdefghijkl")],
-            Style::new(),
-            8,
-            &[Span::raw("> ")],
-            &[Span::raw("  ")],
-        );
-        assert_eq!(texts(&lines), ["> • item", "  abcdef", "  ghijkl"]);
-        assert_eq!(texts(&wrap(&[], Style::new(), 8, &[], &[])), [""]);
-    }
-
-    #[test]
-    fn test_wrap_measures_wide_characters_and_keeps_nbsp() {
-        let lines = wrap(
-            &[plain("日本語 text 10\u{a0}km")],
-            Style::new(),
-            8,
-            &[],
-            &[],
-        );
-        assert_eq!(texts(&lines), ["日本語", "text", "10 km"]);
-    }
-
-    #[test]
-    fn test_preformatted_keeps_spaces_and_cuts() {
-        let lines = preformatted(&[plain("a  b\n\tcdefgh")], Style::new(), 4, &[]);
-        assert_eq!(texts(&lines), ["a  b", " cde", "fgh"]);
-    }
-
-    #[test]
-    fn test_table_columns_fit_and_header_rule() {
-        let rows = vec![
-            TableRow {
-                header: true,
-                cells: vec!["Name".into(), "Role".into()],
-            },
-            TableRow {
-                header: false,
-                cells: vec!["Paul".into(), "Duke of Arrakis".into()],
-            },
-        ];
-        let lines = texts(&table(&rows, 20, &[]));
-        assert_eq!(lines[0], "Name │ Role         ");
-        assert_eq!(lines[1], format!("{}┼{}", "─".repeat(5), "─".repeat(14)));
-        assert_eq!(lines[2], "Paul │ Duke of      ");
-        assert_eq!(lines[3], "     │ Arrakis      ");
-        let narrow = texts(&table(&rows, 6, &[]));
-        assert_eq!(narrow[0], "Name ·");
-    }
-
-    #[test]
-    fn test_inline_styles() {
-        let style = TextStyle {
-            italic: true,
-            strike: true,
-            code: true,
-            superscript: true,
-            ..TextStyle::default()
-        };
-        let mapped = inline_style(style, true);
-        assert_eq!(
-            mapped,
-            Style::new()
-                .italic()
-                .underlined()
-                .crossed_out()
-                .magenta()
-                .dim()
-        );
     }
 }

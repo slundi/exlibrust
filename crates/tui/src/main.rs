@@ -5,6 +5,7 @@ mod bulk_form;
 mod cli;
 mod commands;
 mod completion;
+mod desktop;
 mod form;
 mod input;
 mod keymap;
@@ -33,7 +34,7 @@ use crate::{
     commands::{Output, Status},
     keymap::Keymap,
     theme::Theme,
-    worker::{Message, Worker},
+    worker::{Message, Request, Worker},
 };
 
 /// How long quitting waits for background work (an import) to stop.
@@ -120,6 +121,12 @@ fn start(config: Config, config_path: &Path, keymap: Keymap) -> Result<()> {
     let runtime = tokio::runtime::Runtime::new()?;
     // `ratatui::run` restores the terminal on exit and on panic.
     let result = ratatui::run(|terminal| {
+        // Runs before ratatui's own hook, which restores the terminal.
+        let restore = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            desktop::release_mouse();
+            restore(info);
+        }));
         // Query the graphics protocol before anything else reads stdin.
         let picker = Picker::from_query_stdio().unwrap_or_else(|error| {
             log::warn!("terminal graphics detection failed ({error}), using half blocks");
@@ -128,7 +135,9 @@ fn start(config: Config, config_path: &Path, keymap: Keymap) -> Result<()> {
         log::info!("image protocol: {:?}", picker.protocol_type());
         let size = terminal.size()?;
         app.resize(size.width, size.height);
-        runtime.block_on(event_loop(terminal, app, library, config, picker))
+        let result = runtime.block_on(event_loop(terminal, app, library, config, picker));
+        desktop::set_mouse(terminal.backend_mut(), false)?;
+        result
     });
     runtime.shutdown_timeout(SHUTDOWN_GRACE);
     log::info!("exlibrust stopped");
@@ -145,12 +154,21 @@ async fn event_loop(
     let (sender, mut receiver) = unbounded_channel();
     spawn_input_reader(sender.clone());
     let worker = Worker::new(library, config.import, picker, sender).with_devices(config.devices);
+    let mut mouse = false;
     loop {
         for request in app.take_requests() {
+            if let Request::Copy(text) = &request {
+                // The terminal is written here only, between two draws.
+                desktop::write_osc52(terminal.backend_mut(), text)?;
+            }
             worker.dispatch(request);
         }
         if app.should_quit() {
             return Ok(());
+        }
+        if app.wants_mouse() != mouse {
+            mouse = !mouse;
+            desktop::set_mouse(terminal.backend_mut(), mouse)?;
         }
         terminal.draw(|frame| app.view(frame))?;
         let Some(message) = receiver.recv().await else {

@@ -31,6 +31,8 @@ use ratatui_image::{
 };
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
+use crate::desktop;
+
 /// Runs [`Request`]s in the background.
 pub struct Worker {
     library: Arc<Mutex<Library>>,
@@ -79,6 +81,29 @@ impl Worker {
     /// [`Message::Worker`].
     pub fn dispatch(&self, request: Request) {
         let messages = self.messages.clone();
+        match request {
+            Request::OpenUrl(url) => {
+                tokio::task::spawn_blocking(move || {
+                    if let Err(error) = desktop::open_url(&url) {
+                        log::warn!("cannot open {url}: {error}");
+                        send(
+                            &messages,
+                            Response::Failed(format!("Cannot open {url}: {error}")),
+                        );
+                    }
+                });
+                return;
+            }
+            Request::Copy(text) => {
+                tokio::task::spawn_blocking(move || match desktop::copy(&text) {
+                    Ok(Some(program)) => log::debug!("copied with {program}"),
+                    Ok(None) => log::debug!("no clipboard program: OSC 52 only"),
+                    Err(error) => log::warn!("cannot copy: {error}"),
+                });
+                return;
+            }
+            _ => {}
+        }
         if let Request::Import(paths) = request {
             let root = self.root.clone();
             let options = self.options;

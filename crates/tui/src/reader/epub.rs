@@ -25,6 +25,8 @@ pub(super) enum Target {
     Start,
     End,
     Block(usize),
+    /// First row of a block at the top of the screen (back from a link).
+    Top(usize),
     Anchor(String),
 }
 
@@ -80,6 +82,8 @@ pub struct EpubReader {
     pub(super) search: Option<Search>,
     /// Block marked after a jump to a search result (chapter, block).
     pub(super) highlight: Option<(usize, usize)>,
+    /// Places left by following links (chapter, block), latest last.
+    pub(super) back: Vec<(usize, usize)>,
 }
 
 impl EpubReader {
@@ -115,6 +119,7 @@ impl EpubReader {
             images: HashMap::new(),
             search: None,
             highlight: None,
+            back: Vec::new(),
         };
         reader.common.requests.push(Request::Chapter(chapter));
         reader
@@ -145,7 +150,7 @@ impl EpubReader {
                 (loaded.layout.block_of_row(self.top), within)
             }
             None => match self.target {
-                Target::Block(block) => (block, 0.0),
+                Target::Block(block) | Target::Top(block) => (block, 0.0),
                 _ => (0, 0.0),
             },
         };
@@ -205,6 +210,7 @@ impl EpubReader {
             Target::Start => 0,
             Target::End => layout.page_start(layout.page_count().saturating_sub(1)),
             Target::Block(block) => page_of(*block),
+            Target::Top(block) => layout.row_of_block(*block),
             Target::Anchor(anchor) => loaded.chapter.document.anchor(anchor).map_or(0, page_of),
         }
     }

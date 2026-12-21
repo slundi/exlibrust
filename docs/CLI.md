@@ -81,7 +81,7 @@ The scripts call `exlibrust` for each completion, so they stay correct after upg
 Reading positions and bookmarks are stored in the catalogue. The `[reader]` section of the
 configuration sets the EPUB text column: `max_width` (cells, default 80) and `margin` (cells on each
 side, default 2). `page_separator = true` draws a line (`─────`) where a page ends, seen when
-scrolling line by line.
+scrolling line by line. `mouse = false` leaves the mouse to the terminal (see [Links](#links)).
 
 ### File names
 
@@ -225,10 +225,33 @@ next time the book is opened. `?` shows the keys.
 | `t`                    | Table of contents (`Enter` jumps)                                       |
 | `/` `n` `N`            | Search the book (accents and case ignored), next / previous match       |
 | `m` `b`                | Add a bookmark / list bookmarks (`Enter` jumps, `d` removes)            |
+| `f`                    | Links on screen (`Enter` picks one); a click on a link does the same    |
+| `Ctrl-o` `Alt-←`       | Back to where the last followed link was                                |
 | `+` `-`                | Wider / narrower text column                                            |
 
 Page turns always land on a page start; scrolling shows any line at the top. An image that does not
 fit on the screen while scrolling shows `[image: scroll to see it whole]` until it does.
+
+#### Links
+
+Links are underlined. A click on one (or `f`, then `Enter` when the screen holds several) shows its
+text, where it leads, and what can be done with it:
+
+| Link                               | `o`                            | `c` (or `y`)     |
+| ---------------------------------- | ------------------------------ | ---------------- |
+| Inside the book (notes, contents…) | Go there (`Ctrl-o` comes back) | Copy its text    |
+| Web page or e-mail address         | Open with the default program  | Copy the address |
+| Anything else                      | —                              | Copy the address |
+
+Only `http`, `https` and `mailto` addresses are opened (with `xdg-open`, `open` on macOS,
+`explorer` on Windows): a book is untrusted, so `file:`, `javascript:` and other schemes are never
+handed to the desktop. A copy goes to the clipboard through `wl-copy`, `xclip` or `xsel` (`pbcopy`
+on macOS, `clip` on Windows) when one is installed, and through the terminal (OSC 52) in every
+case, which also reaches the local clipboard over SSH when the terminal allows it.
+
+While an EPUB is open the terminal reports the mouse to exlibrust (clicks and the wheel, which
+scrolls); most terminals still select text with `Shift` held. The library screen and the comic
+reader leave the mouse to the terminal; `[reader] mouse = false` does so in the EPUB reader too.
 
 | Comic key          | Action                                                          |
 | ------------------ | --------------------------------------------------------------- |
@@ -270,7 +293,7 @@ The status line and the `?` help show the keys in use.
 | Screen    | Actions                                                                                                                                                                                                                                                                                          |
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `library` | `quit`, `down`, `up`, `page_down`, `page_up`, `first`, `last`, `open`, `search`, `mark`, `mark_all`, `sort`, `reverse`, `import`, `edit`, `remove`, `check_files`, `write_metadata`, `rename`, `send`, `devices`, `duplicates`, `reload`, `help`                                                 |
-| `epub`    | `close`, `next_page`, `previous_page`, `scroll_down`, `scroll_up`, `next_chapter`, `previous_chapter`, `start`, `end`, `contents`, `search`, `next_match`, `previous_match`, `bookmark`, `bookmarks`, `wider`, `narrower`, `help`                                                                |
+| `epub`    | `close`, `next_page`, `previous_page`, `scroll_down`, `scroll_up`, `next_chapter`, `previous_chapter`, `start`, `end`, `contents`, `search`, `next_match`, `previous_match`, `bookmark`, `bookmarks`, `links`, `back`, `wider`, `narrower`, `help`                                               |
 | `comic`   | `close`, `next_page`, `previous_page`, `page_right`, `page_left` (swapped in manga order), `scroll_down`, `scroll_up`, `scroll_right`, `scroll_left`, `first`, `last`, `go_to`, `fit`, `zoom_in`, `zoom_out`, `zoom_reset`, `spread`, `direction`, `thumbnails`, `bookmark`, `bookmarks`, `help` |
 
 Some keys stay fixed: `Ctrl-c` quits, `Esc` goes back (clears the search or quits in the library,

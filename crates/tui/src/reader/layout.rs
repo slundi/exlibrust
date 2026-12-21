@@ -12,7 +12,8 @@ use ratatui::{
     text::{Line, Span},
 };
 
-use super::wrap::{preformatted, table, width, wrap};
+pub use super::wrap::LinkSpan;
+use super::wrap::{Wrapped, preformatted_linked, table, width, wrap_linked};
 use crate::theme::{Themed, theme};
 
 /// Longest horizontal rule, in cells.
@@ -54,6 +55,18 @@ pub struct Row {
     pub block: usize,
     /// Content.
     pub content: RowContent,
+    /// Cells that belong to links (numbers in [`Layout::links`]).
+    pub links: Vec<LinkSpan>,
+}
+
+/// A link of the chapter: consecutive inlines of one block with the same
+/// target.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Link {
+    /// Target, as written in the chapter (see `exlibrust_core::resolve_link`).
+    pub href: String,
+    /// Text shown, spaces collapsed.
+    pub text: String,
 }
 
 /// A chapter laid out for one geometry.
@@ -65,6 +78,8 @@ pub struct Layout {
     pub rows: Vec<Row>,
     /// First row of each page (never empty).
     pub pages: Vec<usize>,
+    /// Links, in reading order.
+    pub links: Vec<Link>,
 }
 
 impl Layout {
@@ -76,9 +91,11 @@ impl Layout {
         geometry: Geometry,
     ) -> Self {
         let mut paginator = Paginator::new(geometry.height);
+        let mut links = Vec::new();
         let blocks = &document.blocks;
         for (index, block) in blocks.iter().enumerate() {
-            let rows = block_rows(block, image_sizes, geometry);
+            let numbers = collect_links(block, &mut links);
+            let rows = block_rows(block, &numbers, image_sizes, geometry);
             let keep_with_next = matches!(block.kind, BlockKind::Heading(_));
             paginator.place(index, rows, keep_with_next);
             let next = blocks.get(index + 1);
@@ -91,12 +108,23 @@ impl Layout {
             geometry,
             rows,
             pages,
+            links,
         }
     }
 
     /// Number of pages.
     pub fn page_count(&self) -> usize {
         self.pages.len()
+    }
+
+    /// Link under column `column` of row `row`, if any.
+    pub fn link_at(&self, row: usize, column: u16) -> Option<usize> {
+        self.rows
+            .get(row)?
+            .links
+            .iter()
+            .find(|span| span.columns.contains(&column))
+            .map(|span| span.link)
     }
 
     /// Rows of page `page` (empty past the end).
@@ -167,22 +195,68 @@ fn joined(block: &Block, next: &Block) -> bool {
         && matches!(next.kind, BlockKind::ListItem { .. })
 }
 
-/// Rows of one block, not yet paginated.
+/// Adds the links of `block` to `links`; returns the link number of each of
+/// its inlines.
+fn collect_links(block: &Block, links: &mut Vec<Link>) -> Vec<Option<usize>> {
+    let first = links.len();
+    let mut previous: Option<&str> = None;
+    let mut numbers = Vec::with_capacity(block.content.len());
+    for inline in &block.content {
+        let Some(href) = inline.link.as_deref() else {
+            previous = None;
+            numbers.push(None);
+            continue;
+        };
+        if previous != Some(href) {
+            links.push(Link {
+                href: href.to_owned(),
+                text: String::new(),
+            });
+        }
+        previous = Some(href);
+        let number = links.len() - 1;
+        links[number].text.push_str(&inline.text);
+        numbers.push(Some(number));
+    }
+    for link in &mut links[first..] {
+        link.text = link.text.split_whitespace().collect::<Vec<_>>().join(" ");
+    }
+    numbers
+}
+
+/// A row's content and link cells, not yet paginated.
+type Pending = (RowContent, Vec<LinkSpan>);
+
+/// Rows of one block, not yet paginated; `links`: link number of each
+/// inline.
 fn block_rows(
     block: &Block,
+    links: &[Option<usize>],
     image_sizes: &HashMap<String, (u32, u32)>,
     geometry: Geometry,
-) -> Vec<RowContent> {
+) -> Vec<Pending> {
     let column = usize::from(geometry.width);
     let quote: Vec<Span<'static>> = (0..block.quote_depth).map(|_| "│ ".muted()).collect();
-    let text = |lines: Vec<Line<'static>>| lines.into_iter().map(RowContent::Text).collect();
+    let text = |lines: Vec<Wrapped>| {
+        lines
+            .into_iter()
+            .map(|wrapped| (RowContent::Text(wrapped.line), wrapped.links))
+            .collect()
+    };
+    let plain = |lines: Vec<Line<'static>>| {
+        lines
+            .into_iter()
+            .map(|line| (RowContent::Text(line), Vec::new()))
+            .collect()
+    };
+    let content = &block.content;
     match &block.kind {
         BlockKind::Heading(level) => {
             let style = match level {
                 1 | 2 => theme().accent.add_modifier(Modifier::BOLD),
                 _ => Style::new().bold(),
             };
-            text(wrap(&block.content, style, column, &quote, &quote))
+            text(wrap_linked(content, links, style, column, (&quote, &quote)))
         }
         BlockKind::Paragraph => {
             let style = if block.quote_depth > 0 {
@@ -190,7 +264,7 @@ fn block_rows(
             } else {
                 Style::new()
             };
-            text(wrap(&block.content, style, column, &quote, &quote))
+            text(wrap_linked(content, links, style, column, (&quote, &quote)))
         }
         BlockKind::ListItem { marker } => {
             let indent = " ".repeat(2 * usize::from(block.list_depth.saturating_sub(1)));
@@ -204,10 +278,17 @@ fn block_rows(
             }
             let mut rest = quote;
             rest.push(Span::raw(indent + &hanging));
-            text(wrap(&block.content, Style::new(), column, &first, &rest))
+            text(wrap_linked(
+                content,
+                links,
+                Style::new(),
+                column,
+                (&first, &rest),
+            ))
         }
-        BlockKind::Preformatted => text(preformatted(
-            &block.content,
+        BlockKind::Preformatted => text(preformatted_linked(
+            content,
+            links,
             Style::new().magenta(),
             column,
             &quote,
@@ -215,20 +296,20 @@ fn block_rows(
         BlockKind::Rule => {
             let rule = "─".repeat(RULE_WIDTH.min(column));
             let padding = " ".repeat(column.saturating_sub(RULE_WIDTH) / 2);
-            vec![RowContent::Text(Line::from(vec![
-                Span::raw(padding),
-                rule.muted(),
-            ]))]
+            plain(vec![Line::from(vec![Span::raw(padding), rule.muted()])])
         }
-        BlockKind::Table { rows } => text(table(rows, column, &quote)),
+        BlockKind::Table { rows } => plain(table(rows, column, &quote)),
         BlockKind::Image { href, alt } => match image_sizes.get(href) {
             Some(&pixels) => {
                 let size = image_cells(pixels, geometry);
-                let mut rows = vec![RowContent::Image {
-                    href: href.clone(),
-                    size,
-                }];
-                rows.extend((1..size.1).map(|_| RowContent::Covered));
+                let mut rows = vec![(
+                    RowContent::Image {
+                        href: href.clone(),
+                        size,
+                    },
+                    Vec::new(),
+                )];
+                rows.extend((1..size.1).map(|_| (RowContent::Covered, Vec::new())));
                 rows
             }
             None => {
@@ -237,7 +318,7 @@ fn block_rows(
                 } else {
                     format!("[image: {}]", alt.trim())
                 };
-                vec![RowContent::Text(Line::from(label.muted().italic()))]
+                plain(vec![Line::from(label.muted().italic())])
             }
         },
     }
@@ -303,16 +384,17 @@ impl Paginator {
         self.rows.push(Row {
             block,
             content: RowContent::Blank,
+            links: Vec::new(),
         });
         self.used += 1;
     }
 
-    fn place(&mut self, block: usize, contents: Vec<RowContent>, keep_with_next: bool) {
+    fn place(&mut self, block: usize, contents: Vec<Pending>, keep_with_next: bool) {
         if keep_with_next && self.used + contents.len() + 1 > self.height {
             self.new_page();
         }
-        let mut contents = contents.into_iter().peekable();
-        while let Some(content) = contents.next() {
+        let mut contents = contents.into_iter();
+        while let Some((content, links)) = contents.next() {
             let needed = match &content {
                 RowContent::Image { size, .. } => usize::from(size.1),
                 _ => 1,
@@ -321,12 +403,17 @@ impl Paginator {
                 self.new_page();
             }
             let covered = needed - 1;
-            self.rows.push(Row { block, content });
+            self.rows.push(Row {
+                block,
+                content,
+                links,
+            });
             for _ in 0..covered {
-                if let Some(row) = contents.next() {
+                if let Some((content, links)) = contents.next() {
                     self.rows.push(Row {
                         block,
-                        content: row,
+                        content,
+                        links,
                     });
                 }
             }

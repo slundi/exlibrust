@@ -178,6 +178,14 @@ impl App {
         self.should_quit
     }
 
+    /// `true` while the terminal should report the mouse: an EPUB is open
+    /// and `[reader] mouse` is on. Elsewhere the terminal keeps its own text
+    /// selection.
+    pub fn wants_mouse(&self) -> bool {
+        self.reader_options.mouse
+            && matches!(&self.mode, Mode::Reader(reader) if reader.wants_mouse())
+    }
+
     /// Takes the requests queued for the worker.
     pub fn take_requests(&mut self) -> Vec<Request> {
         mem::take(&mut self.requests)
@@ -190,6 +198,12 @@ impl App {
                 self.on_key_event(key);
             }
             Message::Terminal(Event::Resize(columns, rows)) => self.resize(columns, rows),
+            Message::Terminal(Event::Mouse(mouse)) => {
+                if let Mode::Reader(reader) = &mut self.mode {
+                    reader.on_mouse(mouse);
+                    self.requests.extend(reader.take_requests());
+                }
+            }
             Message::Terminal(_) => {}
             Message::InputClosed => self.quit(),
             Message::Worker(response) => self.on_response(response),

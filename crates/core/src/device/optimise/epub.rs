@@ -19,7 +19,9 @@ use super::{
     Preparation, choose,
     image::{process, sniff},
 };
-use crate::{BookFormat, EpubRecord, Error, Limits, Result, archive::Archive};
+use crate::{
+    BookFormat, EpubRecord, Error, Limits, Result, archive::Archive, link::percent_decode,
+};
 
 const MIMETYPE: &str = "mimetype";
 /// Entries processed together (bounds memory for large books).
@@ -272,29 +274,6 @@ pub(super) fn resolve(base: &str, reference: &str) -> Option<String> {
         }
     }
     Some(parts.join("/"))
-}
-
-fn percent_decode(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut decoded = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while index < bytes.len() {
-        let value = (bytes[index] == b'%')
-            .then(|| bytes.get(index + 1..index + 3))
-            .flatten()
-            .and_then(|hex| u8::from_str_radix(std::str::from_utf8(hex).ok()?, 16).ok());
-        match value {
-            Some(value) => {
-                decoded.push(value);
-                index += 3;
-            }
-            None => {
-                decoded.push(bytes[index]);
-                index += 1;
-            }
-        }
-    }
-    String::from_utf8_lossy(&decoded).into_owned()
 }
 
 #[cfg(test)]

@@ -68,6 +68,9 @@ pub const TEMPLATE: &str = r##"# exlibrust configuration. Every key is optional;
 # margin = 2
 # A line where each page ends, seen when scrolling line by line (j k ↑ ↓).
 # page_separator = false
+# Mouse in the EPUB reader: a click on a link offers to open or copy it, the
+# wheel scrolls. Hold Shift to select text with the mouse meanwhile.
+# mouse = true
 
 # E-reader profiles, one table per device. Presets (detected automatically when
 # mounted over USB): kobo, kindle, pocketbook, boox, generic. A table named like a
@@ -281,13 +284,16 @@ impl Config {
             reader.only_keys(
                 reader_table,
                 "reader.",
-                &["max_width", "margin", "page_separator"],
+                &["max_width", "margin", "page_separator", "mouse"],
             )?;
             if let Some(width) = reader.integer::<u16>(reader_table, "max_width", 20)? {
                 config.reader.max_width = width;
             }
             if let Some(separator) = reader.boolean(reader_table, "page_separator")? {
                 config.reader.page_separator = separator;
+            }
+            if let Some(mouse) = reader.boolean(reader_table, "mouse")? {
+                config.reader.mouse = mouse;
             }
             if let Some(margin) = reader.integer::<u16>(reader_table, "margin", 0)? {
                 config.reader.margin = margin;
@@ -316,6 +322,8 @@ pub struct ReaderOptions {
     /// Draws a line where a page ends, so the page breaks show while
     /// scrolling line by line.
     pub page_separator: bool,
+    /// Mouse in the EPUB reader: clicks on links, wheel scrolling.
+    pub mouse: bool,
 }
 
 impl Default for ReaderOptions {
@@ -324,6 +332,7 @@ impl Default for ReaderOptions {
             max_width: 80,
             margin: 2,
             page_separator: false,
+            mouse: true,
         }
     }
 }
@@ -520,6 +529,15 @@ mod tests {
         assert_eq!(config.reader.max_width, 80, "others keep their default");
         let error = Config::parse("[reader]\npage_separator = 1").unwrap_err();
         assert!(error.to_string().contains("page_separator"), "{error}");
+    }
+
+    #[test]
+    fn test_reader_mouse_is_parsed() {
+        assert!(Config::new().unwrap().reader.mouse, "on by default");
+        let config = Config::parse("[reader]\nmouse = false").unwrap();
+        assert!(!config.reader.mouse);
+        let error = Config::parse("[reader]\nmouse = 'no'").unwrap_err();
+        assert!(error.to_string().contains("mouse"), "{error}");
     }
 
     #[test]

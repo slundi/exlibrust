@@ -196,3 +196,57 @@ fn test_empty_document_has_one_empty_page() {
     assert_eq!(layout.first_block(0), 0);
     assert_eq!(layout.page_of_block(3), 0);
 }
+
+#[test]
+fn test_links_are_collected_and_found_under_the_cursor() {
+    let inline = |text: &str, link: Option<&str>| Inline {
+        text: text.to_owned(),
+        style: TextStyle::default(),
+        link: link.map(str::to_owned),
+    };
+    let mut paragraph = block(BlockKind::Paragraph, "");
+    paragraph.content = vec![
+        inline("see the ", None),
+        inline("first  ", Some("#a")),
+        inline("note", Some("#a")),
+        inline(" and ", None),
+        inline("web", Some("https://example.org/")),
+    ];
+    let mut item = block(BlockKind::ListItem { marker: None }, "");
+    item.content = vec![inline("back", Some("#a"))];
+    let mut code = block(BlockKind::Preformatted, "");
+    code.content = vec![inline("src", Some("/c2.xhtml"))];
+    let layout = Layout::new(
+        &document(vec![paragraph, item, code]),
+        &HashMap::new(),
+        GEOMETRY,
+    );
+    let summary: Vec<(&str, &str)> = layout
+        .links
+        .iter()
+        .map(|link| (link.href.as_str(), link.text.as_str()))
+        .collect();
+    assert_eq!(
+        summary,
+        [
+            ("#a", "first note"),
+            ("https://example.org/", "web"),
+            ("#a", "back"),
+            ("/c2.xhtml", "src"),
+        ],
+        "same target in another block: another link"
+    );
+    // "see the first note" / "and web": the link spans the line break.
+    assert_eq!(
+        page_texts(&layout, 0)[..2],
+        ["see the first note", "and web"]
+    );
+    assert_eq!(layout.link_at(0, 3), None, "plain text");
+    assert_eq!(layout.link_at(0, 8), Some(0));
+    assert_eq!(layout.link_at(0, 13), Some(0), "the space inside the link");
+    assert_eq!(layout.link_at(1, 4), Some(1));
+    assert_eq!(layout.link_at(3, 2), Some(2), "after the list indent");
+    assert_eq!(layout.link_at(3, 0), None);
+    assert_eq!(layout.link_at(5, 0), Some(3));
+    assert_eq!(layout.link_at(99, 0), None, "past the end");
+}

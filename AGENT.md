@@ -36,6 +36,7 @@ metadata matching against online databases, and sending books to e-readers with 
 │   │   │   ├── comic_info.rs # (internal) ComicInfo.xml parsing, ReadingDirection
 │   │   │   ├── sort.rs      # natural_cmp ("page2" < "page10")
 │   │   │   ├── isbn.rs      # Isbn: ISBN-10/13 parsing, check digits, conversion
+│   │   │   ├── link.rs      # resolve_link: chapter + fragment, safe web schemes, or nowhere
 │   │   │   ├── metadata.rs  # BookMetadata, Cover, MediaKind
 │   │   │   ├── record.rs    # BookRecord trait, AnyRecord, open() / open_with_limits()
 │   │   │   ├── provider.rs  # SearchQuery, Candidate, Search/Comment/CoverProvider traits
@@ -100,10 +101,12 @@ metadata matching against online databases, and sending books to e-readers with 
 │           │   ├── mod.rs   # Reader (Epub/Comic), overlays, bookmarks list, Outcome
 │           │   ├── epub.rs, epub_keys.rs # EPUB page turns + line scrolling, ToC, search, bookmarks, width
 │           │   ├── comic.rs # page turns (manga order), spreads, fit, zoom, pan, thumbnails
-│           │   ├── layout.rs # Document → rows → pages (images unsplit, headings kept with text)
-│           │   ├── wrap.rs  # word wrap of styled inlines, preformatted text, tables
+│           │   ├── layout.rs # Document → rows → pages (images unsplit, headings kept with text), link cells
+│           │   ├── links.rs # link clicks, links on screen (f), popup: follow / open / copy, back
+│           │   ├── wrap.rs  # word wrap of styled inlines (with link cells), preformatted text, tables
 │           │   ├── view.rs  # reader rendering and popups
 │           │   └── tests/   # reader state and TestBackend rendering tests
+│           ├── desktop.rs   # open URLs (xdg-open…), clipboard programs + OSC 52, mouse reporting
 │           ├── logger.rs    # file logger (the terminal belongs to the UI)
 │           ├── input.rs     # single-line text input (readline keys, horizontal scroll)
 │           ├── completion.rs # path Tab completion for the import dialog

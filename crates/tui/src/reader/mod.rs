@@ -8,13 +8,14 @@ mod comic;
 mod epub;
 mod epub_keys;
 mod layout;
+mod links;
 mod view;
 mod wrap;
 
 use std::{mem, sync::Arc};
 
 use exlibrust_core::{BookId, Bookmark, ReaderOptions};
-use ratatui::crossterm::event::{KeyCode, KeyEvent};
+use ratatui::crossterm::event::{KeyCode, KeyEvent, MouseEvent};
 
 pub use self::{comic::ComicReader, epub::EpubReader};
 use crate::{
@@ -59,6 +60,16 @@ enum Overlay {
     GoTo(Input),
     /// Bookmark list.
     Bookmarks { selected: usize },
+    /// Links on screen (EPUB).
+    Links {
+        links: Vec<links::LinkChoice>,
+        selected: usize,
+    },
+    /// What to do with a link (EPUB).
+    Link {
+        choice: links::LinkChoice,
+        selected: usize,
+    },
     /// Key help.
     Help,
 }
@@ -212,6 +223,18 @@ impl Reader {
             Self::Epub(reader) => reader.on_key(key),
             Self::Comic(reader) => reader.on_key(key),
         }
+    }
+
+    /// Handles a mouse event (EPUB: link clicks and the wheel).
+    pub fn on_mouse(&mut self, mouse: MouseEvent) {
+        if let Self::Epub(reader) = self {
+            reader.on_mouse(mouse);
+        }
+    }
+
+    /// `true` when the reader uses the mouse (the EPUB reader).
+    pub fn wants_mouse(&self) -> bool {
+        matches!(self, Self::Epub(_))
     }
 
     /// Handles a worker answer about the open book. Returns it back when it

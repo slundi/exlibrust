@@ -122,6 +122,10 @@ actions! {
         Bookmark = "bookmark" ["m"],
         /// Bookmark list.
         Bookmarks = "bookmarks" ["b"],
+        /// Links on screen, to follow or copy one.
+        Links = "links" ["f"],
+        /// Back to where a followed link was.
+        Back = "back" ["ctrl-o", "alt-Left"],
         /// Wider text column.
         Wider = "wider" ["+", "="],
         /// Narrower text column.

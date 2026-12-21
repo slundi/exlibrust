@@ -292,7 +292,9 @@ impl ComicReader {
             Overlay::Help
             | Overlay::Toc { .. }
             | Overlay::SearchInput(_)
-            | Overlay::SearchResults { .. } => {}
+            | Overlay::SearchResults { .. }
+            | Overlay::Links { .. }
+            | Overlay::Link { .. } => {}
         }
         Outcome::Stay
     }

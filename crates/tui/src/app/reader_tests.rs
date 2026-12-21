@@ -132,3 +132,70 @@ fn test_reader_options_and_first_size_are_used() {
     assert!(rendered.contains("Loading…"));
     assert_eq!(reader.id(), BookId(1));
 }
+
+#[test]
+fn test_mouse_is_wanted_while_reading_an_epub() {
+    use exlibrust_core::{Block, BlockKind, Inline, TextStyle};
+    use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+
+    let click = |app: &mut App, (column, row): (u16, u16)| {
+        app.on_message(Message::Terminal(Event::Mouse(MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column,
+            row,
+            modifiers: KeyModifiers::NONE,
+        })));
+    };
+    let mut app = loaded();
+    assert!(
+        !app.wants_mouse(),
+        "the library keeps the terminal selection"
+    );
+    click(&mut app, (1, 1));
+    assert!(app.take_requests().is_empty());
+
+    let mut app = reading();
+    assert!(app.wants_mouse());
+    app.on_response(Response::Chapter {
+        book: BookId(1),
+        index: 0,
+        chapter: Box::new(LoadedChapter {
+            document: Document {
+                blocks: vec![Block {
+                    kind: BlockKind::Paragraph,
+                    content: vec![Inline {
+                        text: "website".into(),
+                        style: TextStyle::default(),
+                        link: Some("https://example.org/".into()),
+                    }],
+                    list_depth: 0,
+                    quote_depth: 0,
+                }],
+                ..Document::default()
+            },
+            image_sizes: std::collections::HashMap::new(),
+        }),
+    });
+    let rendered = screen(&app, 100, 30);
+    let (row, line) = rendered
+        .lines()
+        .enumerate()
+        .find(|(_, line)| line.contains("website"))
+        .unwrap();
+    let column = line.find("website").unwrap();
+    click(
+        &mut app,
+        (u16::try_from(column).unwrap(), u16::try_from(row).unwrap()),
+    );
+    press(&mut app, KeyCode::Char('o'));
+    assert_eq!(
+        app.take_requests(),
+        [Request::OpenUrl("https://example.org/".into())]
+    );
+
+    app.set_reader_options(ReaderOptions {
+        mouse: false,
+        ..ReaderOptions::default()
+    });
+    assert!(!app.wants_mouse(), "turned off in the configuration");
+}

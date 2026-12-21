@@ -120,6 +120,12 @@ pub enum Request {
         /// Estimated part read.
         fraction: f32,
     },
+    /// Open a web link (`http`, `https`, `mailto`) with the desktop's
+    /// default program; answers only on failure.
+    OpenUrl(String),
+    /// Copy text with a clipboard program (the event loop also sends it to
+    /// the terminal, OSC 52); answers nothing.
+    Copy(String),
     /// Look for connected e-readers.
     Devices,
     /// Size of a book once prepared for a device.

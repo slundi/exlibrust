@@ -263,9 +263,18 @@ ones; global options go before the sub-command (phase 7).
   - [x] The top row is the position: page turns snap to page starts, scrolling crosses chapters at
         the edges, jumps (progress, contents, bookmarks, search) open on the page holding the target
   - [x] Configurable `scroll_down` / `scroll_up` actions; images cut by the screen show a placeholder
-- [ ] Known gaps: links are styled but cannot be followed; search matches are not highlighted inside
-      the line (the block is marked); SVG images show their alt text; CSS is ignored; the reader width
-      set with `+`/`-` is not saved
+- [x] Links: a click on a link (or `f`, the links on screen) opens a popup to follow or open it, or
+      copy it
+  - [x] `resolve_link` in core: chapter + fragment (percent-encoding ignored), web (`http`, `https`,
+        `mailto` only: a book is untrusted), or nowhere
+  - [x] Follow inside the book, back with `Ctrl-o` / `Alt-←` (32 places); web links opened with
+        `xdg-open` / `open` / `explorer`; copies through `wl-copy` / `xclip` / `xsel` / `pbcopy` /
+        `clip` and OSC 52
+  - [x] Mouse reported only while an EPUB is open (clicks, wheel scrolls), `[reader] mouse`
+- [ ] Known gaps: search matches are not highlighted inside the line (the block is marked); SVG
+      images show their alt text; CSS is ignored; the reader width set with `+`/`-` is not saved;
+      links on images (`<a><img></a>`) cannot be clicked; OSC 52 is not passed through tmux; the
+      list of links (`f`) does not take clicks
 
 ## 5 Online metadata (`exlibrust-core`)
 

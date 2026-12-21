@@ -34,6 +34,7 @@ pub mod format;
 pub mod isbn;
 pub mod library;
 pub mod limits;
+pub mod link;
 pub mod metadata;
 pub mod provider;
 pub mod record;
@@ -61,6 +62,7 @@ pub use library::{
     Progress, Quality, QualityReason, RemoveFiles, RenameOptions, SendOutcome, SortKey,
 };
 pub use limits::Limits;
+pub use link::{LinkTarget, resolve_link};
 pub use metadata::{BookMetadata, Cover, MediaKind};
 pub use provider::{Candidate, CommentProvider, CoverProvider, SearchProvider, SearchQuery};
 pub use record::{AnyRecord, BookRecord, open, open_with_limits};

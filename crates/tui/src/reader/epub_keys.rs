@@ -1,5 +1,5 @@
 //! EPUB reader keys: page turns, chapters, table of contents, search,
-//! bookmarks and text width.
+//! bookmarks, links and text width.
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
@@ -36,6 +36,8 @@ impl EpubReader {
                     self.go_to(chapter, Target::Block(block));
                 }
             }
+            Overlay::Links { links, selected } => self.on_links_key(links, selected, key),
+            Overlay::Link { choice, selected } => self.on_link_key(choice, selected, key),
             Overlay::GoTo(_) => {}
         }
         Outcome::Stay
@@ -91,6 +93,8 @@ impl EpubReader {
                 let hint = self.common.keymap.epub.first(EpubAction::Bookmark);
                 self.common.open_bookmarks(hint);
             }
+            EpubAction::Links => self.show_links(),
+            EpubAction::Back => self.back(),
             EpubAction::Wider => {
                 self.options.max_width = self.options.max_width.saturating_add(WIDTH_STEP);
                 self.relayout();

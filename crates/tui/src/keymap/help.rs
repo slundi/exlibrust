@@ -99,6 +99,11 @@ pub const EPUB_HELP: &[HelpEntry<EpubAction>] = {
             &[Do::Bookmark, Do::Bookmarks],
             "add bookmark / bookmarks (d removes)",
         ),
+        entry(
+            &[Do::Links],
+            "links on screen: open or copy one (or click it)",
+        ),
+        entry(&[Do::Back], "back from a followed link"),
         entry(&[Do::Wider, Do::Narrower], "wider / narrower text"),
         entry(&[Do::Help], "this help"),
         HelpEntry {

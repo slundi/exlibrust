@@ -212,3 +212,5 @@ mod comic;
 mod epub;
 mod keymap;
 mod layout;
+mod links;
+mod wrap;

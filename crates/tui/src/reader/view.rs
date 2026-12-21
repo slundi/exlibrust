@@ -1,6 +1,7 @@
 //! Rendering of the readers: text column or page picture, title and status
 //! lines, thumbnail strip and popups.
 
+use exlibrust_core::LinkTarget;
 use ratatui::{
     Frame,
     layout::{Constraint, Flex, Layout, Rect},
@@ -15,6 +16,7 @@ use super::{
     comic::{ComicReader, SLOT_COLUMNS, STRIP_ROWS},
     epub::{EpubReader, ImageState, Shown},
     layout::RowContent,
+    links::{Areas, LinkChoice, link_popup_area},
 };
 use crate::{
     app::{
@@ -28,6 +30,7 @@ use crate::{
 
 const LIST_HINTS: &[(&str, &str)] = &[("Enter", "go"), ("Esc", "close")];
 const BOOKMARK_HINTS: &[(&str, &str)] = &[("Enter", "go"), ("d", "remove"), ("Esc", "close")];
+const LINK_HINTS: &[(&str, &str)] = &[("Enter", "choose"), ("Esc", "close")];
 
 impl Reader {
     /// Renders the reader over the whole frame.
@@ -41,12 +44,12 @@ impl Reader {
 
 impl EpubReader {
     fn render(&self, frame: &mut Frame) {
-        let [title, body, status] = Layout::vertical([
-            Constraint::Length(1),
-            Constraint::Fill(1),
-            Constraint::Length(1),
-        ])
-        .areas(frame.area());
+        let Areas {
+            title,
+            body,
+            status,
+            column,
+        } = self.areas(frame.area());
         let chapter_title = self.chapter_title(self.chapter);
         frame.render_widget(
             Paragraph::new(Line::from(vec![
@@ -55,10 +58,6 @@ impl EpubReader {
             ])),
             title,
         );
-        let geometry = self.geometry();
-        let [column] = Layout::horizontal([Constraint::Length(geometry.width)])
-            .flex(Flex::Center)
-            .areas(body);
         match &self.loaded {
             None => frame.render_widget(Paragraph::new("Loading…".muted()).centered(), column),
             Some(_) => {
@@ -181,6 +180,19 @@ impl EpubReader {
             Overlay::Bookmarks { selected } => {
                 render_bookmarks(frame, area, &self.common, *selected);
             }
+            Overlay::Links { links, selected } => {
+                let items = links
+                    .iter()
+                    .map(|choice| {
+                        Line::from(vec![
+                            format!("{} ", link_text(choice)).into(),
+                            self.destination(choice).muted(),
+                        ])
+                    })
+                    .collect();
+                render_list(frame, area, " Links ", items, *selected, LIST_HINTS);
+            }
+            Overlay::Link { choice, selected } => self.render_link(frame, area, choice, *selected),
             Overlay::Help => render_help(
                 frame,
                 area,
@@ -188,6 +200,48 @@ impl EpubReader {
             ),
             Overlay::None | Overlay::GoTo(_) => {}
         }
+    }
+
+    /// Where a link leads, in words.
+    fn destination(&self, choice: &LinkChoice) -> String {
+        match &choice.target {
+            LinkTarget::Chapter { index, .. } => format!("→ {}", self.chapter_title(*index)),
+            LinkTarget::Web(url) => url.clone(),
+            LinkTarget::Other => format!("{} (cannot be opened)", choice.href),
+        }
+    }
+
+    /// The link popup: text, destination, then one row per choice (rows
+    /// matched by clicks, see `links::link_popup_area`).
+    fn render_link(&self, frame: &mut Frame, body: Rect, choice: &LinkChoice, selected: usize) {
+        let inner = open_popup(frame, link_popup_area(body, choice), " Link ");
+        let mut lines = vec![
+            Line::from(link_text(choice).bold()),
+            Line::from(self.destination(choice).muted()),
+            Line::default(),
+        ];
+        for (index, action) in choice.actions().iter().enumerate() {
+            let line = Line::from(vec![
+                format!(" {} ", action.key()).bold().accent(),
+                format!(" {} ", action.label()).into(),
+            ]);
+            lines.push(if index == selected {
+                line.style(theme().selection)
+            } else {
+                line
+            });
+        }
+        lines.push(key_hints(LINK_HINTS));
+        frame.render_widget(Paragraph::new(lines), inner);
+    }
+}
+
+/// Text of a link, or a stand-in when it has none.
+fn link_text(choice: &LinkChoice) -> String {
+    if choice.text.is_empty() {
+        "(link without text)".to_owned()
+    } else {
+        choice.text.clone()
     }
 }
 
