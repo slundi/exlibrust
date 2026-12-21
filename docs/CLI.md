@@ -77,11 +77,20 @@ The scripts call `exlibrust` for each completion, so they stay correct after upg
 | Library       | `~/.local/share/exlibrust/library`       | `[library] path` in the configuration           |
 | Log           | `~/.local/state/exlibrust/exlibrust.log` | the cache folder on macOS / Windows             |
 | Catalogue     | `<library>/.exlibrust/library.db`        | SQLite; cover thumbnails in `.exlibrust/covers` |
+| Online cache  | `~/.cache/exlibrust/http`                | metadata provider answers, one folder each      |
 
 Reading positions and bookmarks are stored in the catalogue. The `[reader]` section of the
 configuration sets the EPUB text column: `max_width` (cells, default 80) and `margin` (cells on each
 side, default 2). `page_separator = true` draws a line (`─────`) where a page ends, seen when
 scrolling line by line. `mouse = false` leaves the mouse to the terminal (see [Links](#links)).
+
+The `[online]` section sets how metadata is downloaded: `timeout` (seconds per request, default 30),
+`retries` (further attempts after a rate limit or a server error, default 3, waiting 1 s, 2 s, 4 s…
+or what the provider asks, up to a minute) and `cache_days` (days an answer is reused before the
+provider is asked again, default 30). When a provider cannot be reached, an older cached answer is
+used; `offline = true` never goes online. Each provider is also asked at its own pace, whatever the
+settings. The cache files are named by a hash of the request, so API keys never reach the disk;
+deleting the folder is safe.
 
 ### File names
 

@@ -278,9 +278,21 @@ ones; global options go before the sub-command (phase 7).
 
 ## 5 Online metadata (`exlibrust-core`)
 
-- [ ] Shared `reqwest` client: `exlibrust/<version>` user agent, timeouts, retry with backoff on 429/5xx,
+- [x] Shared `reqwest` client: `exlibrust/<version>` user agent, timeouts, retry with backoff on 429/5xx,
       per-provider rate limiting
-- [ ] On-disk response cache with TTL (stay within quotas, work offline)
+  - [x] `http::HttpClient` (cheap clone, one connection pool); `HttpRequest` GET / POST, query
+        encoding, only `http` / `https`; the query string and header values never appear in errors,
+        logs or `Debug` (API keys)
+  - [x] Retries on 429, 5xx and network failures: backoff doubling from 1 s up to 1 min, or the
+        `Retry-After` seconds (not retried beyond the minute); other statuses (404…) returned as is
+  - [x] `Service { name, interval }` per provider; a 429 holds back every queued request to it
+  - [x] Answers capped at 16 MiB (untrusted input); `[online]` timeout, retries, cache_days, offline
+- [x] On-disk response cache with TTL (stay within quotas, work offline)
+  - [x] `http::ResponseCache` in `~/.cache/exlibrust/http/<provider>/<hash>`, the hash of method,
+        address, headers and body; atomic writes; corrupt entries are misses; 2xx answers only
+  - [x] Fresh for 30 days (`cache_days`); older answers used when the provider fails or offline
+  - [x] `ResponseCache::prune` (old, corrupt and abandoned files); not called yet: wire it with the
+        "fetch metadata" action
 - [ ] Providers (enum dispatch, selected by `MediaKind`)
   - [ ] OpenLibrary — books; ISBN + search + covers; no key
   - [ ] Google Books — books; key optional

@@ -40,10 +40,17 @@ metadata matching against online databases, and sending books to e-readers with 
 │   │   │   ├── metadata.rs  # BookMetadata, Cover, MediaKind
 │   │   │   ├── record.rs    # BookRecord trait, AnyRecord, open() / open_with_limits()
 │   │   │   ├── provider.rs  # SearchQuery, Candidate, Search/Comment/CoverProvider traits
+│   │   │   ├── http/        # shared HTTP client of the providers (reqwest; needs a tokio runtime)
+│   │   │   │   ├── mod.rs   # HttpClient (send: cache → rate limit → retries/backoff), HttpOptions, USER_AGENT
+│   │   │   │   ├── request.rs # Service (name + interval), HttpRequest (keys hidden in Debug), HttpResponse, Origin
+│   │   │   │   ├── limit.rs # per-provider RateLimiter (spacing, hold on 429 / Retry-After)
+│   │   │   │   ├── cache.rs # ResponseCache: <provider>/<hash> files, TTL, stale fallback, prune
+│   │   │   │   └── tests.rs # client tests against a scripted local HTTP server (std TcpListener)
 │   │   │   ├── config/      # Config: TOML file (toml-span), default dirs (etcetera)
-│   │   │   │   ├── mod.rs   # sections, template, load / write_default, expand_home
+│   │   │   │   ├── mod.rs   # sections, template, load / write_default, expand_home, http_cache_path
 │   │   │   │   ├── keys.rs  # [keys.<screen>]: KeyChord syntax, KeyBinding with its line:column
 │   │   │   │   ├── colours.rs # [colours]: Colour (names, #rrggbb, index), Colours roles
+│   │   │   │   ├── online.rs # [online]: timeout, retries, cache_days, offline → HttpOptions
 │   │   │   │   └── fields.rs # span-located typed accessors (line:column errors)
 │   │   │   ├── device/      # e-readers: profiles, detection, preparation, copy
 │   │   │   │   ├── mod.rs   # SendProgress, copy_to_device (temp file + rename, DeviceFull)

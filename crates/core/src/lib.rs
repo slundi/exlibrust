@@ -17,6 +17,8 @@
 //!   with [`Library::write_metadata_to_file`];
 //! - [`device`] finds mounted e-readers, and [`Library::send_to_device`]
 //!   prepares (format, images) and copies books to them;
+//! - [`http`] is the HTTP client of the online metadata providers (retries,
+//!   rate limits, on-disk cache);
 //! - [`Config`] loads the user configuration.
 #![warn(missing_docs)]
 
@@ -31,6 +33,7 @@ pub mod epub_content;
 mod epub_write;
 pub mod error;
 pub mod format;
+pub mod http;
 pub mod isbn;
 pub mod library;
 pub mod limits;
@@ -53,6 +56,7 @@ pub use epub_content::{Chapter, SearchHit, TocEntry, reading_fraction};
 pub use epub_write::write_epub_metadata;
 pub use error::{Error, Result};
 pub use format::BookFormat;
+pub use http::{HttpClient, HttpOptions};
 pub use isbn::Isbn;
 pub use library::{
     Book, BookFile, BookId, BookQuery, BookSummary, Bookmark, BookmarkId, BulkEdit, BulkEditReport,

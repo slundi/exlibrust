@@ -26,6 +26,22 @@ pub enum Error {
         message: String,
     },
 
+    /// An HTTP request to an online provider failed: network error, timeout,
+    /// error status after the retries, or an oversized answer.
+    #[error("{provider}: {message}")]
+    Http {
+        /// Name of the provider (e.g. `"openlibrary"`).
+        provider: &'static str,
+        /// Last HTTP status received, `None` when no answer came.
+        status: Option<u16>,
+        /// Human-readable cause.
+        message: String,
+    },
+
+    /// Offline mode is on and the cache holds no answer for the request.
+    #[error("{0}: offline, and no cached answer")]
+    Offline(&'static str),
+
     /// The file could not be parsed (corrupt archive, invalid EPUB, encrypted
     /// entry…). `message` comes from the underlying reader.
     #[error("malformed {}: {message}", path.display())]
@@ -201,6 +217,23 @@ mod tests {
         assert_eq!(
             Error::MetadataNotWritable(PathBuf::from("a.cbz")).to_string(),
             "a.cbz: metadata can only be written into EPUB files"
+        );
+    }
+
+    #[test]
+    fn test_display_http_errors_name_the_provider() {
+        let error = Error::Http {
+            provider: "jikan",
+            status: Some(503),
+            message: "HTTP 503 Service Unavailable after 4 attempts".into(),
+        };
+        assert_eq!(
+            error.to_string(),
+            "jikan: HTTP 503 Service Unavailable after 4 attempts"
+        );
+        assert_eq!(
+            Error::Offline("anilist").to_string(),
+            "anilist: offline, and no cached answer"
         );
     }
 
