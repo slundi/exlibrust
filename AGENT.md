@@ -56,6 +56,7 @@ metadata matching against online databases, and sending books to e-readers with 
 │   │   │       ├── store.rs # row ↔ Book mapping, metadata writes, FTS sync
 │   │   │       ├── import.rs # scan (walkdir) → parallel extract (rayon) → save, duplicates
 │   │   │       ├── edit.rs  # set_metadata / merge_metadata / set_locked (FieldSet locks)
+│   │   │       ├── bulk.rs  # bulk_edit: BulkEdit (Edit keep/set/clear, tags, renumbering) on many books
 │   │   │       ├── files.rs # renames on metadata edits, undo, pruning, check_files, relocate_missing
 │   │   │       ├── pattern.rs # rename Pattern (`<field>`, `[…]` optional groups, `/`), Placeholder
 │   │   │       ├── rename.rs # plan_renames (dry run) / rename_files, numbered suffixes, set_pattern

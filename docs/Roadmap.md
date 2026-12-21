@@ -129,8 +129,12 @@ ones; global options go before the sub-command (phase 7).
       and `Library::rename_files` (undo on failure, empty folders pruned); replaces the fixed managed
       layout for imports and edits; the pattern is stored in the library so every connection uses it;
       referenced files move under a chosen folder on request (`RenameOptions::referenced_root`)
-- [ ] Bulk edit in core: apply the same partial edit (authors, series, language, publisher, tags…)
-      to many books in one transaction, locking the edited fields
+- [x] Bulk edit in core (`Library::bulk_edit`, `BulkEdit`): the same partial edit applied to many
+      books in one transaction, locking the edited fields on every book; authors, series, language,
+      publisher and year are kept, set or cleared (`Edit`); tags replaced, removed or added (case
+      ignored); series renumbered from a start value in the order the books are given; only books
+      whose values change are written; managed copies renamed after the pattern in the same
+      transaction (moved back on failure)
 - [ ] Duplicate finder over the whole library (import only checks each new file): books grouped
       without comparing every pair
   - [ ] Exact copies: same stored XXH3-128 hash (`GROUP BY hash`); for a folder that is not imported,

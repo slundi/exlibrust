@@ -7,6 +7,7 @@
 //!   library's [`Pattern`] (by default
 //!   `<author>/[<saga>/][<number> - ]<title>[ (<year>)]`).
 
+mod bulk;
 mod devices;
 mod edit;
 mod fields;
@@ -28,6 +29,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+pub use bulk::{BulkEdit, BulkEditReport, Edit};
 pub use devices::{DeviceCopy, SendOutcome};
 pub use fields::FieldSet;
 use files::{remove_empty_parents, remove_if_exists};

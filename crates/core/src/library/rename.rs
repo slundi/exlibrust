@@ -46,7 +46,7 @@ pub(crate) struct Planned {
     file_id: i64,
     /// New value of `files.path` (relative for library copies).
     stored: String,
-    rename: FileRename,
+    pub(crate) rename: FileRename,
 }
 
 impl Library {
