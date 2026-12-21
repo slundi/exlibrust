@@ -79,6 +79,15 @@ const MIGRATIONS: &[&str] = &[
         title, authors, series, tags, synopsis,
         tokenize = 'unicode61 remove_diacritics 2'
     );
+
+    -- Pairs the user dismissed in the duplicate finder (book_a < book_b).
+    CREATE TABLE not_duplicates (
+        book_a INTEGER NOT NULL REFERENCES books (id) ON DELETE CASCADE,
+        book_b INTEGER NOT NULL REFERENCES books (id) ON DELETE CASCADE,
+        PRIMARY KEY (book_a, book_b),
+        CHECK (book_a < book_b)
+    ) STRICT, WITHOUT ROWID;
+    CREATE INDEX not_duplicates_b ON not_duplicates (book_b);
     ",
     // 2: reading progress and bookmarks (phase 4).
     r"

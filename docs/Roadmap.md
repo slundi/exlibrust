@@ -135,24 +135,32 @@ ones; global options go before the sub-command (phase 7).
       ignored); series renumbered from a start value in the order the books are given; only books
       whose values change are written; managed copies renamed after the pattern in the same
       transaction (moved back on failure)
-- [ ] Duplicate finder over the whole library (import only checks each new file): books grouped
-      without comparing every pair
-  - [ ] Exact copies: same stored XXH3-128 hash (`GROUP BY hash`); for a folder that is not imported,
+- [x] Duplicate finder over the whole library (import only checks each new file): books grouped
+      without comparing every pair (`Library::find_duplicates`: keys from SQL, joined with union-find)
+  - [x] Exact copies: same stored XXH3-128 hash (`GROUP BY hash`); for a folder that is not imported,
         compare sizes with the library first and hash only the files whose size matches
-  - [ ] Likely duplicates: same ISBN, or same normalized title + first author + volume number +
+        (`Library::existing_copies`: copies, new files, failures)
+  - [x] Likely duplicates: same ISBN, or same normalized title + first author + volume number +
         language (comic volumes and translations are not duplicates); an ISBN shared by books with
         different volume numbers or page counts lowers the confidence (reused or wrong GITNs)
-  - [ ] Confidence score per group (exact copy > same content > same metadata) kept separate from a
+        (`Confidence::Doubtful`); languages compared by primary subtag (`en-GB` = `en`)
+  - [x] Confidence score per group (exact copy > same content > same metadata) kept separate from a
         quality score per copy, shown with its reasons: metadata completeness (locked / edited fields
         weigh more), cover present and its resolution, median comic page resolution (not file size),
         format (EPUB 3 over EPUB 2, CBZ over CBR), table of contents, chapters that fail to parse,
-        missing file, reading progress or bookmarks
-  - [ ] Merge a group: keep the chosen copy, fill its missing metadata from the others
+        missing file, reading progress or bookmarks (`Confidence`: exact copy > same ISBN > same metadata >
+        doubtful, the strongest link level that still connects the whole group; `Quality` = sum of
+        `QualityReason::points`; comic resolution from 5 sampled pages; best copy first, oldest on a tie)
+  - [x] Merge a group: keep the chosen copy, fill its missing metadata from the others
         (`fill_missing_from`), move reading progress, bookmarks and device copies, then remove the
         others (keeping or deleting their files) or attach them as another format of the same book;
-        dry run first, never automatic
-  - [ ] "Not duplicates" list: dismissed pairs are stored (table in the initial schema while it is
-        unreleased) and never shown again
+        dry run first, never automatic (`Library::plan_merge` runs the merge in a rolled-back transaction;
+        `Library::merge_books`: locks of filled fields come along, the most recent reading position
+        when the kept book has none, cover thumbnail moved, managed copies renamed after the pattern,
+        attaching a format the book already has is refused with `Error::FormatConflict`)
+  - [x] "Not duplicates" list: dismissed pairs are stored (table in the initial schema while it is
+        unreleased) and never shown again (`not_duplicates`; `Library::dismiss_duplicates` /
+        `undismiss_duplicates`; a third book linked to both still shows them in one group)
 - [ ] Content signatures for the duplicate finder, computed at import off the UI thread and stored in
       the catalogue
   - [ ] Text: whole book through the `Document` model (independent of how chapters are split),
@@ -166,7 +174,11 @@ ones; global options go before the sub-command (phase 7).
 - [ ] Known gaps: comics (`ComicInfo.xml`) are not written; an ISBN used as the package's
       unique identifier cannot be removed, only replaced; a rename never takes a path another file
       leaves in the same run (swaps and chains get a numbered suffix, fixed by the next rename);
-      `<number>` is not zero-padded; no front-end calls `rename_files` yet (TUI bulk rename, phase 3)
+      `<number>` is not zero-padded; no front-end calls `rename_files` yet (TUI bulk rename, phase 3);
+      "same content" confidence waits for content signatures; a merge renames the kept copy before
+      the other files are deleted, so it may keep a numbered suffix (fixed by the next rename); a
+      removed book's device copy on a device that already holds the kept book is forgotten, its file
+      stays on the device
 
 ## 3 TUI: library browser (`exlibrust-tui`)
 

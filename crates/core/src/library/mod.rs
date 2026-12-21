@@ -1,4 +1,5 @@
-//! Local book library: SQLite catalogue, import, search and metadata edits.
+//! Local book library: SQLite catalogue, import, search, metadata edits and
+//! the duplicate finder.
 //!
 //! A library is a folder:
 //! - `.exlibrust/library.db`: the catalogue (SQLite, WAL);
@@ -9,6 +10,7 @@
 
 mod bulk;
 mod devices;
+mod duplicates;
 mod edit;
 mod fields;
 mod files;
@@ -31,6 +33,10 @@ use std::{
 
 pub use bulk::{BulkEdit, BulkEditReport, Edit};
 pub use devices::{DeviceCopy, SendOutcome};
+pub use duplicates::{
+    Confidence, CopyCheck, DuplicateCopy, DuplicateGroup, MergeOthers, MergePlan, Quality,
+    QualityReason,
+};
 pub use fields::FieldSet;
 use files::{remove_empty_parents, remove_if_exists};
 pub use import::{
@@ -404,11 +410,13 @@ impl Library {
     }
 
     fn cover_file(&self, id: BookId) -> PathBuf {
-        self.root
-            .join(DATA_DIR)
-            .join(COVERS)
-            .join(format!("{id}.jpg"))
+        cover_file(&self.root, id)
     }
+}
+
+/// Cached cover thumbnail of a book in the library at `root`.
+fn cover_file(root: &Path, id: BookId) -> PathBuf {
+    root.join(DATA_DIR).join(COVERS).join(format!("{id}.jpg"))
 }
 
 impl fmt::Debug for Library {

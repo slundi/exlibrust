@@ -128,6 +128,15 @@ pub enum Error {
     #[error("invalid rename pattern: {0}")]
     InvalidPattern(String),
 
+    /// Merging would give a book two files of the same format.
+    #[error("book {book} already has a file in {format} format")]
+    FormatConflict {
+        /// Book receiving the files.
+        book: i64,
+        /// Format held twice (file extension).
+        format: &'static str,
+    },
+
     /// Metadata can only be written into EPUB files.
     #[error("{}: metadata can only be written into EPUB files", .0.display())]
     MetadataNotWritable(PathBuf),
@@ -200,6 +209,18 @@ mod tests {
         assert_eq!(
             Error::InvalidPattern("column 1: unclosed `<`".into()).to_string(),
             "invalid rename pattern: column 1: unclosed `<`"
+        );
+    }
+
+    #[test]
+    fn test_display_format_conflict_names_book_and_format() {
+        let error = Error::FormatConflict {
+            book: 7,
+            format: "epub",
+        };
+        assert_eq!(
+            error.to_string(),
+            "book 7 already has a file in epub format"
         );
     }
 

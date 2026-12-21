@@ -54,6 +54,12 @@ impl FieldSet {
         Self(self.0 & !other.0)
     }
 
+    /// Fields in both `self` and `other`.
+    #[must_use]
+    pub const fn intersection(self, other: Self) -> Self {
+        Self(self.0 & other.0)
+    }
+
     /// Raw bits, as stored in the database.
     #[must_use]
     pub const fn bits(self) -> u16 {
@@ -145,6 +151,16 @@ mod tests {
             FieldSet::TITLE | FieldSet::SERIES | FieldSet::TAGS
         );
         assert_eq!(FieldSet::changed(&old, &old), FieldSet::EMPTY);
+    }
+
+    #[test]
+    fn test_intersection_keeps_common_fields() {
+        let set = FieldSet::TITLE | FieldSet::TAGS;
+        assert_eq!(
+            set.intersection(FieldSet::TAGS | FieldSet::YEAR),
+            FieldSet::TAGS
+        );
+        assert!(set.intersection(FieldSet::ISBN).is_empty());
     }
 
     #[test]
