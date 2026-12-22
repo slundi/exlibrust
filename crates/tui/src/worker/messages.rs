@@ -243,10 +243,20 @@ pub enum Request {
         id: BookId,
         /// Metadata from the match.
         metadata: Box<BookMetadata>,
+        /// Candidate whose cover replaces the book's thumbnail too (asked
+        /// online, off the library thread).
+        cover: Option<Box<Candidate>>,
     },
     /// Fill many books from certain matches (same ISBN, or title and
     /// authors), leaving the others alone.
     FetchMany(Vec<BookId>),
+    /// Replace the book's cover thumbnail with the candidate's cover.
+    ApplyCover {
+        /// Book.
+        id: BookId,
+        /// Candidate with a cover URL.
+        candidate: Box<Candidate>,
+    },
 }
 
 /// Candidates found for one book.
@@ -256,6 +266,8 @@ pub struct Candidates {
     pub id: BookId,
     /// What was searched: the book's metadata, kind and volume.
     pub target: MatchTarget,
+    /// The book has a cover thumbnail.
+    pub has_cover: bool,
     /// Fields the user locked.
     pub locked: FieldSet,
     /// Candidates, best first.
@@ -275,6 +287,8 @@ pub struct FetchCounts {
     pub unchanged: usize,
     /// Books without a certain match, left for the picker.
     pub unsure: usize,
+    /// Covers added to books that had none.
+    pub covers: usize,
     /// Books no provider could be asked about (details in the log).
     pub failed: usize,
 }
@@ -581,6 +595,9 @@ pub enum Response {
         id: BookId,
         /// Fields that changed.
         changed: FieldSet,
+        /// The cover asked for: `None` when none was, otherwise whether it
+        /// was applied or why not.
+        cover: Option<Result<(), String>>,
     },
     /// Progress of [`Request::FetchMany`].
     FetchProgress {
@@ -591,6 +608,11 @@ pub enum Response {
     },
     /// [`Request::FetchMany`] finished.
     FetchedMany(FetchCounts),
+    /// Answer to [`Request::ApplyCover`].
+    CoverApplied {
+        /// Book.
+        id: BookId,
+    },
     /// A request failed.
     Failed(String),
 }

@@ -1,4 +1,5 @@
-//! [`combine`]: the metadata to apply once a candidate is chosen.
+//! [`combine`]: the metadata to apply once a candidate is chosen, and
+//! [`cover_source`]: the candidate whose cover goes with it.
 
 use super::{MatchTarget, Scored, plain_synopsis, score::agree};
 use crate::{BookMetadata, Candidate};
@@ -46,13 +47,7 @@ use crate::{BookMetadata, Candidate};
 #[must_use]
 pub fn combine(target: &MatchTarget, ranked: &[Scored], chosen: &Scored) -> BookMetadata {
     let mut merged = own_metadata(target, &chosen.candidate);
-    let mut others: Vec<&Scored> = ranked
-        .iter()
-        .filter(|other| !std::ptr::eq(*other, chosen))
-        .filter(|other| agree(target, &chosen.candidate, &other.candidate))
-        .collect();
-    others.sort_by_key(|other| other.priority);
-    for other in others {
+    for other in agreeing(target, ranked, chosen) {
         merged.fill_missing_from(own_metadata(target, &other.candidate));
     }
     if target.metadata.isbn.is_some() {
@@ -60,6 +55,56 @@ pub fn combine(target: &MatchTarget, ranked: &[Scored], chosen: &Scored) -> Book
     }
     merged.synopsis = merged.synopsis.as_deref().and_then(plain_synopsis);
     merged
+}
+
+/// The candidate whose cover goes with the `chosen` one (one of `ranked`):
+/// itself when it has a cover, otherwise the first of the candidates that
+/// describe the same book, in provider priority order, that has one.
+///
+/// # Examples
+///
+/// ```
+/// use exlibrust_core::{BookMetadata, Candidate, MediaKind};
+/// use exlibrust_core::matching::{MatchTarget, cover_source, rank};
+///
+/// let local = BookMetadata { title: Some("Berserk".into()), ..Default::default() };
+/// let target = MatchTarget::new(local, MediaKind::Manga, None);
+/// let candidate = |provider, cover_url: Option<&str>| Candidate {
+///     provider,
+///     provider_id: "2".into(),
+///     metadata: BookMetadata { series: Some("Berserk".into()), ..Default::default() },
+///     cover_url: cover_url.map(str::to_owned),
+/// };
+/// let ranked = rank(&target, [candidate("anilist", None), candidate("jikan", Some("https://…"))]);
+/// let source = cover_source(&target, &ranked, &ranked[0]).unwrap();
+/// assert_eq!(source.provider, "jikan");
+/// ```
+#[must_use]
+pub fn cover_source<'ranked>(
+    target: &MatchTarget,
+    ranked: &'ranked [Scored],
+    chosen: &'ranked Scored,
+) -> Option<&'ranked Candidate> {
+    std::iter::once(chosen)
+        .chain(agreeing(target, ranked, chosen))
+        .map(|scored| &scored.candidate)
+        .find(|candidate| candidate.cover_url.is_some())
+}
+
+/// The other candidates of `ranked` that describe the same book as
+/// `chosen`, in provider priority order.
+fn agreeing<'ranked>(
+    target: &MatchTarget,
+    ranked: &'ranked [Scored],
+    chosen: &Scored,
+) -> Vec<&'ranked Scored> {
+    let mut others: Vec<&Scored> = ranked
+        .iter()
+        .filter(|other| !std::ptr::eq(*other, chosen))
+        .filter(|other| agree(target, &chosen.candidate, &other.candidate))
+        .collect();
+    others.sort_by_key(|other| other.priority);
+    others
 }
 
 /// What one candidate brings: a series gives no title and the target's

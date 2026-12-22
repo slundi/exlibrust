@@ -1,12 +1,56 @@
-//! Cover thumbnails: decoded, shrunk to a fixed height and stored as JPEG.
+//! Cover thumbnails: decoded, shrunk to a fixed height and stored as JPEG;
+//! [`Library::set_cover`] replaces one.
+
+use std::fs;
 
 use image::imageops::FilterType;
+use rusqlite::OptionalExtension;
+
+use super::{BookId, Library};
+use crate::{Error, Result};
 
 /// JPEG quality of thumbnails (visually lossless at list sizes).
 const QUALITY: u8 = 85;
 
+impl Library {
+    /// Replaces the cover thumbnail of a book with `image` (any format the
+    /// `image` crate decodes, e.g. a cover downloaded from a provider),
+    /// shrunk to at most `height` pixels high like the thumbnails made at
+    /// import ([`ImportOptions::thumbnail_height`](super::ImportOptions)).
+    /// The book's files keep their own cover.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::BookNotFound`], [`Error::Image`] when `image` cannot be
+    /// decoded (the old thumbnail is kept), database or I/O errors.
+    pub fn set_cover(&mut self, id: BookId, image: &[u8], height: u32) -> Result<()> {
+        let known: Option<i64> = self
+            .connection
+            .query_row("SELECT id FROM books WHERE id = ?1", [id.0], |row| {
+                row.get(0)
+            })
+            .optional()?;
+        if known.is_none() {
+            return Err(Error::BookNotFound(id.0));
+        }
+        let jpeg = make(image, height).map_err(|error| Error::Image(error.to_string()))?;
+        let path = self.cover_file(id);
+        if let Some(folder) = path.parent() {
+            fs::create_dir_all(folder)?;
+        }
+        // Written aside, then renamed: never a half-written thumbnail.
+        let partial = path.with_extension("jpg.part");
+        fs::write(&partial, jpeg)?;
+        fs::rename(&partial, &path)?;
+        self.connection
+            .execute("UPDATE books SET has_cover = 1 WHERE id = ?1", [id.0])?;
+        log::info!("book {id}: cover replaced");
+        Ok(())
+    }
+}
+
 /// Builds a JPEG thumbnail at most `height` pixels high (never upscaled).
-pub(crate) fn make(cover: &[u8], height: u32) -> Result<Vec<u8>, image::ImageError> {
+pub(crate) fn make(cover: &[u8], height: u32) -> std::result::Result<Vec<u8>, image::ImageError> {
     let mut picture = image::load_from_memory(cover)?;
     if picture.height() > height {
         let width = u32::try_from(

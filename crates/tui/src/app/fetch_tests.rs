@@ -12,11 +12,11 @@ use super::{
 };
 use crate::worker::{Candidates, FetchCounts};
 
-fn status(app: &App) -> &str {
+pub(super) fn status(app: &App) -> &str {
     &app.status.as_ref().unwrap().text
 }
 
-fn candidate(provider: &'static str, title: &str, cover: bool) -> Candidate {
+pub(super) fn candidate(provider: &'static str, title: &str, cover: bool) -> Candidate {
     Candidate {
         provider,
         provider_id: title.into(),
@@ -34,7 +34,7 @@ fn candidate(provider: &'static str, title: &str, cover: bool) -> Candidate {
 }
 
 /// The book being matched: "Dune" by Frank Herbert, year 2000 locked.
-fn target(title: Option<&str>) -> MatchTarget {
+pub(super) fn target(title: Option<&str>) -> MatchTarget {
     let metadata = exlibrust_core::BookMetadata {
         title: title.map(str::to_owned),
         authors: vec!["Frank Herbert".into()],
@@ -44,13 +44,14 @@ fn target(title: Option<&str>) -> MatchTarget {
     MatchTarget::new(metadata, MediaKind::Book, None)
 }
 
-fn found(id: i64, candidates: Vec<Candidate>) -> Box<Candidates> {
+pub(super) fn found(id: i64, candidates: Vec<Candidate>) -> Box<Candidates> {
     let target = target(Some("Dune"));
     let ranked = rank(&target, candidates);
     let certain = auto_pick(&target, &ranked).is_some();
     Box::new(Candidates {
         id: BookId(id),
         target,
+        has_cover: true,
         locked: FieldSet::YEAR,
         ranked,
         certain,
@@ -73,7 +74,7 @@ fn picker() -> App {
     app
 }
 
-fn panel(app: &App) -> &fetch::FetchPanel {
+pub(super) fn panel(app: &App) -> &fetch::FetchPanel {
     match &app.mode {
         Mode::Fetch(panel) => panel,
         other => panic!("expected the picker, got {other:?}"),
@@ -175,7 +176,7 @@ fn test_enter_applies_the_combined_match() {
     app.take_requests();
     press(&mut app, KeyCode::Enter);
     let requests = app.take_requests();
-    let [Request::ApplyMatch { id, metadata }] = requests.as_slice() else {
+    let [Request::ApplyMatch { id, metadata, .. }] = requests.as_slice() else {
         panic!("expected the match, got {requests:?}");
     };
     assert_eq!(*id, BookId(1));
@@ -187,6 +188,7 @@ fn test_enter_applies_the_combined_match() {
     app.on_response(Response::MatchApplied {
         id: BookId(1),
         changed: FieldSet::SYNOPSIS | FieldSet::SERIES,
+        cover: None,
     });
     assert_eq!(status(&app), "Metadata updated (2 fields)");
     let requests = app.take_requests();
@@ -200,6 +202,7 @@ fn test_match_applied_closes_an_open_picker() {
     app.on_response(Response::MatchApplied {
         id: BookId(1),
         changed: FieldSet::TITLE,
+        cover: None,
     });
     assert!(matches!(app.mode, Mode::Browse));
     assert_eq!(status(&app), "Metadata updated (1 field)");
@@ -314,6 +317,7 @@ fn test_marked_books_are_fetched_in_the_background() {
         updated: vec![BookId(1), BookId(3)],
         unchanged: 0,
         unsure: 1,
+        covers: 0,
         failed: 0,
     }));
     assert_eq!(
@@ -347,6 +351,7 @@ fn test_background_fetch_reports_failures_and_can_be_cancelled() {
         updated: Vec::new(),
         unchanged: 2,
         unsure: 0,
+        covers: 0,
         failed: 3,
     }));
     assert_eq!(

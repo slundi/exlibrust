@@ -89,6 +89,31 @@ impl Provider {
         specialists.extend(books);
         specialists
     }
+
+    /// Downloads the cover of `candidate` from the provider that found it
+    /// ([`Candidate::provider`]). `Ok(None)` when the candidate has no
+    /// cover, or its provider cannot be used with `keys`.
+    ///
+    /// # Errors
+    ///
+    /// As [`CoverProvider::cover`]: network, quota or offline errors, an
+    /// answer that is not an image.
+    pub async fn cover_of(
+        candidate: &Candidate,
+        client: &HttpClient,
+        keys: &ApiKeys,
+    ) -> Result<Option<Cover>> {
+        let provider = Self::all(client, keys)
+            .into_iter()
+            .find(|provider| provider.name() == candidate.provider);
+        match provider {
+            Some(provider) => provider.cover(candidate).await,
+            None => {
+                log::warn!("no provider {} for the cover", candidate.provider);
+                Ok(None)
+            }
+        }
+    }
 }
 
 impl SearchProvider for Provider {
@@ -171,6 +196,43 @@ mod tests {
             )),
             ["openlibrary", "googlebooks"]
         );
+    }
+
+    #[tokio::test]
+    async fn test_cover_of_asks_the_candidate_provider() {
+        let mut png = Vec::new();
+        image::DynamicImage::new_rgb8(2, 3)
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        let mut answer = crate::http::tests::reply(200, "");
+        answer.body = png;
+        let server = crate::http::tests::Server::start(vec![answer]);
+        let candidate = |provider, cover_url: Option<String>| Candidate {
+            provider,
+            provider_id: "1".into(),
+            metadata: crate::BookMetadata::default(),
+            cover_url,
+        };
+        let client = client();
+        let keys = ApiKeys::default();
+        let url = Some(server.url("/cover.png"));
+
+        let cover = Provider::cover_of(&candidate("openlibrary", url.clone()), &client, &keys)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(cover.media_type, "image/png");
+        assert_eq!(server.seen().len(), 1);
+        // No cover, a provider unknown or without its key: nothing asked.
+        for (provider, url) in [
+            ("openlibrary", None),
+            ("elsewhere", url.clone()),
+            ("comicvine", url),
+        ] {
+            let found = Provider::cover_of(&candidate(provider, url), &client, &keys).await;
+            assert!(found.unwrap().is_none(), "{provider}");
+        }
+        assert_eq!(server.seen().len(), 1);
     }
 
     #[test]

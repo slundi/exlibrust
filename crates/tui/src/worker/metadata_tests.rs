@@ -280,8 +280,9 @@ async fn test_apply_match_merges_and_reports_the_changes() {
     worker.dispatch(Request::ApplyMatch {
         id: fixture.id,
         metadata: Box::new(metadata.clone()),
+        cover: None,
     });
-    let Response::MatchApplied { id, changed } = next(&mut receiver).await else {
+    let Response::MatchApplied { id, changed, .. } = next(&mut receiver).await else {
         panic!("expected the match applied");
     };
     assert_eq!(
@@ -292,9 +293,120 @@ async fn test_apply_match_merges_and_reports_the_changes() {
     worker.dispatch(Request::ApplyMatch {
         id: fixture.id,
         metadata: Box::new(metadata),
+        cover: None,
     });
     let Response::MatchApplied { changed, .. } = next(&mut receiver).await else {
         panic!("expected the match applied");
     };
     assert_eq!(changed, FieldSet::EMPTY);
+}
+
+/// A PNG cover, as a provider sends it.
+fn png() -> Vec<u8> {
+    let mut png = Vec::new();
+    image::DynamicImage::new_rgb8(20, 30)
+        .write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png)
+        .unwrap();
+    png
+}
+
+/// A client asking the network (local servers only here), without retries.
+fn online() -> HttpClient {
+    let options = HttpOptions {
+        retries: 0,
+        ..HttpOptions::default()
+    };
+    HttpClient::new(options, None).unwrap()
+}
+
+#[tokio::test]
+async fn test_apply_cover_replaces_the_thumbnail() {
+    let (fixture, library) = Fixture::new("apply-cover");
+    let address = serve(vec![("200 OK", png()), ("404 Not Found", Vec::new())]);
+    let (worker, mut receiver) = worker(library, Some(online()));
+    let reader = Library::open(&fixture.dir.join("library")).unwrap();
+    assert_eq!(reader.cover_path(fixture.id).unwrap(), None);
+
+    let url = |name: &str| Some(format!("{address}/{name}.png"));
+    worker.dispatch(Request::ApplyCover {
+        id: fixture.id,
+        candidate: candidate("openlibrary", url("cover")),
+    });
+    let Response::CoverApplied { id } = next(&mut receiver).await else {
+        panic!("expected the cover applied");
+    };
+    assert_eq!(id, fixture.id);
+    let path = reader.cover_path(fixture.id).unwrap().expect("a thumbnail");
+    let thumbnail = image::open(path).unwrap();
+    assert_eq!((thumbnail.width(), thumbnail.height()), (20, 30));
+
+    for candidate in [
+        candidate("openlibrary", url("gone")),
+        candidate("elsewhere", url("cover")),
+    ] {
+        worker.dispatch(Request::ApplyCover {
+            id: fixture.id,
+            candidate,
+        });
+        let Response::Failed(message) = next(&mut receiver).await else {
+            panic!("expected a failure");
+        };
+        assert!(message.starts_with("Cannot apply the cover: "), "{message}");
+    }
+}
+
+#[tokio::test]
+async fn test_apply_match_with_a_cover_keeps_the_metadata_when_the_cover_fails() {
+    let (fixture, library) = Fixture::new("match-cover");
+    let address = serve(vec![("200 OK", png())]);
+    let (worker, mut receiver) = worker(library, Some(online()));
+    let metadata = BookMetadata {
+        publisher: Some("Chilton".into()),
+        ..BookMetadata::default()
+    };
+
+    worker.dispatch(Request::ApplyMatch {
+        id: fixture.id,
+        metadata: Box::new(metadata.clone()),
+        cover: Some(candidate("googlebooks", Some(format!("{address}/c.png")))),
+    });
+    let Response::MatchApplied { id, changed, cover } = next(&mut receiver).await else {
+        panic!("expected the match applied");
+    };
+    assert_eq!((id, changed), (fixture.id, FieldSet::PUBLISHER));
+    assert_eq!(cover, Some(Ok(())));
+
+    // The server is gone: the cover fails, the rest is still applied.
+    let year = BookMetadata {
+        year: Some(1965),
+        ..metadata
+    };
+    worker.dispatch(Request::ApplyMatch {
+        id: fixture.id,
+        metadata: Box::new(year),
+        cover: Some(candidate("googlebooks", None)),
+    });
+    let Response::MatchApplied { changed, cover, .. } = next(&mut receiver).await else {
+        panic!("expected the match applied");
+    };
+    assert_eq!(changed, FieldSet::YEAR);
+    let message = cover.unwrap().unwrap_err();
+    assert!(message.contains("no cover"), "{message}");
+}
+
+#[tokio::test]
+async fn test_covers_need_online_access() {
+    let (fixture, library) = Fixture::new("cover-no-online");
+    let (worker, mut receiver) = worker(library, None);
+    worker.dispatch(Request::ApplyCover {
+        id: fixture.id,
+        candidate: candidate("openlibrary", None),
+    });
+    assert!(matches!(next(&mut receiver).await, Response::Failed(_)));
+    worker.dispatch(Request::ApplyMatch {
+        id: fixture.id,
+        metadata: Box::default(),
+        cover: Some(candidate("openlibrary", None)),
+    });
+    assert!(matches!(next(&mut receiver).await, Response::Failed(_)));
 }

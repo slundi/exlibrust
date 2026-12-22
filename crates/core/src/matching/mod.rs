@@ -27,8 +27,8 @@ mod volume;
 
 use std::path::Path;
 
-pub use lookup::{Lookup, lookup};
-pub use merge::combine;
+pub use lookup::{CertainMatch, Lookup, lookup};
+pub use merge::{combine, cover_source};
 pub use normalise::{normalise_author, normalise_title};
 pub use score::{AUTO_APPLY, Score, Scored, auto_pick, rank, score};
 pub use synopsis::plain_synopsis;

@@ -74,13 +74,14 @@ and `failures`. Unreadable files make the exit status 1.
 
 `fetch-metadata` asks the online databases suited to each book (as `f` in the application, with the
 `[online]` settings, cache and keys) and applies only the certain matches: same ISBN, or the same
-title and authors with no rival. Locked fields are kept. `--dry-run` shows what would change, and
-`--write` also writes the new metadata into the EPUB files (comics are left alone). Each book gets
+title and authors with no rival. Locked fields are kept, and a book without a cover gets the match's
+(`cover` among the changed fields; a cover that cannot be downloaded is a warning). `--dry-run` shows what would change, and
+`--write` also writes the new metadata into the EPUB files (comics are left alone; the cover is the library's thumbnail, the file keeps its own). Each book gets
 one line, ending with a summary. A book without a certain match is listed with its three best
 candidates; choose among them with `f` in the application. Providers that failed while others
 answered show up as warnings on standard error, once per message. The JSON is an array with one object per
 book: `id`, `title`, `outcome` (`updated`, `would_update`, `unchanged`, `unsure`, `not_found`,
-`nothing_to_search` or `failed`), `provider`, `changed` (field names), `written` (path), `error`,
+`nothing_to_search` or `failed`), `provider`, `changed` (field names, and `cover`), `written` (path), `error`,
 `candidates` (`provider`, `provider_id`, `title`, `series`, `authors`, `year`, `score` from 0 to 1)
 and `warnings`. Failed books (no book with that ID, every provider failed, a file that cannot be
 written) make the exit status 1. Answers are cached for `cache_days`, so running it again is cheap.
@@ -272,9 +273,11 @@ until `r` scans again.
 Vine for comics, then OpenLibrary and Google Books) by ISBN, else by title and author. The candidates
 are listed best first with their score (`✓` marks a certain match: same ISBN, or same title and
 authors); on the right, the highlighted one's cover, what the score rests on, and the book's fields
-after applying it (`•` those that change; locked fields are kept). `j` `k` choose, `Enter` applies,
+after applying it (`•` those that change; locked fields are kept; a book without a cover gets the
+match's, shown as "Cover from …"). `j` `k` choose, `Enter` applies, `c` makes the highlighted cover
+the book's (replacing the one it has; the files keep their own),
 `r` searches again, `Esc` closes. With books marked, `f` asks for confirmation, then fills them in
-the background, applying certain matches only; the others are counted, to be chosen one by one with
+the background, applying certain matches only (with their cover for books that have none); the others are counted, to be chosen one by one with
 `f`. Answers are cached (`[online] cache_days`), so asking again is free.
 
 ### Reader

@@ -4,15 +4,15 @@
 use std::{fs, io::Write, path::Path};
 
 use exlibrust_core::{
-    BookId, BookMetadata, BookQuery, BookRecord, Candidate, Config, Error, FieldSet, ImportOptions,
-    Library, LibraryMode, Limits,
+    BookId, BookMetadata, BookQuery, BookRecord, Candidate, Config, Cover, Error, FieldSet,
+    ImportOptions, Library, LibraryMode, Limits,
     matching::{Lookup, MatchTarget, rank},
 };
 use zip::{ZipWriter, write::SimpleFileOptions};
 
 use super::{
     Status,
-    fetch::{FetchOptions, fetch_metadata},
+    fetch::{FetchOptions, Sources, fetch_metadata},
     run, select,
     tests::{Captured, TempDir, write_cbz},
 };
@@ -22,7 +22,7 @@ const CONTAINER: &str = r#"<?xml version="1.0"?><container version="1.0" xmlns="
 const CHAPTER: &str =
     r#"<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Text.</p></body></html>"#;
 
-fn write_epub(path: &Path, title: &str, author: &str) {
+pub(super) fn write_epub(path: &Path, title: &str, author: &str) {
     let package = format!(
         r#"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="uid">urn:uuid:{title}</dc:identifier><dc:title>{title}</dc:title><dc:creator>{author}</dc:creator><dc:language>en</dc:language></metadata><manifest><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c"/></spine></package>"#
     );
@@ -166,25 +166,60 @@ fn find(target: &MatchTarget) -> Lookup {
     }
 }
 
-fn options() -> FetchOptions {
+pub(super) fn options() -> FetchOptions {
     FetchOptions {
         dry_run: false,
         write: false,
         json: false,
         limits: Limits::default(),
+        thumbnail_height: 100,
+    }
+}
+
+/// [`find`] for the candidates; covers by URL: `…/png` is an image,
+/// `…/down` fails, anything else has no cover.
+#[derive(Default)]
+struct Scripted {
+    covers_asked: usize,
+}
+
+impl Sources for Scripted {
+    fn lookup(&mut self, target: &MatchTarget) -> Lookup {
+        find(target)
+    }
+
+    fn cover(&mut self, candidate: &Candidate) -> exlibrust_core::Result<Option<Cover>> {
+        self.covers_asked += 1;
+        let url = candidate.cover_url.as_deref().unwrap_or_default();
+        if url.ends_with("/down") {
+            return Err(Error::Offline(candidate.provider));
+        }
+        let mut data = Vec::new();
+        ::image::DynamicImage::new_rgb8(40, 60)
+            .write_to(
+                &mut std::io::Cursor::new(&mut data),
+                ::image::ImageFormat::Png,
+            )
+            .unwrap();
+        Ok(url.ends_with("/png").then(|| Cover {
+            media_type: "image/png".to_owned(),
+            data,
+        }))
     }
 }
 
 fn fetch(library: &mut Library, ids: &[BookId], options: FetchOptions) -> (Status, Captured) {
+    fetch_with(library, ids, options, &mut Scripted::default())
+}
+
+fn fetch_with(
+    library: &mut Library,
+    ids: &[BookId],
+    options: FetchOptions,
+    sources: &mut Scripted,
+) -> (Status, Captured) {
     let mut captured = Captured::default();
-    let status = fetch_metadata(
-        library,
-        ids,
-        options,
-        &mut |target| find(target),
-        &mut captured.output(),
-    )
-    .unwrap();
+    let status = fetch_metadata(library, ids, options, sources, &mut captured.output()).unwrap();
     (status, captured)
 }
 

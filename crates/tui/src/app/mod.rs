@@ -430,7 +430,8 @@ impl App {
             | Response::CandidateCover { .. }
             | Response::MatchApplied { .. }
             | Response::FetchProgress { .. }
-            | Response::FetchedMany(_)) => self.on_fetch_response(response),
+            | Response::FetchedMany(_)
+            | Response::CoverApplied { .. }) => self.on_fetch_response(response),
             Response::Failed(message) => {
                 if let Mode::Rename(dialog) = &mut self.mode {
                     dialog.failed();
@@ -601,6 +602,8 @@ mod bulk_tests;
 mod devices_tests;
 #[cfg(test)]
 mod duplicates_tests;
+#[cfg(test)]
+mod fetch_cover_tests;
 #[cfg(test)]
 mod fetch_tests;
 #[cfg(test)]

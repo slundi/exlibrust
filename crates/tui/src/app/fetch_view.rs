@@ -26,6 +26,7 @@ use crate::theme::{Themed, theme};
 pub(super) const FETCH_KEYS: &[(&str, &str)] = &[
     ("j k", "candidate"),
     ("Enter", "apply"),
+    ("c", "use the cover"),
     ("r", "search again"),
     ("Esc", "close"),
 ];
@@ -202,8 +203,9 @@ fn render_detail(frame: &mut Frame, area: Rect, panel: &FetchPanel) {
         .as_ref()
         .map_or(FieldSet::EMPTY, |found| found.locked);
     let mut lines = vec![score_line(scored), Line::default()];
-    lines.extend(field_lines(&merged, changed, locked));
-    if changed.is_empty() {
+    let cover = panel.added_cover().map(|candidate| candidate.provider);
+    lines.extend(field_lines(&merged, changed, locked, cover));
+    if changed.is_empty() && cover.is_none() {
         lines.push(Line::default());
         lines.push(Line::from("Nothing to change.".muted()));
     }
@@ -240,8 +242,13 @@ fn score_line(scored: &Scored) -> Line<'static> {
 }
 
 /// One line per field of the result: changed fields marked, locked ones
-/// noted.
-fn field_lines(metadata: &BookMetadata, changed: FieldSet, locked: FieldSet) -> Vec<Line<'static>> {
+/// noted; the provider of the cover added (the book has none), if any.
+fn field_lines(
+    metadata: &BookMetadata,
+    changed: FieldSet,
+    locked: FieldSet,
+    cover: Option<&str>,
+) -> Vec<Line<'static>> {
     let series = metadata
         .series
         .as_ref()
@@ -296,6 +303,12 @@ fn field_lines(metadata: &BookMetadata, changed: FieldSet, locked: FieldSet) -> 
         lines.push(Line::from(vec![
             format!("{:<10}", "Synopsis").muted(),
             "new •".accent(),
+        ]));
+    }
+    if let Some(provider) = cover {
+        lines.push(Line::from(vec![
+            format!("{:<10}", "Cover").muted(),
+            format!("from {} •", provider_name(provider)).accent(),
         ]));
     }
     lines.push(Line::from("• changes on apply".muted()));

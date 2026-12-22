@@ -1,17 +1,20 @@
 //! `fetch-metadata`: online metadata for books of the library. Certain
-//! matches are applied (or only reported with `--dry-run`), and written into
-//! the EPUB files with `--write`; the other books are listed with their best
-//! candidates, to be chosen in the terminal UI.
+//! matches are applied (or only reported with `--dry-run`), with their cover
+//! when the book has none, and written into the EPUB files with `--write`;
+//! the other books are listed with their best candidates, to be chosen in
+//! the terminal UI.
 
 use std::{collections::BTreeMap, path::PathBuf};
 
 use anyhow::Result;
 use exlibrust_core::{
-    Book, BookFormat, BookId, Config, FieldSet, HttpClient, Library, Limits, Provider,
+    ApiKeys, Book, BookFormat, BookId, Candidate, Config, Cover, FieldSet, HttpClient, Library,
+    Limits, Provider,
     http::ResponseCache,
     library::merge_incoming,
-    matching::{Lookup, MatchTarget, Scored, lookup},
+    matching::{CertainMatch, Lookup, MatchTarget, Scored, lookup},
 };
+use tokio::runtime::Runtime;
 
 use super::{Output, Status, json::Json, show_progress};
 use crate::app::{fetch_view::provider_name, plural, view::FIELD_NAMES};
@@ -30,15 +33,53 @@ pub struct FetchOptions {
     pub json: bool,
     /// Archive limits, for rewriting the EPUB files.
     pub limits: Limits,
+    /// Height of the cover thumbnails, in pixels.
+    pub thumbnail_height: u32,
+}
+
+/// Where `fetch-metadata` gets its answers: the online providers, or
+/// scripted ones in tests.
+pub trait Sources {
+    /// The ranked candidates for `target`.
+    fn lookup(&mut self, target: &MatchTarget) -> Lookup;
+
+    /// The cover of `candidate`.
+    ///
+    /// # Errors
+    ///
+    /// Network, quota or offline errors, an answer that is not an image.
+    fn cover(&mut self, candidate: &Candidate) -> exlibrust_core::Result<Option<Cover>>;
+}
+
+/// The providers suited to each book, through one HTTP client.
+struct Online<'keys> {
+    client: HttpClient,
+    keys: &'keys ApiKeys,
+    runtime: Runtime,
+}
+
+impl Sources for Online<'_> {
+    fn lookup(&mut self, target: &MatchTarget) -> Lookup {
+        let providers = Provider::for_kind(target.kind, &self.client, self.keys);
+        self.runtime.block_on(lookup(target, &providers))
+    }
+
+    fn cover(&mut self, candidate: &Candidate) -> exlibrust_core::Result<Option<Cover>> {
+        self.runtime
+            .block_on(Provider::cover_of(candidate, &self.client, self.keys))
+    }
 }
 
 /// What happened to one book.
 #[derive(Debug)]
 enum Outcome {
-    /// A certain match changed (or would change) these fields.
+    /// A certain match changed (or would change) these fields, or gave the
+    /// book a cover.
     Updated {
         provider: &'static str,
         changed: FieldSet,
+        /// A cover was (or would be) added: the book had none.
+        cover: bool,
         /// The EPUB written (`--write`), or why it could not be.
         written: Option<Result<PathBuf, String>>,
     },
@@ -60,7 +101,8 @@ struct Report {
     id: BookId,
     title: String,
     outcome: Outcome,
-    /// Providers that failed while others answered.
+    /// Providers that failed while others answered, a cover that could not
+    /// be added.
     warnings: Vec<String>,
 }
 
@@ -101,17 +143,17 @@ pub fn online(
         Ok(count) => log::info!("{count} old cached answers deleted"),
         Err(error) => log::warn!("cannot prune the response cache: {error}"),
     }
-    let runtime = tokio::runtime::Runtime::new()?;
-    let mut find = |target: &MatchTarget| {
-        let providers = Provider::for_kind(target.kind, &client, &config.api_keys);
-        runtime.block_on(lookup(target, &providers))
+    let mut sources = Online {
+        client,
+        keys: &config.api_keys,
+        runtime: Runtime::new()?,
     };
-    fetch_metadata(library, ids, options, &mut find, output)
+    fetch_metadata(library, ids, options, &mut sources, output)
 }
 
-/// Fetches the metadata of each book with `find`, one after the other, and
-/// applies the certain matches. Text is printed book by book; JSON at the
-/// end. A failed book makes the status a partial failure.
+/// Fetches the metadata of each book from `sources`, one after the other,
+/// and applies the certain matches. Text is printed book by book; JSON at
+/// the end. A failed book makes the status a partial failure.
 ///
 /// # Errors
 ///
@@ -120,7 +162,7 @@ pub fn fetch_metadata(
     library: &mut Library,
     ids: &[BookId],
     options: FetchOptions,
-    find: &mut dyn FnMut(&MatchTarget) -> Lookup,
+    sources: &mut dyn Sources,
     output: &mut Output<'_>,
 ) -> Result<Status> {
     let mut reports = Vec::with_capacity(ids.len());
@@ -128,7 +170,7 @@ pub fn fetch_metadata(
         if output.progress {
             show_progress(&format!("Fetching metadata {}/{}", done + 1, ids.len()));
         }
-        let report = fetch_one(library, id, options, find);
+        let report = fetch_one(library, id, options, sources);
         output.end_progress()?;
         if !options.json {
             write_report(&report, options.dry_run, output)?;
@@ -166,7 +208,7 @@ fn fetch_one(
     library: &mut Library,
     id: BookId,
     options: FetchOptions,
-    find: &mut dyn FnMut(&MatchTarget) -> Lookup,
+    sources: &mut dyn Sources,
 ) -> Report {
     let book = match library.book(id) {
         Ok(book) => book,
@@ -195,16 +237,10 @@ fn fetch_one(
     if target.search_query().is_none() {
         return report(Outcome::NothingToSearch, Vec::new());
     }
-    let found = find(&target);
-    let warnings: Vec<String> = found.failures.iter().map(ToString::to_string).collect();
-    if let Some((chosen, metadata)) = found.certain(&target) {
-        let outcome = apply(
-            library,
-            &book,
-            chosen.candidate.provider,
-            &metadata,
-            options,
-        );
+    let found = sources.lookup(&target);
+    let mut warnings: Vec<String> = found.failures.iter().map(ToString::to_string).collect();
+    if let Some(certain) = found.certain(&target) {
+        let outcome = apply(library, &book, &certain, options, sources, &mut warnings);
         return report(outcome, warnings);
     }
     if found.ranked.is_empty() {
@@ -218,48 +254,82 @@ fn fetch_one(
     report(Outcome::Unsure(best), warnings)
 }
 
-/// Merges `metadata` into the book (locked fields kept), or only compares
-/// with `--dry-run`; writes the EPUB with `--write`.
+/// Merges the match into the book (locked fields kept), with its cover when
+/// the book has none, or only compares with `--dry-run`; writes the EPUB
+/// with `--write`. A cover that cannot be added is a warning.
 fn apply(
     library: &mut Library,
     book: &Book,
-    provider: &'static str,
-    metadata: &exlibrust_core::BookMetadata,
+    certain: &CertainMatch<'_>,
     options: FetchOptions,
+    sources: &mut dyn Sources,
+    warnings: &mut Vec<String>,
 ) -> Outcome {
+    let provider = certain.chosen.candidate.provider;
     let changed = if options.dry_run {
-        merge_incoming(&book.metadata, metadata, book.locked).1
+        merge_incoming(&book.metadata, &certain.metadata, book.locked).1
     } else {
-        match library.merge_metadata(book.id, metadata) {
+        match library.merge_metadata(book.id, &certain.metadata) {
             Ok(changed) => changed,
             Err(error) => return Outcome::Failed(error.to_string()),
         }
     };
-    if changed.is_empty() {
+    let cover = match certain.cover.filter(|_| !book.has_cover) {
+        Some(_) if options.dry_run => true,
+        Some(candidate) => add_cover(library, book.id, candidate, options, sources)
+            .map_err(|error| warnings.push(format!("cover from {}: {error}", candidate.provider)))
+            .is_ok(),
+        None => false,
+    };
+    if changed.is_empty() && !cover {
         return Outcome::Unchanged { provider };
     }
     let has_epub = book
         .files
         .iter()
         .any(|file| file.format == BookFormat::Epub);
-    let written = (options.write && !options.dry_run && has_epub).then(|| {
-        library
-            .write_metadata_to_file(book.id, options.limits)
-            .map_err(|error| error.to_string())
-    });
+    let written =
+        (options.write && !options.dry_run && has_epub && !changed.is_empty()).then(|| {
+            library
+                .write_metadata_to_file(book.id, options.limits)
+                .map_err(|error| error.to_string())
+        });
     Outcome::Updated {
         provider,
         changed,
+        cover,
         written,
     }
 }
 
-fn field_names(fields: FieldSet) -> Vec<&'static str> {
-    FIELD_NAMES
+/// Downloads the cover of `candidate` and makes it the book's thumbnail.
+fn add_cover(
+    library: &mut Library,
+    id: BookId,
+    candidate: &Candidate,
+    options: FetchOptions,
+    sources: &mut dyn Sources,
+) -> exlibrust_core::Result<()> {
+    match sources.cover(candidate)? {
+        Some(cover) => library.set_cover(id, &cover.data, options.thumbnail_height),
+        None => Err(exlibrust_core::Error::Provider {
+            provider: candidate.provider,
+            message: "no cover".to_owned(),
+        }),
+    }
+}
+
+/// Names of `fields`, then `cover` when one is added.
+fn field_names(fields: FieldSet, cover: bool) -> Vec<&'static str> {
+    let mut names: Vec<&'static str> = FIELD_NAMES
         .iter()
         .filter(|(field, _)| fields.contains(*field))
         .map(|(_, name)| *name)
-        .collect()
+        .collect();
+    if cover {
+        names.push("cover");
+    }
+    names
 }
 
 fn write_report(report: &Report, dry_run: bool, output: &mut Output<'_>) -> Result<()> {
@@ -269,6 +339,7 @@ fn write_report(report: &Report, dry_run: bool, output: &mut Output<'_>) -> Resu
         Outcome::Updated {
             provider,
             changed,
+            cover,
             written,
         } => {
             let verb = if dry_run { "Would update" } else { "Updated" };
@@ -276,7 +347,7 @@ fn write_report(report: &Report, dry_run: bool, output: &mut Output<'_>) -> Resu
                 out,
                 "{verb} {book} from {}: {}",
                 provider_name(provider),
-                field_names(*changed).join(", ")
+                field_names(*changed, *cover).join(", ")
             )?;
             match written {
                 Some(Ok(path)) => writeln!(out, "  written into {}", path.display())?,
@@ -392,10 +463,11 @@ fn report_json(report: &Report, dry_run: bool) -> Json {
         Outcome::Updated {
             provider: from,
             changed: fields,
+            cover: added,
             written: file,
         } => {
             provider = Some(*from);
-            changed = field_names(*fields);
+            changed = field_names(*fields, *added);
             match file {
                 Some(Ok(path)) => written = Some(path.display().to_string()),
                 Some(Err(message)) => error = Some(message.clone()),

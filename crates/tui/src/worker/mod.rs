@@ -112,6 +112,7 @@ impl Worker {
                 online,
                 picker: Arc::clone(&self.picker),
                 messages,
+                thumbnail_height: self.options.thumbnail_height,
             };
             tokio::spawn(metadata::handle(resources, request));
             return;
@@ -339,15 +340,27 @@ fn run(
         request @ (Request::PlanMerge { .. }
         | Request::Merge { .. }
         | Request::DismissDuplicates(_)) => duplicates::handle(&mut library, request)?,
-        Request::ApplyMatch { id, metadata } => {
+        Request::ApplyMatch {
+            id,
+            metadata,
+            cover: None,
+        } => {
             let changed = library.merge_metadata(id, &metadata)?;
             log::info!(
                 "book {id}: match applied, {} changed",
                 changed.bits().count_ones()
             );
-            Response::MatchApplied { id, changed }
+            Response::MatchApplied {
+                id,
+                changed,
+                cover: None,
+            }
         }
-        Request::FetchMetadata(_) | Request::CandidateCover { .. } | Request::FetchMany(_) => {
+        Request::FetchMetadata(_)
+        | Request::CandidateCover { .. }
+        | Request::FetchMany(_)
+        | Request::ApplyCover { .. }
+        | Request::ApplyMatch { cover: Some(_), .. } => {
             return Err(anyhow!("metadata fetches are dispatched apart"));
         }
         Request::FindDuplicates => return Err(anyhow!("scans run on their own connection")),

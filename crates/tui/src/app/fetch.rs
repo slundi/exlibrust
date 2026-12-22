@@ -1,14 +1,15 @@
 //! Fetch metadata (`f`): the candidates of the online providers for the
 //! selected book, best first, with the cover of the highlighted one and
-//! what applying it changes; or, on the marked books, certain matches
+//! what applying it changes (its cover too when the book has none; `c`
+//! takes the cover alone); or, on the marked books, certain matches
 //! applied in the background.
 
 use std::collections::HashMap;
 
 use exlibrust_core::{
-    BookId, BookMetadata, FieldSet,
+    BookId, BookMetadata, Candidate, FieldSet,
     library::merge_incoming,
-    matching::{Scored, combine},
+    matching::{Scored, combine, cover_source},
 };
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
@@ -80,16 +81,37 @@ impl FetchPanel {
         ))
     }
 
-    /// The request applying the highlighted candidate, `None` when it would
-    /// change nothing.
+    /// The candidate whose cover applying the highlighted one adds: only
+    /// when the book has no cover ([`cover_source`]).
+    pub(super) fn added_cover(&self) -> Option<&Candidate> {
+        let found = self.found.as_ref().filter(|found| !found.has_cover)?;
+        let chosen = found.ranked.get(self.selected)?;
+        cover_source(&found.target, &found.ranked, chosen)
+    }
+
+    /// The request applying the highlighted candidate (with its cover when
+    /// the book has none), `None` when it would change nothing.
     fn apply(&self) -> Option<Request> {
         let found = self.found.as_ref()?;
         let chosen = found.ranked.get(self.selected)?;
         let metadata = combine(&found.target, &found.ranked, chosen);
         let (_, changed) = merge_incoming(&found.target.metadata, &metadata, found.locked);
-        (!changed.is_empty()).then(|| Request::ApplyMatch {
+        let cover = self.added_cover().cloned().map(Box::new);
+        (!changed.is_empty() || cover.is_some()).then(|| Request::ApplyMatch {
             id: self.id,
             metadata: Box::new(metadata),
+            cover,
+        })
+    }
+
+    /// The request making the highlighted candidate's cover the book's,
+    /// `None` when it has none.
+    fn use_cover(&self) -> Option<Request> {
+        let candidate = &self.current()?.candidate;
+        candidate.cover_url.as_ref()?;
+        Some(Request::ApplyCover {
+            id: self.id,
+            candidate: Box::new(candidate.clone()),
         })
     }
 
@@ -171,6 +193,17 @@ impl App {
                 }
                 None => None,
             },
+            KeyCode::Char('c') => match panel.use_cover() {
+                Some(request) => {
+                    self.info("Applying the cover…");
+                    Some(request)
+                }
+                None if panel.current().is_some() => {
+                    self.info("This candidate has no cover");
+                    None
+                }
+                None => None,
+            },
             _ => None,
         };
         self.requests.extend(request);
@@ -219,18 +252,38 @@ impl App {
                     panel.covers.insert(index, state);
                 }
             }
-            Response::MatchApplied { id, changed } => {
+            Response::MatchApplied { id, changed, cover } => {
                 let count = changed.bits().count_ones();
-                self.info(&format!(
-                    "Metadata updated ({count} {})",
-                    plural_fields(count)
-                ));
+                let fields = format!("Metadata updated ({count} {})", plural_fields(count));
+                match cover {
+                    None => self.info(&fields),
+                    Some(Ok(())) if count == 0 => self.info("Cover added"),
+                    Some(Ok(())) => self.info(&format!("{fields}, cover added")),
+                    Some(Err(message)) if count == 0 => {
+                        self.error(&format!("Cannot add the cover: {message}"));
+                    }
+                    Some(Err(message)) => {
+                        self.error(&format!("{fields}; cannot add the cover: {message}"));
+                    }
+                }
                 self.reload();
                 if self.selected_id() == Some(id) {
                     self.requests.push(Request::Book(id));
                 }
                 if matches!(self.mode, Mode::Fetch(_)) {
                     self.mode = Mode::Browse;
+                }
+            }
+            Response::CoverApplied { id } => {
+                self.info("Cover updated");
+                if let Mode::Fetch(panel) = &mut self.mode
+                    && panel.id == id
+                    && let Some(found) = &mut panel.found
+                {
+                    found.has_cover = true;
+                }
+                if self.selected_id() == Some(id) {
+                    self.requests.push(Request::Book(id));
                 }
             }
             Response::FetchProgress { done, total } => {
@@ -275,6 +328,13 @@ fn plural_fields(count: u32) -> &'static str {
 fn fetched_text(counts: &FetchCounts) -> String {
     let updated = counts.updated.len();
     let mut parts = vec![format!("Updated {updated} {}", plural(updated, "book"))];
+    if counts.covers > 0 {
+        parts.push(format!(
+            "{} {} added",
+            counts.covers,
+            plural(counts.covers, "cover")
+        ));
+    }
     if counts.unchanged > 0 {
         parts.push(format!("{} already up to date", counts.unchanged));
     }

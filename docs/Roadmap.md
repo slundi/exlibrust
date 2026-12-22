@@ -363,7 +363,11 @@ ones; global options go before the sub-command (phase 7). Provider answers are r
   - [x] On marked books: confirmation, then in the background (progress in the status bar) only
         certain matches applied; summary (updated, up to date, unsure, failed), then the offer to
         write the updated EPUBs
-  - [ ] Apply the candidate's cover (needs a cover setter on `Library`)
+  - [x] Apply the candidate's cover: core `Library::set_cover` (thumbnail like at import, written
+        aside then renamed; the files keep their own cover), `Provider::cover_of`, `cover_source`
+        (the chosen candidate's cover, else an agreeing one's, in priority order); `c` in the picker
+        replaces the cover; `Enter`, the background fetch and `fetch-metadata` add one only to books
+        without (a comic's first page is its real cover)
 
 ## 6 Send to e-reader (`exlibrust-core` + TUI)
 

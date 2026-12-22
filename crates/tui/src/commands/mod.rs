@@ -126,6 +126,7 @@ pub fn run(command: Command, config: &Config, output: &mut Output<'_>) -> Result
                 write,
                 json,
                 limits: config.import.limits,
+                thumbnail_height: config.import.thumbnail_height,
             };
             fetch::online(&mut library, &ids, config, options, output)
         }
@@ -422,3 +423,6 @@ mod tests;
 
 #[cfg(test)]
 mod fetch_tests;
+
+#[cfg(test)]
+mod fetch_cover_tests;

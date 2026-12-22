@@ -94,7 +94,7 @@ metadata matching against online databases, and sending books to e-readers with 
 │   │   │       ├── devices.rs # send_to_device, estimate_send, device_copies (migration 3)
 │   │   │       ├── write_back.rs # write_metadata_to_file (EPUB OPF, new size + hash)
 │   │   │       ├── text.rs  # FTS query building, title/author normalisation
-│   │   │       └── thumbnail.rs # cover thumbnails (image crate, JPEG)
+│   │   │       └── thumbnail.rs # cover thumbnails (image crate, JPEG), Library::set_cover
 │   │   ├── tests/           # Integration tests (public API only); tests/common builds fixtures
 │   │   ├── benches/         # Criterion benchmarks
 │   │   └── examples/        # `cargo run -p exlibrust-core --example basic`
@@ -106,7 +106,7 @@ metadata matching against online databases, and sending books to e-readers with 
 │           │   ├── mod.rs   # run, Output (stdout / stderr / progress), Status (exit code)
 │           │   ├── output.rs # text tables and JSON of books, devices, import reports
 │           │   ├── duplicates.rs # duplicate groups report, --check (import dry run), text and JSON
-│           │   ├── fetch.rs  # fetch-metadata: certain matches applied (--dry-run, --write), unsure listed; fetch_tests.rs
+│           │   ├── fetch.rs  # fetch-metadata: certain matches applied (--dry-run, --write), unsure listed, missing covers added; fetch_tests.rs, fetch_cover_tests.rs
 │           │   ├── json.rs  # minimal JSON writer (no serde)
 │           │   └── tests.rs # commands on temporary libraries and e-readers
 │           ├── keymap/      # configurable keys (Elm-friendly: App and readers look actions up)

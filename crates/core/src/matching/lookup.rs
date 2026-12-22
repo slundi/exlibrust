@@ -2,8 +2,8 @@
 
 use tokio::task::JoinSet;
 
-use super::{MatchTarget, Scored, auto_pick, combine, rank};
-use crate::{BookMetadata, Error, Provider, SearchProvider};
+use super::{MatchTarget, Scored, auto_pick, combine, cover_source, rank};
+use crate::{BookMetadata, Candidate, Error, Provider, SearchProvider};
 
 /// What the providers answered for one book.
 #[derive(Debug, Default)]
@@ -15,15 +15,30 @@ pub struct Lookup {
     pub failures: Vec<Error>,
 }
 
+/// A match certain enough to apply without asking ([`Lookup::certain`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct CertainMatch<'lookup> {
+    /// The candidate chosen by [`auto_pick`].
+    pub chosen: &'lookup Scored,
+    /// What [`combine`] makes of it and the candidates that agree with it.
+    pub metadata: BookMetadata,
+    /// Where its cover comes from ([`cover_source`]), if any candidate has
+    /// one.
+    pub cover: Option<&'lookup Candidate>,
+}
+
 impl Lookup {
     /// What to apply without asking the user: the [`auto_pick`] of the
-    /// candidates, if the match is certain, with the metadata [`combine`]
-    /// makes of it and the agreeing candidates. `target` is the one the
-    /// candidates were ranked against.
+    /// candidates, if the match is certain, with its combined metadata and
+    /// cover. `target` is the one the candidates were ranked against.
     #[must_use]
-    pub fn certain(&self, target: &MatchTarget) -> Option<(&Scored, BookMetadata)> {
+    pub fn certain(&self, target: &MatchTarget) -> Option<CertainMatch<'_>> {
         let chosen = auto_pick(target, &self.ranked)?;
-        Some((chosen, combine(target, &self.ranked, chosen)))
+        Some(CertainMatch {
+            chosen,
+            metadata: combine(target, &self.ranked, chosen),
+            cover: cover_source(target, &self.ranked, chosen),
+        })
     }
 }
 
@@ -157,8 +172,10 @@ mod tests {
         // Both searched "Berserk", without the volume.
         assert!(jikan.seen()[0].line.contains("q=Berserk&"));
 
-        let (chosen, metadata) = found.certain(&target).unwrap();
-        assert_eq!(chosen.candidate.provider, "anilist");
+        let certain = found.certain(&target).unwrap();
+        assert_eq!(certain.chosen.candidate.provider, "anilist");
+        assert_eq!(certain.cover.map(|cover| cover.provider), Some("anilist"));
+        let metadata = certain.metadata;
         assert_eq!(metadata.series.as_deref(), Some("Berserk"));
         // A series brings no title: the target's is kept by the merge.
         assert_eq!(metadata.title, None);
