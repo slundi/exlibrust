@@ -39,6 +39,12 @@ metadata matching against online databases, and sending books to e-readers with 
 │   │   │   ├── link.rs      # resolve_link: chapter + fragment, safe web schemes, or nowhere
 │   │   │   ├── metadata.rs  # BookMetadata, Cover, MediaKind
 │   │   │   ├── record.rs    # BookRecord trait, AnyRecord, open() / open_with_limits()
+│   │   │   ├── matching/    # candidates against a book (pure, no I/O)
+│   │   │   │   ├── mod.rs   # MatchTarget (volume from series index / file name / title), search_query
+│   │   │   │   ├── normalise.rs # normalise_title (articles), normalise_author, Dice similarity
+│   │   │   │   ├── volume.rs # volume_number (v01, Vol. 1, T01, #001), strip_volume
+│   │   │   │   ├── score.rs # Score, rank, auto_pick (AUTO_APPLY), agree; score_tests.rs
+│   │   │   │   └── merge.rs # combine: chosen + agreeing candidates in priority order
 │   │   │   ├── provider/    # online metadata sources (async, through http::HttpClient)
 │   │   │   │   ├── mod.rs   # SearchQuery, Candidate, Search/Comment/CoverProvider traits, ApiKeys
 │   │   │   │   ├── dispatch.rs # Provider enum (dispatch macro), all / for_kind (specialists first)

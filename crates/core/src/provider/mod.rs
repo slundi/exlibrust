@@ -98,6 +98,19 @@ pub struct Candidate {
     pub cover_url: Option<String>,
 }
 
+impl Candidate {
+    /// Whether the candidate is a whole series (a Comic Vine volume, an
+    /// AniList, MangaDex or MyAnimeList entry) rather than one book: its
+    /// title is the series name, its year the start of the series.
+    #[must_use]
+    pub fn describes_series(&self) -> bool {
+        matches!(
+            self.provider,
+            ComicVine::NAME | AniList::NAME | MangaDex::NAME | Jikan::NAME
+        )
+    }
+}
+
 /// Searches an online database for books matching a query.
 pub trait SearchProvider: Send + Sync {
     /// Stable identifier (e.g. `"openlibrary"`), shown to the user and stored
@@ -240,6 +253,22 @@ mod tests {
         };
         assert_eq!(SearchQuery::from_metadata(&blank), None);
         assert_eq!(SearchQuery::from_metadata(&BookMetadata::default()), None);
+    }
+
+    #[test]
+    fn test_describes_series_names_the_series_providers() {
+        let candidate = |provider| Candidate {
+            provider,
+            provider_id: "1".into(),
+            metadata: BookMetadata::default(),
+            cover_url: None,
+        };
+        for provider in ["comicvine", "anilist", "mangadex", "jikan"] {
+            assert!(candidate(provider).describes_series(), "{provider}");
+        }
+        for provider in ["openlibrary", "googlebooks", "fake"] {
+            assert!(!candidate(provider).describes_series(), "{provider}");
+        }
     }
 
     #[test]

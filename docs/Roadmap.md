@@ -321,12 +321,27 @@ ones; global options go before the sub-command (phase 7). Provider answers are r
   - [x] MangaDex — manga; REST; no key; authors and artists deduplicated, genre tags, cover file
   - [x] Jikan — MyAnimeList data without the official API's client ID; `Last, First` names turned
         around, "[Written by MAL Rewrite]" dropped
-- [ ] Matching
-  - [ ] Normalise titles (case, punctuation, diacritics, leading articles) and author names
-        (`Last, First`)
-  - [ ] Volume numbers from file names (`v01`, `Vol. 1`, `#001`, `T01`)
-  - [ ] Score candidates; auto-apply above a threshold, otherwise let the user choose
-  - [ ] Merge with `BookMetadata::fill_missing_from` in source priority order, respecting locked fields
+- [x] Matching (`matching`: `MatchTarget` → `search_query` → `rank` → `auto_pick` / user → `combine`
+      → `Library::merge_metadata`)
+  - [x] Normalise titles (case, punctuation, diacritics, leading articles) and author names
+        (`Last, First`); `normalise_title` drops en / fr / de / es / it articles; names compared
+        word by word in any order (MangaDex's `Miura Kentarou`), initials (`J R R`) and close
+        spellings (`Kentaro` / `Kentarou`) matching
+  - [x] Volume numbers from file names (`v01`, `Vol. 1`, `#001`, `T01`); also `v.01`, `Volume 1`,
+        `Tome 1`, `v12.5`; volume markers before `#`; the series position first, then the file
+        name, then the title; stripped from the searched title (comics and manga search the series)
+  - [x] Score candidates; auto-apply above a threshold, otherwise let the user choose
+    - [x] Same ISBN: 1; otherwise title (0.6, best of whole / without subtitle / without volume,
+          Dice of character pairs), authors (0.3) and year (0.1) when known, halved for another
+          volume; series candidates (Comic Vine, AniList, MangaDex, Jikan) compared with the series
+          name, without year or volume
+    - [x] `auto_pick`: score ≥ 0.85 (`AUTO_APPLY`), certain evidence (same ISBN, or title ≥ 0.9
+          with authors ≥ 0.75, no conflicting ISBN or volume), and no different book within 0.1
+          (the same book from other providers, or other editions, is no rival)
+  - [x] Merge with `BookMetadata::fill_missing_from` in source priority order, respecting locked
+        fields: `combine` fills the chosen candidate from the agreeing ones (same ISBN, or same
+        title, authors and volume); a series brings no title or year and numbers the series with
+        the target's volume; the file's ISBN is kept; locks applied by `Library::merge_metadata`
 - [ ] Sanitise HTML synopses (Google Books, AniList) to plain text
   - [x] Display: `Document::from_synopsis` parses HTML synopses (EPUB, ComicInfo, calibre) and trims
         every block; styled in the detail pane, plain text in `info`

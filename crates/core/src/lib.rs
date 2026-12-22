@@ -19,6 +19,8 @@
 //!   prepares (format, images) and copies books to them;
 //! - [`Provider`] searches online databases (OpenLibrary, Google Books, Comic
 //!   Vine, AniList, MangaDex, Jikan) for the metadata and cover of a book;
+//! - [`matching`] scores their candidates against a book, picks one when the
+//!   match is certain and merges the agreeing ones;
 //! - [`http`] is the HTTP client of the online metadata providers (retries,
 //!   rate limits, on-disk cache);
 //! - [`Config`] loads the user configuration.
@@ -40,6 +42,7 @@ pub mod isbn;
 pub mod library;
 pub mod limits;
 pub mod link;
+pub mod matching;
 pub mod metadata;
 pub mod provider;
 pub mod record;
