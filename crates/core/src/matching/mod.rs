@@ -7,9 +7,10 @@
 //!
 //! 1. [`MatchTarget::from_book`] (or [`MatchTarget::new`]) gathers what is
 //!    known locally, the volume number included;
-//! 2. [`MatchTarget::search_query`] is sent to each provider of
-//!    [`Provider::for_kind`](crate::Provider::for_kind), in that order;
-//! 3. [`rank`] scores every candidate, best first;
+//! 2. [`lookup`] sends [`MatchTarget::search_query`] to each provider of
+//!    [`Provider::for_kind`](crate::Provider::for_kind) and [`rank`]s
+//!    every candidate, best first;
+//! 3. a failing provider is reported, the others' candidates kept;
 //! 4. [`auto_pick`] chooses one when the match is certain, otherwise the
 //!    user does;
 //! 5. [`combine`] fills the gaps of the chosen candidate from the agreeing
@@ -17,16 +18,20 @@
 //!    [`Library::merge_metadata`](crate::Library::merge_metadata) applies
 //!    the result, leaving the locked fields alone.
 
+mod lookup;
 mod merge;
 mod normalise;
 mod score;
+mod synopsis;
 mod volume;
 
 use std::path::Path;
 
+pub use lookup::{Lookup, lookup};
 pub use merge::combine;
 pub use normalise::{normalise_author, normalise_title};
 pub use score::{AUTO_APPLY, Score, Scored, auto_pick, rank, score};
+pub use synopsis::plain_synopsis;
 pub use volume::volume_number;
 
 use crate::{Book, BookMetadata, MediaKind, SearchQuery};

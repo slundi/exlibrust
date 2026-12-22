@@ -46,7 +46,7 @@ impl GoogleBooks {
 
     /// The provider asking `base` (tests).
     #[cfg(test)]
-    pub(super) fn with_base(client: HttpClient, key: Option<String>, base: &str) -> Self {
+    pub(crate) fn with_base(client: HttpClient, key: Option<String>, base: &str) -> Self {
         Self {
             client,
             key,

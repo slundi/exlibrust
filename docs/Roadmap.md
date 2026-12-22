@@ -301,8 +301,9 @@ ones; global options go before the sub-command (phase 7). Provider answers are r
   - [x] `http::ResponseCache` in `~/.cache/exlibrust/http/<provider>/<hash>`, the hash of method,
         address, headers and body; atomic writes; corrupt entries are misses; 2xx answers only
   - [x] Fresh for 30 days (`cache_days`); older answers used when the provider fails or offline
-  - [x] `ResponseCache::prune` (old, corrupt and abandoned files); not called yet: wire it with the
-        "fetch metadata" action
+  - [x] `ResponseCache::prune` (old, corrupt and abandoned files), run once a session by the first
+        "fetch metadata": answers older than 4 cache lifetimes (stale answers still serve when a
+        provider is down); never offline, the cache is all there is then
 - [x] Providers (enum dispatch, selected by `MediaKind`)
   - [x] `Provider` enum over the three traits; `Provider::for_kind`: the specialists of the kind
         first, then OpenLibrary and Google Books (ISBNs of every kind); `[online]`
@@ -342,7 +343,9 @@ ones; global options go before the sub-command (phase 7). Provider answers are r
         fields: `combine` fills the chosen candidate from the agreeing ones (same ISBN, or same
         title, authors and volume); a series brings no title or year and numbers the series with
         the target's volume; the file's ISBN is kept; locks applied by `Library::merge_metadata`
-- [ ] Sanitise HTML synopses (Google Books, AniList) to plain text
+- [x] Sanitise HTML synopses (Google Books, AniList) to plain text
+  - [x] `matching::plain_synopsis` (`Document::from_synopsis` → text; markdown links, bold and rules
+        of AniList / MangaDex dropped; blank lines collapsed), applied by `combine`
   - [x] Display: `Document::from_synopsis` parses HTML synopses (EPUB, ComicInfo, calibre) and trims
         every block; styled in the detail pane, plain text in `info`
 - [x] Tests on recorded JSON fixtures; live tests `#[ignore]`d
@@ -350,8 +353,17 @@ ones; global options go before the sub-command (phase 7). Provider answers are r
         Comic Vine, Jikan written from their documented answers), requests checked against the
         scripted local server, `provider::live_tests` (`-- --ignored`; `COMIC_VINE_KEY`,
         `GOOGLE_BOOKS_KEY`)
-- [ ] TUI: "fetch metadata" action with a candidate picker showing covers; on the marked books
+- [x] TUI: "fetch metadata" action with a candidate picker showing covers; on the marked books
       (phase 3 multi-selection), match and fill from ISBN
+  - [x] `matching::lookup`: the providers of the kind asked at once (tokio `JoinSet`), answers in
+        provider priority order, ranked; failed providers reported, not fatal
+  - [x] `f`: picker of the ranked candidates (`✓` the certain one), the highlighted one's cover
+        (asked once, drawn off the UI loop) and score reasons, the resulting fields (changed ones
+        `•`, locked ones kept, from `library::merge_incoming`); `Enter` applies, `r` searches again
+  - [x] On marked books: confirmation, then in the background (progress in the status bar) only
+        certain matches applied; summary (updated, up to date, unsure, failed), then the offer to
+        write the updated EPUBs
+  - [ ] Apply the candidate's cover (needs a cover setter on `Library`)
 
 ## 6 Send to e-reader (`exlibrust-core` + TUI)
 

@@ -196,7 +196,7 @@ impl App {
     /// with another format than EPUB are left out (books not shown, e.g.
     /// filtered out by a search, are kept: the writer skips them if needed);
     /// nothing is asked when none is left or a write is running.
-    fn offer_write_many(&mut self, changed: Vec<BookId>) {
+    pub(super) fn offer_write_many(&mut self, changed: Vec<BookId>) {
         if self.writing.is_some() || !matches!(self.mode, Mode::Browse) {
             return;
         }

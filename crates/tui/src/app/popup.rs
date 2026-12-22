@@ -72,6 +72,8 @@ impl App {
             Mode::ConfirmWriteMany { ids } => Self::render_write_many(frame, area, ids.len()),
             Mode::Rename(dialog) => Self::render_rename(frame, area, dialog),
             Mode::Duplicates(panel) => Self::render_duplicates(frame, area, panel),
+            Mode::Fetch(panel) => Self::render_fetch(frame, area, panel),
+            Mode::ConfirmFetchMany { ids } => Self::render_fetch_many(frame, area, ids.len()),
             Mode::ConfirmRemove { title, .. } => {
                 let inner = open_popup(frame, popup(area, width.min(64), 4), " Remove ");
                 let text = vec![

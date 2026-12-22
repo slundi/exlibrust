@@ -278,6 +278,9 @@ impl App {
         if let Some(text) = self.send_status() {
             spans.push(text.accent());
         }
+        if let Some(text) = self.fetch_status() {
+            spans.push(text.accent());
+        }
         if let Some(text) = self.scan_status() {
             spans.push(text.accent());
         }
@@ -311,6 +314,8 @@ impl App {
                 super::duplicates_view::MERGE_KEYS
             }
             Mode::Duplicates(_) => super::duplicates_view::DUPLICATE_KEYS,
+            Mode::Fetch(_) => super::fetch_view::FETCH_KEYS,
+            Mode::ConfirmFetchMany { .. } => super::fetch_view::FETCH_MANY_KEYS,
             Mode::ConfirmRemove { .. } => CONFIRM_KEYS,
             Mode::ConfirmWrite { .. } | Mode::ConfirmWriteMany { .. } => WRITE_KEYS,
             Mode::Help => HELP_KEYS,

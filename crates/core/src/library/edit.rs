@@ -43,37 +43,14 @@ impl Library {
     /// [`Error::BookNotFound`], database or I/O errors.
     pub fn merge_metadata(&mut self, id: BookId, incoming: &BookMetadata) -> Result<FieldSet> {
         let book = self.book(id)?;
-        let mut merged = book.metadata;
-        let mut merge = Merge {
-            locked: book.locked,
-            changed: FieldSet::EMPTY,
-        };
-        merge.option(FieldSet::TITLE, &incoming.title, &mut merged.title);
-        merge.list(FieldSet::AUTHORS, &incoming.authors, &mut merged.authors);
-        merge.option(FieldSet::SYNOPSIS, &incoming.synopsis, &mut merged.synopsis);
-        merge.option(FieldSet::ISBN, &incoming.isbn, &mut merged.isbn);
-        merge.option(FieldSet::LANGUAGE, &incoming.language, &mut merged.language);
-        merge.option(
-            FieldSet::PUBLISHER,
-            &incoming.publisher,
-            &mut merged.publisher,
-        );
-        let series = differs(&incoming.series, &merged.series)
-            || (incoming.series.is_some() && differs(&incoming.series_index, &merged.series_index));
-        if merge.allows(FieldSet::SERIES, series) {
-            merged.series.clone_from(&incoming.series);
-            merged.series_index = incoming.series_index;
-        }
-        merge.list(FieldSet::TAGS, &incoming.tags, &mut merged.tags);
-        merge.option(FieldSet::YEAR, &incoming.year, &mut merged.year);
-
-        if !merge.changed.is_empty() {
+        let (merged, changed) = merge_incoming(&book.metadata, incoming, book.locked);
+        if !changed.is_empty() {
             let transaction = self.connection.transaction()?;
             write_metadata(&transaction, id, &merged, true)?;
             let moves = relocate(&transaction, &self.root, self.mode, &self.pattern, id)?;
             commit_or_undo(transaction, &[self.root.as_path()], &moves)?;
         }
-        Ok(merge.changed)
+        Ok(changed)
     }
 
     /// Replaces the set of locked fields.
@@ -91,6 +68,59 @@ impl Library {
         }
         Ok(())
     }
+}
+
+/// What [`Library::merge_metadata`] makes of `current` with `incoming`, and
+/// the fields that change: every non-empty incoming field replaces the
+/// current value, except the `locked` ones. Shows a merge before it is
+/// applied.
+///
+/// # Examples
+///
+/// ```
+/// use exlibrust_core::{BookMetadata, FieldSet, library::merge_incoming};
+///
+/// let current = BookMetadata { title: Some("Dune".into()), ..Default::default() };
+/// let incoming = BookMetadata {
+///     title: Some("DUNE".into()),
+///     year: Some(1965),
+///     ..Default::default()
+/// };
+/// let (merged, changed) = merge_incoming(&current, &incoming, FieldSet::TITLE);
+/// assert_eq!(merged.title.as_deref(), Some("Dune"));
+/// assert_eq!(merged.year, Some(1965));
+/// assert_eq!(changed, FieldSet::YEAR);
+/// ```
+#[must_use]
+pub fn merge_incoming(
+    current: &BookMetadata,
+    incoming: &BookMetadata,
+    locked: FieldSet,
+) -> (BookMetadata, FieldSet) {
+    let mut merged = current.clone();
+    let mut merge = Merge {
+        locked,
+        changed: FieldSet::EMPTY,
+    };
+    merge.option(FieldSet::TITLE, &incoming.title, &mut merged.title);
+    merge.list(FieldSet::AUTHORS, &incoming.authors, &mut merged.authors);
+    merge.option(FieldSet::SYNOPSIS, &incoming.synopsis, &mut merged.synopsis);
+    merge.option(FieldSet::ISBN, &incoming.isbn, &mut merged.isbn);
+    merge.option(FieldSet::LANGUAGE, &incoming.language, &mut merged.language);
+    merge.option(
+        FieldSet::PUBLISHER,
+        &incoming.publisher,
+        &mut merged.publisher,
+    );
+    let series = differs(&incoming.series, &merged.series)
+        || (incoming.series.is_some() && differs(&incoming.series_index, &merged.series_index));
+    if merge.allows(FieldSet::SERIES, series) {
+        merged.series.clone_from(&incoming.series);
+        merged.series_index = incoming.series_index;
+    }
+    merge.list(FieldSet::TAGS, &incoming.tags, &mut merged.tags);
+    merge.option(FieldSet::YEAR, &incoming.year, &mut merged.year);
+    (merged, merge.changed)
 }
 
 /// Field-by-field merge state: which fields are locked, which changed.

@@ -23,7 +23,7 @@ use std::{
 };
 
 use anyhow::{Context, Result, anyhow};
-use exlibrust_core::{Config, Library};
+use exlibrust_core::{Config, HttpClient, Library, http::ResponseCache};
 use ratatui::{DefaultTerminal, crossterm::event};
 use ratatui_image::picker::Picker;
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
@@ -157,7 +157,16 @@ async fn event_loop(
 ) -> Result<()> {
     let (sender, mut receiver) = unbounded_channel();
     spawn_input_reader(sender.clone());
-    let worker = Worker::new(library, config.import, picker, sender).with_devices(config.devices);
+    let mut worker =
+        Worker::new(library, config.import, picker, sender).with_devices(config.devices);
+    let cache = Config::http_cache_path()
+        .map(ResponseCache::new)
+        .inspect_err(|error| log::warn!("no response cache: {error}"))
+        .ok();
+    match HttpClient::new(config.online, cache) {
+        Ok(client) => worker = worker.with_online(client, config.api_keys),
+        Err(error) => log::error!("online metadata unavailable: {error}"),
+    }
     let mut mouse = false;
     loop {
         for request in app.take_requests() {

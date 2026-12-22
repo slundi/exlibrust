@@ -39,12 +39,14 @@ metadata matching against online databases, and sending books to e-readers with 
 │   │   │   ├── link.rs      # resolve_link: chapter + fragment, safe web schemes, or nowhere
 │   │   │   ├── metadata.rs  # BookMetadata, Cover, MediaKind
 │   │   │   ├── record.rs    # BookRecord trait, AnyRecord, open() / open_with_limits()
-│   │   │   ├── matching/    # candidates against a book (pure, no I/O)
+│   │   │   ├── matching/    # candidates against a book (pure, except lookup)
 │   │   │   │   ├── mod.rs   # MatchTarget (volume from series index / file name / title), search_query
 │   │   │   │   ├── normalise.rs # normalise_title (articles), normalise_author, Dice similarity
 │   │   │   │   ├── volume.rs # volume_number (v01, Vol. 1, T01, #001), strip_volume
 │   │   │   │   ├── score.rs # Score, rank, auto_pick (AUTO_APPLY), agree; score_tests.rs
-│   │   │   │   └── merge.rs # combine: chosen + agreeing candidates in priority order
+│   │   │   │   ├── merge.rs # combine: chosen + agreeing candidates in priority order
+│   │   │   │   ├── lookup.rs # lookup: providers asked concurrently (JoinSet), ranked, failures kept
+│   │   │   │   └── synopsis.rs # plain_synopsis: HTML / markdown synopses → plain text
 │   │   │   ├── provider/    # online metadata sources (async, through http::HttpClient)
 │   │   │   │   ├── mod.rs   # SearchQuery, Candidate, Search/Comment/CoverProvider traits, ApiKeys
 │   │   │   │   ├── dispatch.rs # Provider enum (dispatch macro), all / for_kind (specialists first)
@@ -116,6 +118,7 @@ metadata matching against online databases, and sending books to e-readers with 
 │           │   ├── bulk.rs  # rename plans (with files outside the library), metadata written into many EPUBs
 │           │   ├── messages.rs # Message, Request, Response and their payloads
 │           │   ├── devices.rs # detection, estimate, send (own connection), device books
+│           │   ├── metadata.rs # online metadata (async tasks): candidates, covers, fetch on many, cache prune
 │           │   ├── duplicates.rs # duplicate scan (own connection, signatures first), merge, dismiss
 │           │   ├── session.rs # open book (EPUB/comic record): chapters, images, search, pages, progress
 │           │   ├── pages.rs # comic page cache, spreads, fit / zoom / pan composition
@@ -144,6 +147,8 @@ metadata matching against online databases, and sending books to e-readers with 
 │               ├── devices.rs # send dialog (p) and device panel (P): state, keys, rendering
 │               ├── duplicates.rs # duplicates panel (D): scan state, copy to keep, merge / keep both / dismiss
 │               ├── duplicates_view.rs # panel rendering: groups, copies with quality reasons, merge confirmation
+│               ├── fetch.rs # fetch metadata (f): candidate picker state, keys, answers; fetch on marked books
+│               ├── fetch_view.rs # picker rendering: candidates, cover, score reasons, changed fields
 │               ├── send_images.rs # image checklist of the send dialog (i): sizes, thumbnail, all / none / cover
 │               ├── synopsis.rs # detail pane synopsis: HTML or plain text → styled, trimmed lines
 │               └── *_tests.rs # update and TestBackend rendering tests (+ reader open/close)

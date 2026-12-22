@@ -5,9 +5,10 @@ use std::{collections::HashMap, fmt, path::PathBuf};
 
 use exlibrust_core::{
     Book, BookId, BookImage, BookMetadata, BookQuery, BookSummary, Bookmark, BookmarkId, BulkEdit,
-    Chapter, Device, DeviceCopy, Document, DuplicateGroup, FieldSet, FileRename, ImportProgress,
-    MergeOthers, MergePlan, Position, Progress, RemoveFiles, SearchHit, SendOptions, SendOutcome,
-    SendProgress, SizeEstimate, TocEntry,
+    Candidate, Chapter, Device, DeviceCopy, Document, DuplicateGroup, FieldSet, FileRename,
+    ImportProgress, MergeOthers, MergePlan, Position, Progress, RemoveFiles, SearchHit,
+    SendOptions, SendOutcome, SendProgress, SizeEstimate, TocEntry,
+    matching::{MatchTarget, Scored},
 };
 use ratatui::crossterm::event::Event;
 use ratatui_image::{
@@ -223,6 +224,59 @@ pub enum Request {
     },
     /// Never show these books as duplicates of each other again.
     DismissDuplicates(Vec<BookId>),
+    /// Ask the online providers for candidates for one book.
+    FetchMetadata(BookId),
+    /// Download and draw the cover of a candidate.
+    CandidateCover {
+        /// Book the candidates are for.
+        id: BookId,
+        /// Position of the candidate in the ranking.
+        index: usize,
+        /// The candidate.
+        candidate: Box<Candidate>,
+        /// Cover size (columns, rows).
+        size: (u16, u16),
+    },
+    /// Apply a chosen match (locked fields are kept).
+    ApplyMatch {
+        /// Book.
+        id: BookId,
+        /// Metadata from the match.
+        metadata: Box<BookMetadata>,
+    },
+    /// Fill many books from certain matches (same ISBN, or title and
+    /// authors), leaving the others alone.
+    FetchMany(Vec<BookId>),
+}
+
+/// Candidates found for one book.
+#[derive(Debug)]
+pub struct Candidates {
+    /// Book.
+    pub id: BookId,
+    /// What was searched: the book's metadata, kind and volume.
+    pub target: MatchTarget,
+    /// Fields the user locked.
+    pub locked: FieldSet,
+    /// Candidates, best first.
+    pub ranked: Vec<Scored>,
+    /// The first candidate can be applied without asking.
+    pub certain: bool,
+    /// Providers that failed, with why.
+    pub failures: Vec<String>,
+}
+
+/// Outcome of [`Request::FetchMany`].
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct FetchCounts {
+    /// Books whose metadata changed.
+    pub updated: Vec<BookId>,
+    /// Books matched with nothing to change.
+    pub unchanged: usize,
+    /// Books without a certain match, left for the picker.
+    pub unsure: usize,
+    /// Books no provider could be asked about (details in the log).
+    pub failed: usize,
 }
 
 /// Stage of a duplicate scan.
@@ -503,6 +557,40 @@ pub enum Response {
     Merged(Box<MergePlan>),
     /// Books dismissed as not duplicates.
     Dismissed(Vec<BookId>),
+    /// Answer to [`Request::FetchMetadata`].
+    Candidates(Box<Candidates>),
+    /// [`Request::FetchMetadata`] could not run.
+    FetchFailed {
+        /// Book.
+        id: BookId,
+        /// Why.
+        message: String,
+    },
+    /// Answer to [`Request::CandidateCover`].
+    CandidateCover {
+        /// Book the candidates are for.
+        id: BookId,
+        /// Position of the candidate in the ranking.
+        index: usize,
+        /// Encoded cover (`None`: no cover, or it cannot be drawn).
+        picture: Option<Picture>,
+    },
+    /// A match was applied.
+    MatchApplied {
+        /// Book.
+        id: BookId,
+        /// Fields that changed.
+        changed: FieldSet,
+    },
+    /// Progress of [`Request::FetchMany`].
+    FetchProgress {
+        /// Books handled.
+        done: usize,
+        /// Books to handle.
+        total: usize,
+    },
+    /// [`Request::FetchMany`] finished.
+    FetchedMany(FetchCounts),
     /// A request failed.
     Failed(String),
 }

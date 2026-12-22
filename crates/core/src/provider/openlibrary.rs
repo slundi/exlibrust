@@ -66,7 +66,7 @@ impl OpenLibrary {
 
     /// The provider asking `base` for everything (tests).
     #[cfg(test)]
-    pub(super) fn with_base(client: HttpClient, base: &str) -> Self {
+    pub(crate) fn with_base(client: HttpClient, base: &str) -> Self {
         Self {
             client,
             base: base.to_owned(),

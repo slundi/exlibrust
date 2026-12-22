@@ -40,6 +40,7 @@ pub use duplicates::{
     Confidence, CopyCheck, DuplicateCopy, DuplicateGroup, MergeOthers, MergePlan, Quality,
     QualityReason,
 };
+pub use edit::merge_incoming;
 pub use fields::FieldSet;
 use files::{remove_empty_parents, remove_if_exists};
 pub use import::{

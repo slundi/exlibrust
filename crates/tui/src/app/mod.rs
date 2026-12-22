@@ -6,6 +6,8 @@ mod bulk;
 mod devices;
 mod duplicates;
 pub(crate) mod duplicates_view;
+mod fetch;
+mod fetch_view;
 mod keys;
 pub(crate) mod popup;
 mod send_images;
@@ -72,6 +74,8 @@ pub struct App {
     writing: Option<(usize, usize)>,
     /// Progress of the running duplicate scan (stage, done, total).
     scan: Option<(ScanStage, usize, usize)>,
+    /// Progress (done, total) of the metadata fetch on marked books.
+    fetching: Option<(usize, usize)>,
     /// Groups of the last scan, kept while the panel is closed.
     found: Option<Vec<DuplicateGroup>>,
     /// First visible row, kept between renders so scrolling is stable.
@@ -120,6 +124,10 @@ enum Mode {
     Rename(Box<bulk::RenameDialog>),
     /// Groups of duplicates.
     Duplicates(Box<duplicates::DuplicatePanel>),
+    /// Candidates of the online providers for one book.
+    Fetch(Box<fetch::FetchPanel>),
+    /// Confirmation before fetching metadata for the marked books.
+    ConfirmFetchMany { ids: Vec<BookId> },
     /// Key help.
     Help,
     /// Send dialog: reader, options, size estimate.
@@ -252,6 +260,8 @@ impl App {
             Mode::ConfirmWriteMany { ids } => self.on_confirm_write_many_key(ids, key),
             Mode::Rename(dialog) => self.on_rename_key(dialog, key),
             Mode::Duplicates(panel) => self.on_duplicates_key(panel, key),
+            Mode::Fetch(panel) => self.on_fetch_key(panel, key),
+            Mode::ConfirmFetchMany { ids } => self.on_confirm_fetch_many_key(ids, key),
             Mode::Help => {}
             Mode::Send(dialog) => self.on_send_key(dialog, key),
             Mode::Devices(panel) => self.on_devices_key(panel, key),
@@ -415,6 +425,12 @@ impl App {
             | Response::MergePlan(_)
             | Response::Merged(_)
             | Response::Dismissed(_)) => self.on_duplicates_response(response),
+            response @ (Response::Candidates(_)
+            | Response::FetchFailed { .. }
+            | Response::CandidateCover { .. }
+            | Response::MatchApplied { .. }
+            | Response::FetchProgress { .. }
+            | Response::FetchedMany(_)) => self.on_fetch_response(response),
             Response::Failed(message) => {
                 if let Mode::Rename(dialog) = &mut self.mode {
                     dialog.failed();
@@ -585,6 +601,8 @@ mod bulk_tests;
 mod devices_tests;
 #[cfg(test)]
 mod duplicates_tests;
+#[cfg(test)]
+mod fetch_tests;
 #[cfg(test)]
 mod keymap_tests;
 #[cfg(test)]

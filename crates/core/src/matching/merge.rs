@@ -1,6 +1,6 @@
 //! [`combine`]: the metadata to apply once a candidate is chosen.
 
-use super::{MatchTarget, Scored, score::agree};
+use super::{MatchTarget, Scored, plain_synopsis, score::agree};
 use crate::{BookMetadata, Candidate};
 
 /// The metadata to apply for the `chosen` candidate (one of `ranked`): its
@@ -10,7 +10,8 @@ use crate::{BookMetadata, Candidate};
 /// A series candidate brings no title (the local one names the volume) and
 /// takes the target's volume number as position in the series. The ISBN is
 /// left out when the target has one: the file's is more reliable than a
-/// match by title.
+/// match by title. The synopsis is turned into plain text
+/// ([`plain_synopsis`]).
 ///
 /// Apply the result with
 /// [`Library::merge_metadata`](crate::Library::merge_metadata), which leaves
@@ -57,6 +58,7 @@ pub fn combine(target: &MatchTarget, ranked: &[Scored], chosen: &Scored) -> Book
     if target.metadata.isbn.is_some() {
         merged.isbn = None;
     }
+    merged.synopsis = merged.synopsis.as_deref().and_then(plain_synopsis);
     merged
 }
 

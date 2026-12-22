@@ -67,7 +67,8 @@ and `failures`. Unreadable files make the exit status 1.
 `series`, `series_index`, `language`, `kind`, `format`, `missing`; `info` adds `publisher`, `year`, `isbn`,
 `tags`, `synopsis`, `locked`, `has_cover`, `added_at`, `updated_at`, `progress` and `files`).
 
-Fetching metadata from online databases (`fetch-metadata`) comes with phase 5 of the
+In the application, `f` fetches metadata from online databases; the headless `fetch-metadata`
+command comes with phase 7 of the
 [roadmap](Roadmap.md).
 
 ### Shell completions
@@ -217,6 +218,7 @@ Press `?` in the application for the same list.
 | `p`                             | Send to an e-reader: `j` `k` choose it, `o` optimise, `x` / `i` images, `f` send anyway  |
 | `P`                             | E-readers: books sent (`Tab` next reader, `d` delete from it)                            |
 | `D`                             | Duplicates: merge, keep both or mark as not duplicates (the scan runs in the background) |
+| `f`                             | Fetch metadata online: choose among the candidates, or fill the marked books (certain)   |
 | `r` `Ctrl-l`                    | Reload                                                                                   |
 | `q` `Ctrl-c`                    | Quit                                                                                     |
 
@@ -251,6 +253,15 @@ and removes the others keeping their files, `D` deletes their files, `a` attache
 book as other formats (one file per format), `n` cancels. `s` keeps both for now (the group comes
 back at the next scan), `x` marks them as not duplicates for good. Closing the panel keeps the groups
 until `r` scans again.
+
+`f` asks the online databases suited to the book (AniList, MangaDex and MyAnimeList for manga, Comic
+Vine for comics, then OpenLibrary and Google Books) by ISBN, else by title and author. The candidates
+are listed best first with their score (`✓` marks a certain match: same ISBN, or same title and
+authors); on the right, the highlighted one's cover, what the score rests on, and the book's fields
+after applying it (`•` those that change; locked fields are kept). `j` `k` choose, `Enter` applies,
+`r` searches again, `Esc` closes. With books marked, `f` asks for confirmation, then fills them in
+the background, applying certain matches only; the others are counted, to be chosen one by one with
+`f`. Answers are cached (`[online] cache_days`), so asking again is free.
 
 ### Reader
 
@@ -334,7 +345,7 @@ The status line and the `?` help show the keys in use.
 
 | Screen    | Actions                                                                                                                                                                                                                                                                                          |
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `library` | `quit`, `down`, `up`, `page_down`, `page_up`, `first`, `last`, `open`, `search`, `mark`, `mark_all`, `sort`, `reverse`, `import`, `edit`, `remove`, `check_files`, `write_metadata`, `rename`, `send`, `devices`, `duplicates`, `reload`, `help`                                                 |
+| `library` | `quit`, `down`, `up`, `page_down`, `page_up`, `first`, `last`, `open`, `search`, `mark`, `mark_all`, `sort`, `reverse`, `import`, `edit`, `remove`, `check_files`, `write_metadata`, `rename`, `send`, `devices`, `duplicates`, `fetch_metadata`, `reload`, `help`                               |
 | `epub`    | `close`, `next_page`, `previous_page`, `scroll_down`, `scroll_up`, `next_chapter`, `previous_chapter`, `start`, `end`, `contents`, `search`, `next_match`, `previous_match`, `bookmark`, `bookmarks`, `links`, `back`, `wider`, `narrower`, `help`                                               |
 | `comic`   | `close`, `next_page`, `previous_page`, `page_right`, `page_left` (swapped in manga order), `scroll_down`, `scroll_up`, `scroll_right`, `scroll_left`, `first`, `last`, `go_to`, `fit`, `zoom_in`, `zoom_out`, `zoom_reset`, `spread`, `direction`, `thumbnails`, `bookmark`, `bookmarks`, `help` |
 

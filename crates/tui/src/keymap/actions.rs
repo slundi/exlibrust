@@ -82,6 +82,9 @@ actions! {
         Devices = "devices" ["P"],
         /// Groups of duplicates: merge, keep both or dismiss.
         Duplicates = "duplicates" ["D"],
+        /// Fetch metadata online: a candidate picker, or certain matches on the
+        /// marked books.
+        FetchMetadata = "fetch_metadata" ["f"],
         /// Reload the list.
         Reload = "reload" ["r", "ctrl-l"],
         /// Key help.

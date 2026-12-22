@@ -65,6 +65,10 @@ pub const LIBRARY_HELP: &[HelpEntry<LibraryAction>] = {
             &[Do::Duplicates],
             "duplicates: merge, keep both or dismiss (scan in the background)",
         ),
+        entry(
+            &[Do::FetchMetadata],
+            "fetch metadata online (candidates; certain matches on the marked)",
+        ),
         entry(&[Do::Reload], "reload"),
         entry(&[Do::Help], "this help"),
         HelpEntry {

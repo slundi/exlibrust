@@ -7,6 +7,7 @@ mod bulk;
 mod devices;
 mod duplicates;
 mod messages;
+mod metadata;
 mod pages;
 mod session;
 
@@ -16,13 +17,15 @@ use std::{
 };
 
 use anyhow::{Context, Result, anyhow};
-use exlibrust_core::{BookId, DeviceProfile, ImportOptions, Library, Limits, RenameOptions};
+use exlibrust_core::{
+    ApiKeys, BookId, DeviceProfile, HttpClient, ImportOptions, Library, Limits, RenameOptions,
+};
 // Names the worker tests reach through `use super::*`.
 #[cfg(test)]
 use exlibrust_core::{BookQuery, BookSummary, FieldSet, RemoveFiles};
 pub use messages::{
-    LoadedChapter, Message, OpenedBook, OpenedContent, Picture, RenamePlan, Request, Response,
-    ScanStage, SyncCounts,
+    Candidates, FetchCounts, LoadedChapter, Message, OpenedBook, OpenedContent, Picture,
+    RenamePlan, Request, Response, ScanStage, SyncCounts,
 };
 pub use pages::{Fit, PageView};
 use ratatui_image::{
@@ -42,6 +45,8 @@ pub struct Worker {
     resize: UnboundedSender<ResizeRequest>,
     messages: UnboundedSender<Message>,
     session: session::Shared,
+    /// Online providers, when the HTTP client could be built.
+    online: Option<Arc<metadata::Online>>,
     /// Device profiles from the configuration.
     profiles: Arc<[DeviceProfile]>,
 }
@@ -66,6 +71,7 @@ impl Worker {
             messages,
             session: session::Shared::default(),
             profiles: Arc::from([]),
+            online: None,
         }
     }
 
@@ -77,10 +83,39 @@ impl Worker {
         self
     }
 
+    /// Sets the HTTP client and API keys of the online metadata providers.
+    #[must_use]
+    pub fn with_online(mut self, client: HttpClient, keys: ApiKeys) -> Self {
+        self.online = Some(Arc::new(metadata::Online::new(client, keys)));
+        self
+    }
+
     /// Starts `request` in the background; the answer arrives as a
     /// [`Message::Worker`].
     pub fn dispatch(&self, request: Request) {
         let messages = self.messages.clone();
+        if metadata::is_metadata_request(&request) {
+            let Some(online) = self.online.as_ref().map(Arc::clone) else {
+                let message = "online metadata is unavailable (see the log)".to_owned();
+                send(
+                    &messages,
+                    match request {
+                        Request::FetchMetadata(id) => Response::FetchFailed { id, message },
+                        Request::FetchMany(_) => Response::FetchedMany(FetchCounts::default()),
+                        _ => Response::Failed(message),
+                    },
+                );
+                return;
+            };
+            let resources = metadata::Resources {
+                library: Arc::clone(&self.library),
+                online,
+                picker: Arc::clone(&self.picker),
+                messages,
+            };
+            tokio::spawn(metadata::handle(resources, request));
+            return;
+        }
         match request {
             Request::OpenUrl(url) => {
                 tokio::task::spawn_blocking(move || {
@@ -304,6 +339,17 @@ fn run(
         request @ (Request::PlanMerge { .. }
         | Request::Merge { .. }
         | Request::DismissDuplicates(_)) => duplicates::handle(&mut library, request)?,
+        Request::ApplyMatch { id, metadata } => {
+            let changed = library.merge_metadata(id, &metadata)?;
+            log::info!(
+                "book {id}: match applied, {} changed",
+                changed.bits().count_ones()
+            );
+            Response::MatchApplied { id, changed }
+        }
+        Request::FetchMetadata(_) | Request::CandidateCover { .. } | Request::FetchMany(_) => {
+            return Err(anyhow!("metadata fetches are dispatched apart"));
+        }
         Request::FindDuplicates => return Err(anyhow!("scans run on their own connection")),
         Request::Import { .. } | Request::SyncFolder => {
             return Err(anyhow!("imports run on their own connection"));
@@ -431,3 +477,6 @@ mod write_tests;
 
 #[cfg(test)]
 mod bulk_tests;
+
+#[cfg(test)]
+mod metadata_tests;

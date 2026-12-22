@@ -59,7 +59,7 @@ impl ComicVine {
 
     /// The provider asking `base` (tests).
     #[cfg(test)]
-    pub(super) fn with_base(client: HttpClient, key: &str, base: &str) -> Self {
+    pub(crate) fn with_base(client: HttpClient, key: &str, base: &str) -> Self {
         Self {
             client,
             key: key.to_owned(),
