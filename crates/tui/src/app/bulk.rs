@@ -3,7 +3,7 @@
 
 use std::{cell::Cell, collections::HashSet, mem, path::Path};
 
-use exlibrust_core::{BookId, FileRename, config::expand_home};
+use exlibrust_core::{BookFormat, BookId, FileRename, config::expand_home};
 use ratatui::{
     Frame,
     crossterm::event::{KeyCode, KeyEvent},
@@ -191,6 +191,29 @@ impl App {
         };
     }
 
+    /// After a bulk edit, asks whether to write the new metadata into the
+    /// files of the `changed` books, as a single edit does. Books listed
+    /// with another format than EPUB are left out (books not shown, e.g.
+    /// filtered out by a search, are kept: the writer skips them if needed);
+    /// nothing is asked when none is left or a write is running.
+    fn offer_write_many(&mut self, changed: Vec<BookId>) {
+        if self.writing.is_some() || !matches!(self.mode, Mode::Browse) {
+            return;
+        }
+        let ids: Vec<BookId> = changed
+            .into_iter()
+            .filter(|id| {
+                self.books
+                    .iter()
+                    .find(|book| book.id == *id)
+                    .is_none_or(|book| book.format == Some(BookFormat::Epub))
+            })
+            .collect();
+        if !ids.is_empty() {
+            self.mode = Mode::ConfirmWriteMany { ids };
+        }
+    }
+
     /// Asks for the moves a rename would make, to preview them.
     pub(super) fn plan_rename(&mut self) {
         let ids = self.targets();
@@ -290,15 +313,17 @@ impl App {
                 changed,
                 renamed,
             } => {
-                let mut text = format!("Saved {changed} {}", plural(changed, "book"));
-                if changed < ids.len() {
-                    text.push_str(&format!(" ({} unchanged)", ids.len() - changed));
+                let count = changed.len();
+                let mut text = format!("Saved {count} {}", plural(count, "book"));
+                if count < ids.len() {
+                    text.push_str(&format!(" ({} unchanged)", ids.len() - count));
                 }
                 if renamed > 0 {
                     text.push_str(&format!(", {renamed} {} renamed", plural(renamed, "file")));
                 }
                 self.info(&text);
                 self.refresh(&ids);
+                self.offer_write_many(changed);
             }
             Response::RenamePlan(plan) => self.on_rename_plan(*plan),
             Response::Renamed(renames) => {

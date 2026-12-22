@@ -109,7 +109,7 @@ async fn test_bulk_edit_rename_and_write_many_on_a_referenced_library() {
     else {
         panic!("expected the bulk edit report");
     };
-    assert_eq!((changed, renamed), (3, 0), "referenced files stay");
+    assert_eq!((changed.len(), renamed), (3, 0), "referenced files stay");
 
     worker.dispatch(Request::PlanRenames {
         ids: ids.clone(),

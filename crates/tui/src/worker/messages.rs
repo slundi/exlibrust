@@ -457,8 +457,8 @@ pub enum Response {
     BulkEdited {
         /// Edited books.
         ids: Vec<BookId>,
-        /// Books whose metadata changed.
-        changed: usize,
+        /// Books whose metadata changed (the others only had fields locked).
+        changed: Vec<BookId>,
         /// Library copies renamed after the pattern.
         renamed: usize,
     },

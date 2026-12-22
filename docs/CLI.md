@@ -223,8 +223,10 @@ With books marked, `e` opens one form for all of them: authors, series, language
 tags start with the value the books share (empty when they differ). A field left untouched is kept on
 every book, a new value is set on all of them, and an emptied field is cleared; `Ctrl-d` clears a
 field whose values differ. "Number from" renumbers the books in the series from that value, in table
-order; "Add tags" and "Remove tags" change the tags without replacing them. Marks survive a new
-search, so search, mark with `*`, search again and mark more.
+order; "Add tags" and "Remove tags" change the tags without replacing them. After saving, a popup
+offers to write the new metadata into the EPUB files of the books that changed, as for a single
+book (comics are left out). Marks survive a new search, so search, mark with `*`, search again and
+mark more.
 
 `R` previews the moves (old path, then `→` new path; `↑` `↓` `PgUp` `PgDn` scroll) before `Enter`
 renames. Files outside the library (referenced) stay where they are unless a folder is typed in

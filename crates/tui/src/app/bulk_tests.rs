@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use exlibrust_core::{FileRename, library::Edit};
+use exlibrust_core::{BookFormat, FileRename, library::Edit};
 
 use super::{
     update_tests::{book, loaded, press, screen, summary, type_text},
@@ -146,7 +146,7 @@ fn test_edit_with_marks_opens_the_bulk_form_and_saves_the_edit() {
 
     app.on_response(Response::BulkEdited {
         ids: vec![BookId(1), BookId(3)],
-        changed: 1,
+        changed: vec![BookId(1)],
         renamed: 1,
     });
     assert_eq!(status(&app), "Saved 1 book (1 unchanged), 1 file renamed");
@@ -172,6 +172,60 @@ fn test_bulk_form_is_cancelled_and_late_books_are_ignored() {
     assert!(matches!(app.mode, Mode::Browse));
     app.take_requests();
     assert!(app.take_requests().is_empty());
+}
+
+#[test]
+fn test_bulk_save_offers_to_write_the_changed_epubs() {
+    let mut app = marked();
+    app.books[2].format = Some(BookFormat::Cbz);
+    app.on_response(Response::BulkEdited {
+        ids: vec![BookId(1), BookId(3)],
+        changed: vec![BookId(1), BookId(3)],
+        renamed: 0,
+    });
+    let Mode::ConfirmWriteMany { ids } = &app.mode else {
+        panic!("expected the write confirmation");
+    };
+    assert_eq!(ids, &[BookId(1)], "the comic cannot hold the metadata");
+    let rendered = screen(&app, 100, 24);
+    assert!(
+        rendered.contains("into the EPUB files of 1 book?"),
+        "{rendered}"
+    );
+    app.take_requests();
+    press(&mut app, KeyCode::Char('y'));
+    assert_eq!(
+        app.take_requests(),
+        [Request::WriteMetadataMany(vec![BookId(1)])]
+    );
+}
+
+#[test]
+fn test_bulk_save_asks_nothing_without_changed_epub() {
+    let mut app = marked();
+    app.on_response(Response::BulkEdited {
+        ids: vec![BookId(1), BookId(3)],
+        changed: Vec::new(),
+        renamed: 0,
+    });
+    assert!(matches!(app.mode, Mode::Browse), "only locks changed");
+
+    app.books[2].format = Some(BookFormat::Cbz);
+    app.on_response(Response::BulkEdited {
+        ids: vec![BookId(3)],
+        changed: vec![BookId(3)],
+        renamed: 0,
+    });
+    assert!(matches!(app.mode, Mode::Browse), "comics only");
+    assert_eq!(status(&app), "Saved 1 book");
+
+    // A book not listed (filtered out) is offered: the writer decides.
+    app.on_response(Response::BulkEdited {
+        ids: vec![BookId(9)],
+        changed: vec![BookId(9)],
+        renamed: 0,
+    });
+    assert!(matches!(app.mode, Mode::ConfirmWriteMany { .. }));
 }
 
 #[test]

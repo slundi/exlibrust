@@ -290,7 +290,7 @@ fn run(
             let report = library.bulk_edit(&ids, &edit)?;
             Response::BulkEdited {
                 ids,
-                changed: report.changed.len(),
+                changed: report.changed,
                 renamed: report.renamed.len(),
             }
         }
