@@ -1,0 +1,94 @@
+{
+  "pagination": {
+    "last_visible_page": 1,
+    "has_next_page": false,
+    "current_page": 1,
+    "items": { "count": 2, "total": 2, "per_page": 10 }
+  },
+  "data": [
+    {
+      "mal_id": 2,
+      "url": "https://myanimelist.net/manga/2/Berserk",
+      "images": {
+        "jpg": {
+          "image_url": "https://cdn.myanimelist.net/images/manga/1/157897.jpg",
+          "small_image_url": "https://cdn.myanimelist.net/images/manga/1/157897t.jpg",
+          "large_image_url": "https://cdn.myanimelist.net/images/manga/1/157897l.jpg"
+        },
+        "webp": {
+          "image_url": "https://cdn.myanimelist.net/images/manga/1/157897.webp"
+        }
+      },
+      "approved": true,
+      "titles": [
+        { "type": "Default", "title": "Berserk" },
+        { "type": "Japanese", "title": "ベルセルク" },
+        { "type": "English", "title": "Berserk" }
+      ],
+      "title": "Berserk",
+      "title_english": "Berserk",
+      "title_japanese": "ベルセルク",
+      "type": "Manga",
+      "chapters": null,
+      "volumes": null,
+      "status": "Publishing",
+      "publishing": true,
+      "published": {
+        "from": "1989-08-25T00:00:00+00:00",
+        "to": null,
+        "prop": {
+          "from": { "day": 25, "month": 8, "year": 1989 },
+          "to": { "day": null, "month": null, "year": null }
+        },
+        "string": "Aug 25, 1989 to ?"
+      },
+      "score": 9.47,
+      "synopsis": "Guts, a former mercenary now known as the \"Black Swordsman,\" is out for revenge.\n\n[Written by MAL Rewrite]",
+      "authors": [
+        {
+          "mal_id": 1868,
+          "type": "people",
+          "name": "Miura, Kentarou",
+          "url": "https://myanimelist.net/people/1868/Kentarou_Miura"
+        },
+        {
+          "mal_id": 49592,
+          "type": "people",
+          "name": "Studio Gaga",
+          "url": "https://myanimelist.net/people/49592/Studio_Gaga"
+        }
+      ],
+      "serializations": [
+        {
+          "mal_id": 2,
+          "type": "manga",
+          "name": "Young Animal",
+          "url": "https://myanimelist.net/manga/magazine/2/Young_Animal"
+        }
+      ],
+      "genres": [
+        { "mal_id": 1, "type": "manga", "name": "Action", "url": "https://myanimelist.net/manga/genre/1/Action" },
+        { "mal_id": 14, "type": "manga", "name": "Horror", "url": "https://myanimelist.net/manga/genre/14/Horror" }
+      ],
+      "themes": [
+        { "mal_id": 58, "type": "manga", "name": "Gore", "url": "https://myanimelist.net/manga/genre/58/Gore" }
+      ],
+      "demographics": [
+        { "mal_id": 41, "type": "manga", "name": "Seinen", "url": "https://myanimelist.net/manga/genre/41/Seinen" }
+      ]
+    },
+    {
+      "mal_id": 145,
+      "url": "https://myanimelist.net/manga/145/Berserk_Prototype",
+      "images": { "jpg": { "image_url": null, "large_image_url": null } },
+      "title": "Berserk Prototype",
+      "title_english": null,
+      "volumes": 1,
+      "published": { "from": null, "prop": { "from": { "year": null } } },
+      "synopsis": null,
+      "authors": [],
+      "genres": [],
+      "demographics": []
+    }
+  ]
+}

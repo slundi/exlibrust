@@ -17,6 +17,8 @@
 //!   with [`Library::write_metadata_to_file`];
 //! - [`device`] finds mounted e-readers, and [`Library::send_to_device`]
 //!   prepares (format, images) and copies books to them;
+//! - [`Provider`] searches online databases (OpenLibrary, Google Books, Comic
+//!   Vine, AniList, MangaDex, Jikan) for the metadata and cover of a book;
 //! - [`http`] is the HTTP client of the online metadata providers (retries,
 //!   rate limits, on-disk cache);
 //! - [`Config`] loads the user configuration.
@@ -70,6 +72,8 @@ pub use library::{
 pub use limits::Limits;
 pub use link::{LinkTarget, resolve_link};
 pub use metadata::{BookMetadata, Cover, MediaKind};
-pub use provider::{Candidate, CommentProvider, CoverProvider, SearchProvider, SearchQuery};
+pub use provider::{
+    ApiKeys, Candidate, CommentProvider, CoverProvider, Provider, SearchProvider, SearchQuery,
+};
 pub use record::{AnyRecord, BookRecord, open, open_with_limits};
 pub use sort::natural_cmp;

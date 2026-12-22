@@ -39,7 +39,14 @@ metadata matching against online databases, and sending books to e-readers with 
 │   │   │   ├── link.rs      # resolve_link: chapter + fragment, safe web schemes, or nowhere
 │   │   │   ├── metadata.rs  # BookMetadata, Cover, MediaKind
 │   │   │   ├── record.rs    # BookRecord trait, AnyRecord, open() / open_with_limits()
-│   │   │   ├── provider.rs  # SearchQuery, Candidate, Search/Comment/CoverProvider traits
+│   │   │   ├── provider/    # online metadata sources (async, through http::HttpClient)
+│   │   │   │   ├── mod.rs   # SearchQuery, Candidate, Search/Comment/CoverProvider traits, ApiKeys
+│   │   │   │   ├── dispatch.rs # Provider enum (dispatch macro), all / for_kind (specialists first)
+│   │   │   │   ├── common.rs # JSON decoding, error details, text clean-up, cover download
+│   │   │   │   ├── openlibrary.rs, google_books.rs, comic_vine.rs, anilist.rs, mangadex.rs, jikan.rs
+│   │   │   │   ├── fixtures/ # provider JSON answers for the parsing tests (text, not binaries)
+│   │   │   │   ├── server_tests.rs # requests against http::tests::Server (scripted, local)
+│   │   │   │   └── live_tests.rs # real services, #[ignore]d
 │   │   │   ├── http/        # shared HTTP client of the providers (reqwest; needs a tokio runtime)
 │   │   │   │   ├── mod.rs   # HttpClient (send: cache → rate limit → retries/backoff), HttpOptions, USER_AGENT
 │   │   │   │   ├── request.rs # Service (name + interval), HttpRequest (keys hidden in Debug), HttpResponse, Origin

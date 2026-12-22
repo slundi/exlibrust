@@ -113,6 +113,13 @@ used; `offline = true` never goes online. Each provider is also asked at its own
 settings. The cache files are named by a hash of the request, so API keys never reach the disk;
 deleting the folder is safe.
 
+Metadata comes from OpenLibrary and Google Books for every kind of book (by ISBN, or by title and
+author), Comic Vine for comics, and AniList, MangaDex and Jikan (MyAnimeList) for manga, asked in
+that order of preference: the specialists first. Two of them take an API key in `[online]`:
+`google_books_key` is optional, but the keyless quota is shared by every user and often used up;
+`comic_vine_key` is required, Comic Vine is left out without one (free account at
+comicvine.gamespot.com/api). Keys never appear in logs or error messages.
+
 ### File names
 
 In a managed library, imported books are copied into the library folder and named after

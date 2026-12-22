@@ -1,13 +1,56 @@
-//! Traits implemented by online metadata sources (OpenLibrary, Google Books,
-//! Comic Vine, AniList, MangaDex, Jikan…).
+//! Online metadata sources (OpenLibrary, Google Books, Comic Vine, AniList,
+//! MangaDex, Jikan) and the traits they implement.
 //!
 //! The traits use native `async fn` in traits (no `async-trait` crate). They
 //! are not object-safe, so the set of built-in providers is dispatched through
-//! an enum rather than `Box<dyn SearchProvider>`.
+//! the [`Provider`] enum rather than `Box<dyn SearchProvider>`;
+//! [`Provider::for_kind`] picks the ones suited to a [`MediaKind`].
+//!
+//! Every provider goes through the shared [`HttpClient`](crate::HttpClient)
+//! (rate limits, retries, cache), so it needs a tokio runtime.
 
-use std::future::Future;
+mod anilist;
+mod comic_vine;
+mod common;
+mod dispatch;
+mod google_books;
+mod jikan;
+mod mangadex;
+mod openlibrary;
+
+use std::{fmt, future::Future};
+
+pub use anilist::AniList;
+pub use comic_vine::ComicVine;
+pub use dispatch::Provider;
+pub use google_books::GoogleBooks;
+pub use jikan::Jikan;
+pub use mangadex::MangaDex;
+pub use openlibrary::OpenLibrary;
 
 use crate::{BookMetadata, Cover, Isbn, MediaKind, Result};
+
+/// API keys of the providers that take one (`[online]` in the
+/// configuration). Its `Debug` output only says whether each key is set.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct ApiKeys {
+    /// Google Books key: optional, but the keyless quota is shared by every
+    /// user and often used up.
+    pub google_books: Option<String>,
+    /// Comic Vine key: required, Comic Vine is left out without one.
+    pub comic_vine: Option<String>,
+}
+
+impl fmt::Debug for ApiKeys {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let set = |key: &Option<String>| if key.is_some() { "set" } else { "unset" };
+        formatter
+            .debug_struct("ApiKeys")
+            .field("google_books", &set(&self.google_books))
+            .field("comic_vine", &set(&self.comic_vine))
+            .finish()
+    }
+}
 
 /// What to look for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -93,6 +136,11 @@ pub trait CoverProvider: Send + Sync {
     /// Network, HTTP or decoding failures.
     fn cover(&self, candidate: &Candidate) -> impl Future<Output = Result<Option<Cover>>> + Send;
 }
+
+#[cfg(test)]
+mod live_tests;
+#[cfg(test)]
+mod server_tests;
 
 #[cfg(test)]
 mod tests {
@@ -192,6 +240,20 @@ mod tests {
         };
         assert_eq!(SearchQuery::from_metadata(&blank), None);
         assert_eq!(SearchQuery::from_metadata(&BookMetadata::default()), None);
+    }
+
+    #[test]
+    fn test_api_keys_debug_hides_the_keys() {
+        let keys = ApiKeys {
+            google_books: Some("secret-google".into()),
+            comic_vine: None,
+        };
+        let debug = format!("{keys:?}");
+        assert!(!debug.contains("secret"), "{debug}");
+        assert_eq!(
+            debug,
+            "ApiKeys { google_books: \"set\", comic_vine: \"unset\" }"
+        );
     }
 
     #[test]

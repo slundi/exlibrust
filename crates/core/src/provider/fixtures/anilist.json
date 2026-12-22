@@ -1,0 +1,212 @@
+{
+  "data": {
+    "Page": {
+      "media": [
+        {
+          "id": 30002,
+          "siteUrl": "https://anilist.co/manga/30002",
+          "format": "MANGA",
+          "volumes": null,
+          "title": {
+            "romaji": "Berserk",
+            "english": "Berserk",
+            "native": "ベルセルク"
+          },
+          "description": "His name is Guts, the Black Swordsman, a feared warrior spoken of only in whispers. Bearer of a gigantic sword, an iron hand, and the scars of countless battles and tortures, his flesh is also indelibly marked with The Brand, an unholy symbol that draws the forces of darkness to him and dooms him as their sacrifice. But Guts won't take his fate lying down; he'll cut a crimson swath of carnage through the ranks of the damned—and anyone else foolish enough to oppose him! Accompanied by Puck the Elf, more an annoyance than a companion, Guts relentlessly follows a dark, bloodstained path that leads only to death...or vengeance.<br>\n<br>\n(Source: Dark Horse)<br>\n<br>\n<i>Notes:<br>\n- Volumes 1-5 contain the 16 prequel chapters 0A - 0P.<br>\n- <a href=\"https://anilist.co/manga/95821/\">Chapter 83</a> was omitted from Volume 13 due to the author’s request.<br>\n- Volume 14 includes “<a href=\"https://anilist.co/manga/36408/\">Berserk: The Prototype</a>”.<br>\n- Due to the author's passing, starting from Chapter 365, the manga is illustrated by Studio Gaga (Miura's assistants) and supervised by Kouji Mori (a close friend of Miura's).</i>",
+          "startDate": {
+            "year": 1989
+          },
+          "genres": [
+            "Action",
+            "Adventure",
+            "Drama",
+            "Fantasy"
+          ],
+          "tags": [
+            {
+              "name": "Tragedy",
+              "rank": 97,
+              "isMediaSpoiler": false
+            },
+            {
+              "name": "Seinen",
+              "rank": 95,
+              "isMediaSpoiler": false
+            },
+            {
+              "name": "Revenge",
+              "rank": 94,
+              "isMediaSpoiler": false
+            }
+          ],
+          "coverImage": {
+            "extraLarge": "https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/bx30002-Cul4OeN7bYtn.jpg",
+            "large": "https://s4.anilist.co/file/anilistcdn/media/manga/cover/medium/bx30002-Cul4OeN7bYtn.jpg"
+          },
+          "staff": {
+            "edges": [
+              {
+                "role": "Story & Art (vols 1-41)",
+                "node": {
+                  "name": {
+                    "full": "Kentarou Miura"
+                  }
+                }
+              },
+              {
+                "role": "Story & Art (vols 41- )",
+                "node": {
+                  "name": {
+                    "full": "Studio Gaga"
+                  }
+                }
+              },
+              {
+                "role": "Supervisor (vols 41- )",
+                "node": {
+                  "name": {
+                    "full": "Kouji Mori"
+                  }
+                }
+              },
+              {
+                "role": "Translator (Portuguese)",
+                "node": {
+                  "name": {
+                    "full": "Drik Sada"
+                  }
+                }
+              },
+              {
+                "role": "Translator (English: vols 1-4, 9)",
+                "node": {
+                  "name": {
+                    "full": "Jason DeAngelis"
+                  }
+                }
+              },
+              {
+                "role": "Translator (English: vols 5-8, 10-)",
+                "node": {
+                  "name": {
+                    "full": "Duane Johnson"
+                  }
+                }
+              },
+              {
+                "role": "Translator (French)",
+                "node": {
+                  "name": {
+                    "full": "David Deleule"
+                  }
+                }
+              },
+              {
+                "role": "Translator (French)",
+                "node": {
+                  "name": {
+                    "full": "René-Gilles Deberdt"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": 101625,
+          "siteUrl": "https://anilist.co/manga/101625",
+          "format": "MANGA",
+          "volumes": null,
+          "title": {
+            "romaji": "Boushoku no Berserk: Ore Dake Level to Iu Gainen wo Toppa Suru THE COMIC",
+            "english": "Berserk of Gluttony",
+            "native": "暴食のベルセルク～俺だけレベルという概念を突破する～ THE COMIC"
+          },
+          "description": "Fate Graphite has never tasted true power. Born into a world with two kinds of people—those with superior skills and those without—he’s been shunned his entire life. Fate’s skill is Gluttony, a curse that leaves him constantly hungry… until he awakens its terrible potential. When he kills someone, he can devour their skills and feed his insatiable appetite. How many lives will it take for Fate’s Gluttony to finally be satisfied?\n<br><br>\n(Source: Seven Seas Entertainment)",
+          "startDate": {
+            "year": 2018
+          },
+          "genres": [
+            "Action",
+            "Adventure",
+            "Drama",
+            "Fantasy"
+          ],
+          "tags": [
+            {
+              "name": "Shounen",
+              "rank": 85,
+              "isMediaSpoiler": false
+            },
+            {
+              "name": "Male Protagonist",
+              "rank": 82,
+              "isMediaSpoiler": false
+            },
+            {
+              "name": "Revenge",
+              "rank": 68,
+              "isMediaSpoiler": false
+            }
+          ],
+          "coverImage": {
+            "extraLarge": "https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/nx101625-kmxzdK6xnkUU.jpg",
+            "large": "https://s4.anilist.co/file/anilistcdn/media/manga/cover/medium/nx101625-kmxzdK6xnkUU.jpg"
+          },
+          "staff": {
+            "edges": [
+              {
+                "role": "Story & Art",
+                "node": {
+                  "name": {
+                    "full": "Daisuke Takino"
+                  }
+                }
+              },
+              {
+                "role": "Original Story",
+                "node": {
+                  "name": {
+                    "full": "Ichika Isshiki"
+                  }
+                }
+              },
+              {
+                "role": "Character Design",
+                "node": {
+                  "name": {
+                    "full": "Fame"
+                  }
+                }
+              },
+              {
+                "role": "Translator (English, vols 8-)",
+                "node": {
+                  "name": {
+                    "full": "M. Jean"
+                  }
+                }
+              },
+              {
+                "role": "Translator (English, vols 1-8)",
+                "node": {
+                  "name": {
+                    "full": "Amanda Haley"
+                  }
+                }
+              },
+              {
+                "role": "Touch-up Art & Lettering (English)",
+                "node": {
+                  "name": {
+                    "full": "Arbash Mughal"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

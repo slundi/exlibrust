@@ -700,6 +700,8 @@ dependencies = [
  "rbook",
  "reqwest",
  "rusqlite",
+ "serde",
+ "serde_json",
  "sevenz-rust2",
  "thiserror 2.0.21",
  "tokio",

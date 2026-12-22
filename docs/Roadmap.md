@@ -40,7 +40,8 @@ the blocking pool rather than `tokio::fs` (core has no runtime); EPUB images kee
 name (no reference rewriting), comic pages become `0001.jpg`… in a CBZ; a device is identified by
 `profile:volume name` (phase 6). Core parses `[keys]` and `[colours]` into neutral types (`KeyChord`,
 `Colour`) and keeps each binding's position; the front-end owns the action names and reports unknown
-ones; global options go before the sub-command (phase 7).
+ones; global options go before the sub-command (phase 7). Provider answers are read with `serde`
+(derive) and `serde_json`, already in the tree through reqwest (phase 5).
 
 ---
 
@@ -302,13 +303,24 @@ ones; global options go before the sub-command (phase 7).
   - [x] Fresh for 30 days (`cache_days`); older answers used when the provider fails or offline
   - [x] `ResponseCache::prune` (old, corrupt and abandoned files); not called yet: wire it with the
         "fetch metadata" action
-- [ ] Providers (enum dispatch, selected by `MediaKind`)
-  - [ ] OpenLibrary — books; ISBN + search + covers; no key
-  - [ ] Google Books — books; key optional
-  - [ ] Comic Vine — comics; API key required (from config)
-  - [ ] AniList — manga; GraphQL; no key
-  - [ ] MangaDex — manga; REST; no key
-  - [ ] Jikan — MyAnimeList data without the official API's client ID
+- [x] Providers (enum dispatch, selected by `MediaKind`)
+  - [x] `Provider` enum over the three traits; `Provider::for_kind`: the specialists of the kind
+        first, then OpenLibrary and Google Books (ISBNs of every kind); `[online]`
+        `google_books_key` / `comic_vine_key` → `ApiKeys` (hidden in `Debug`)
+  - [x] Shared: answers read with `serde` / `serde_json`, provider error messages kept ("Invalid
+        API Key"), covers checked to be images (`image::guess_format`), at most 10 tags
+  - [x] OpenLibrary — books; ISBN (`/api/books?jscmd=data`, the edition) + search (works: series
+        and position, first year; no publisher / language / ISBN, they span every edition) +
+        covers; synopsis from the edition, else its work; machine subjects (`nyt:…`) dropped; no key
+  - [x] Google Books — books; key optional (the keyless quota is often used up: 429); ISBN-13,
+        language, categories; https thumbnails without the page curl
+  - [x] Comic Vine — comics; API key required (from config); volumes (series) by title, no ISBN
+        lookup; issue-level matching left to "Matching"
+  - [x] AniList — manga; GraphQL; no key; series; authors from the staff roles Story / Art /
+        Original Story (translators and letterers left out); English title first
+  - [x] MangaDex — manga; REST; no key; authors and artists deduplicated, genre tags, cover file
+  - [x] Jikan — MyAnimeList data without the official API's client ID; `Last, First` names turned
+        around, "[Written by MAL Rewrite]" dropped
 - [ ] Matching
   - [ ] Normalise titles (case, punctuation, diacritics, leading articles) and author names
         (`Last, First`)
@@ -318,7 +330,11 @@ ones; global options go before the sub-command (phase 7).
 - [ ] Sanitise HTML synopses (Google Books, AniList) to plain text
   - [x] Display: `Document::from_synopsis` parses HTML synopses (EPUB, ComicInfo, calibre) and trims
         every block; styled in the detail pane, plain text in `info`
-- [ ] Tests on recorded JSON fixtures; live tests `#[ignore]`d
+- [x] Tests on recorded JSON fixtures; live tests `#[ignore]`d
+  - [x] `provider/fixtures/` (OpenLibrary, AniList, MangaDex recorded and trimmed; Google Books,
+        Comic Vine, Jikan written from their documented answers), requests checked against the
+        scripted local server, `provider::live_tests` (`-- --ignored`; `COMIC_VINE_KEY`,
+        `GOOGLE_BOOKS_KEY`)
 - [ ] TUI: "fetch metadata" action with a candidate picker showing covers; on the marked books
       (phase 3 multi-selection), match and fill from ISBN
 

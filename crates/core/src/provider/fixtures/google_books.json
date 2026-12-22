@@ -1,0 +1,52 @@
+{
+  "kind": "books#volumes",
+  "totalItems": 2,
+  "items": [
+    {
+      "kind": "books#volume",
+      "id": "B1hSG45JCX4C",
+      "etag": "kNXTPXOb3Tk",
+      "selfLink": "https://www.googleapis.com/books/v1/volumes/B1hSG45JCX4C",
+      "volumeInfo": {
+        "title": "Dune",
+        "subtitle": "Deluxe Edition",
+        "authors": ["Frank Herbert"],
+        "publisher": "Penguin",
+        "publishedDate": "2005-08-02",
+        "description": "<p>Set on the desert planet <b>Arrakis</b>, Dune is the story of the boy Paul Atreides.</p>",
+        "industryIdentifiers": [
+          { "type": "ISBN_10", "identifier": "0441172717" },
+          { "type": "ISBN_13", "identifier": "9780441172719" }
+        ],
+        "readingModes": { "text": false, "image": false },
+        "pageCount": 896,
+        "printType": "BOOK",
+        "categories": ["Fiction", "Fiction"],
+        "maturityRating": "NOT_MATURE",
+        "allowAnonLogging": false,
+        "contentVersion": "1.2.0.0.preview.0",
+        "imageLinks": {
+          "smallThumbnail": "http://books.google.com/books/content?id=B1hSG45JCX4C&printsec=frontcover&img=1&zoom=5&edge=curl&source=gbs_api",
+          "thumbnail": "http://books.google.com/books/content?id=B1hSG45JCX4C&printsec=frontcover&img=1&zoom=1&edge=curl&source=gbs_api"
+        },
+        "language": "en",
+        "previewLink": "http://books.google.fr/books?id=B1hSG45JCX4C&printsec=frontcover&dq=isbn:9780441172719&hl=&cd=1&source=gbs_api",
+        "infoLink": "http://books.google.fr/books?id=B1hSG45JCX4C&dq=isbn:9780441172719&hl=&source=gbs_api",
+        "canonicalVolumeLink": "https://books.google.com/books/about/Dune.html?hl=&id=B1hSG45JCX4C"
+      },
+      "saleInfo": { "country": "FR", "saleability": "NOT_FOR_SALE", "isEbook": false }
+    },
+    {
+      "kind": "books#volume",
+      "id": "xYz-OnlyTitle",
+      "volumeInfo": {
+        "title": "  Dune  ",
+        "publishedDate": "1965",
+        "industryIdentifiers": [
+          { "type": "OTHER", "identifier": "UOM:39015004212360" }
+        ],
+        "language": "fr"
+      }
+    }
+  ]
+}

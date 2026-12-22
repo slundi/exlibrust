@@ -1,0 +1,232 @@
+{
+  "result": "ok",
+  "response": "collection",
+  "data": [
+    {
+      "id": "801513ba-a712-498c-8f57-cae55b38cc92",
+      "type": "manga",
+      "attributes": {
+        "title": {
+          "ja-ro": "Berserk"
+        },
+        "altTitles": [
+          {
+            "ja": "ベルセルク"
+          },
+          {
+            "ko": "베르세르크"
+          },
+          {
+            "zh": "烙印勇士"
+          }
+        ],
+        "description": {
+          "en": "From Dark Horse:\nHis name is Guts, the Black Swordsman, a feared warrior spoken of only in whispers. Bearer of a gigantic sword, an iron hand, and the scars of countless battles and tortures, his flesh is also indelibly marked with The Brand, an unholy symbol that draws the forces of darkness to him and dooms him as their sacrifice. But Guts won't take his fate lying down; he'll cut a crimson swath of carnage through the ranks of the damned and anyone else foolish enough to oppose him! Accompanied by Puck the Elf, more an annoyance than a companion, Guts relentlessly follows a dark, bloodstained path that leads only to death or vengeance.\n___\nWon the 6th Osamu Tezuka Cultural Prize Excellence Award in 2002.\n\nNote: Following Miura Kentarou's death in 2021, the series has been taken over by Kouji Mori, who supervises the series with art done by Studio Gaga.",
+          "ja": "巨大な剣を背負い、鉄の義手をつけた剣士・ガッツ。彼の行くところ、血の雨が降り、死体の山が築かれる…！"
+        },
+        "originalLanguage": "ja",
+        "lastVolume": "",
+        "status": "ongoing",
+        "year": 1989,
+        "tags": [
+          {
+            "id": "0a39b5a1-b235-4886-a747-1d05d216532d",
+            "type": "tag",
+            "attributes": {
+              "name": {
+                "en": "Award Winning"
+              },
+              "group": "format"
+            }
+          },
+          {
+            "id": "36fd93ea-e8b8-445e-b836-358f02b3d33d",
+            "type": "tag",
+            "attributes": {
+              "name": {
+                "en": "Monsters"
+              },
+              "group": "theme"
+            }
+          },
+          {
+            "id": "391b0423-d847-456f-aff0-8b0cfc03066b",
+            "type": "tag",
+            "attributes": {
+              "name": {
+                "en": "Action"
+              },
+              "group": "genre"
+            }
+          },
+          {
+            "id": "39730448-9a5f-48a2-85b0-a70db87b1233",
+            "type": "tag",
+            "attributes": {
+              "name": {
+                "en": "Demons"
+              },
+              "group": "theme"
+            }
+          },
+          {
+            "id": "3b60b75c-a2d7-4860-ab56-05f391bb889c",
+            "type": "tag",
+            "attributes": {
+              "name": {
+                "en": "Psychological"
+              },
+              "group": "genre"
+            }
+          }
+        ]
+      },
+      "relationships": [
+        {
+          "id": "5863578d-4e4f-4b57-b64d-1dd45a893cb0",
+          "type": "author",
+          "attributes": {
+            "name": "Miura Kentarou"
+          }
+        },
+        {
+          "id": "e4dc18d8-1b8d-48e6-9b70-0f93a5af35ca",
+          "type": "author",
+          "attributes": {
+            "name": "Mori Kouji"
+          }
+        },
+        {
+          "id": "5863578d-4e4f-4b57-b64d-1dd45a893cb0",
+          "type": "artist",
+          "attributes": {
+            "name": "Miura Kentarou"
+          }
+        },
+        {
+          "id": "8d88f37d-bd1e-4974-a309-7dfce13f9c56",
+          "type": "artist",
+          "attributes": {
+            "name": "Studio Gaga"
+          }
+        },
+        {
+          "id": "bab715d9-1b6a-4f50-8fea-ac5628ebfd8e",
+          "type": "cover_art",
+          "attributes": {
+            "fileName": "81e1c82d-6672-400c-8c58-4ff9bfb89031.jpg",
+            "volume": "43",
+            "locale": "ja"
+          }
+        }
+      ]
+    },
+    {
+      "id": "b00acc54-2bf1-440e-8f33-da87227d82d6",
+      "type": "manga",
+      "attributes": {
+        "title": {
+          "en": "VRMMO Chronicles of a Solo Cleric ~Surprise! I’m Actually a Berserker!~"
+        },
+        "altTitles": [
+          {
+            "ja": "ソロ神官のVRMMO冒険記 〜どこから見ても狂戦士です本当にありがとうございました〜"
+          },
+          {
+            "en": "VRMMO Chronicles of a Solo Cleric ~No Matter How You Look At It, It's a Berserker! Thank You So Much~"
+          },
+          {
+            "ja-ro": "Solo Shinkan no VRMMO Boukenki: Doko kara Mite mo Berserker desu Hontou ni Arigatou Gozaimashita"
+          }
+        ],
+        "description": {
+          "en": "~ No matter how you look at it, It’s a berserker! Thank you so much~\nThe high schooler Ryuu has started playing the popular VRMMORPG [Fantasic Epoch Online] FEO. He choose to be a priest because of their ability to heal themselves and hence won’t require a party. Even though he was just enjoying the game in his own way, he equips 2 maces and is even able to defeat monsters with his bare hands. His playstyle has made other players to be terrified of him! There’s no way we can take our eyes of this priest! The start of the Solo Player Priest (LUL) Journey!\n\n---\n\nNote: Fantasic is an intentional typo"
+        },
+        "originalLanguage": "ja",
+        "lastVolume": "",
+        "status": "ongoing",
+        "year": 2023,
+        "tags": [
+          {
+            "id": "391b0423-d847-456f-aff0-8b0cfc03066b",
+            "type": "tag",
+            "attributes": {
+              "name": {
+                "en": "Action"
+              },
+              "group": "genre"
+            }
+          },
+          {
+            "id": "3e2b8dae-350e-4ab8-a8ce-016e844b9f0d",
+            "type": "tag",
+            "attributes": {
+              "name": {
+                "en": "Long Strip"
+              },
+              "group": "format"
+            }
+          },
+          {
+            "id": "4d32cc48-9f00-4cca-9b5a-a839f0764984",
+            "type": "tag",
+            "attributes": {
+              "name": {
+                "en": "Comedy"
+              },
+              "group": "genre"
+            }
+          },
+          {
+            "id": "87cc87cd-a395-47af-b27a-93258283bbc6",
+            "type": "tag",
+            "attributes": {
+              "name": {
+                "en": "Adventure"
+              },
+              "group": "genre"
+            }
+          },
+          {
+            "id": "8c86611e-fab7-4986-9dec-d1a2f44acdd5",
+            "type": "tag",
+            "attributes": {
+              "name": {
+                "en": "Virtual Reality"
+              },
+              "group": "theme"
+            }
+          }
+        ]
+      },
+      "relationships": [
+        {
+          "id": "f003a5ec-4b59-491d-b7a6-550910fd5c63",
+          "type": "author",
+          "attributes": {
+            "name": "Digishoku"
+          }
+        },
+        {
+          "id": "f003a5ec-4b59-491d-b7a6-550910fd5c63",
+          "type": "artist",
+          "attributes": {
+            "name": "Digishoku"
+          }
+        },
+        {
+          "id": "3b5f0206-e292-466d-93f5-f9f2ebf63f32",
+          "type": "cover_art",
+          "attributes": {
+            "fileName": "fac369b9-c8f3-4fa2-b9da-f2fab0a9ca35.png",
+            "volume": "1",
+            "locale": "ja"
+          }
+        }
+      ]
+    }
+  ],
+  "limit": 2,
+  "offset": 0,
+  "total": 23
+}

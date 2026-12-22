@@ -5,18 +5,40 @@ use std::time::Duration;
 use toml_span::value::Table;
 
 use super::fields::Reader;
-use crate::{HttpOptions, Result};
+use crate::{ApiKeys, HttpOptions, Result};
 
 /// Seconds in a day (`cache_days`).
 const DAY: u64 = 86_400;
 
-/// Parses the `[online]` table over the defaults.
-pub(super) fn parse_online(reader: &Reader<'_>, table: &Table<'_>) -> Result<HttpOptions> {
+/// Parses the `[online]` table over the defaults: network settings and the
+/// providers' API keys.
+pub(super) fn parse_online(
+    reader: &Reader<'_>,
+    table: &Table<'_>,
+) -> Result<(HttpOptions, ApiKeys)> {
     reader.only_keys(
         table,
         "online.",
-        &["timeout", "retries", "cache_days", "offline"],
+        &[
+            "timeout",
+            "retries",
+            "cache_days",
+            "offline",
+            "google_books_key",
+            "comic_vine_key",
+        ],
     )?;
+    let key = |name| -> Result<Option<String>> {
+        Ok(reader
+            .string(table, name)?
+            .map(|(key, _)| key.trim())
+            .filter(|key| !key.is_empty())
+            .map(str::to_owned))
+    };
+    let keys = ApiKeys {
+        google_books: key("google_books_key")?,
+        comic_vine: key("comic_vine_key")?,
+    };
     let mut options = HttpOptions::default();
     if let Some(seconds) = reader.integer::<u64>(table, "timeout", 1)? {
         options.timeout = Duration::from_secs(seconds);
@@ -30,12 +52,31 @@ pub(super) fn parse_online(reader: &Reader<'_>, table: &Table<'_>) -> Result<Htt
     if let Some(offline) = reader.boolean(table, "offline")? {
         options.offline = offline;
     }
-    Ok(options)
+    Ok((options, keys))
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::{Config, Error, HttpOptions};
+    use crate::{ApiKeys, Config, Error, HttpOptions};
+
+    #[test]
+    fn test_online_api_keys_are_read() {
+        let config =
+            Config::parse("[online]\ngoogle_books_key = \" g-key \"\ncomic_vine_key = \"\"\n")
+                .unwrap();
+        assert_eq!(
+            config.api_keys,
+            ApiKeys {
+                google_books: Some("g-key".into()),
+                comic_vine: None,
+            }
+        );
+        assert_eq!(Config::parse("").unwrap().api_keys, ApiKeys::default());
+        match Config::parse("[online]\ncomic_vine_key = 1") {
+            Err(Error::Config(message)) => assert!(message.starts_with("2:18:"), "{message}"),
+            other => panic!("{other:?}"),
+        }
+    }
 
     #[test]
     fn test_online_keys_are_applied() {

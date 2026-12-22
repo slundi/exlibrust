@@ -15,7 +15,7 @@ use toml_span::value::ValueInner;
 #[cfg(test)]
 use crate::Limits;
 use crate::{
-    DeviceProfile, Error, HttpOptions, ImportOptions, LibraryMode, Pattern, Result,
+    ApiKeys, DeviceProfile, Error, HttpOptions, ImportOptions, LibraryMode, Pattern, Result,
     device::parse_devices,
 };
 
@@ -87,6 +87,11 @@ pub const TEMPLATE: &str = r##"# exlibrust configuration. Every key is optional;
 # cache_days = 30
 # Never go online: answers come from the cache only, however old.
 # offline = false
+# API keys. Google Books works without one, but its keyless quota is shared by
+# everyone and often used up. Comic Vine is only asked with a key (free account
+# at comicvine.gamespot.com/api).
+# google_books_key = ""
+# comic_vine_key = ""
 
 # E-reader profiles, one table per device. Presets (detected automatically when
 # mounted over USB): kobo, kindle, pocketbook, boox, generic. A table named like a
@@ -143,6 +148,8 @@ pub struct Config {
     pub reader: ReaderOptions,
     /// Network settings of the metadata providers (`[online]`).
     pub online: HttpOptions,
+    /// API keys of the metadata providers (`[online]`); `Debug` hides them.
+    pub api_keys: ApiKeys,
     /// E-reader profiles (`[devices.<name>]`), presets not included.
     pub devices: Vec<DeviceProfile>,
     /// Interface colours (`[colours]`).
@@ -167,6 +174,7 @@ impl Config {
             import: ImportOptions::default(),
             reader: ReaderOptions::default(),
             online: HttpOptions::default(),
+            api_keys: ApiKeys::default(),
             devices: Vec::new(),
             colours: Colours::default(),
             keys: Vec::new(),
@@ -341,7 +349,7 @@ impl Config {
             }
         }
         if let Some(online) = reader.table(root, "online")? {
-            config.online = online::parse_online(&reader, online)?;
+            (config.online, config.api_keys) = online::parse_online(&reader, online)?;
         }
         if let Some(devices) = reader.table(root, "devices")? {
             config.devices = parse_devices(&reader, devices)?;

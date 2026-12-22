@@ -1,0 +1,68 @@
+{
+  "ISBN:9780441172719": {
+    "url": "http://openlibrary.org/books/OL59726263M/Dune",
+    "key": "/books/OL59726263M",
+    "title": "Dune",
+    "authors": [
+      {
+        "url": "http://openlibrary.org/authors/OL79034A/Frank_Herbert",
+        "name": "Frank Herbert"
+      }
+    ],
+    "number_of_pages": 896,
+    "identifiers": {
+      "isbn_13": [
+        "9780441172719"
+      ],
+      "openlibrary": [
+        "OL59726263M"
+      ]
+    },
+    "publishers": [
+      {
+        "name": "Ace"
+      }
+    ],
+    "publish_date": "2020",
+    "subjects": [
+      {
+        "name": "Dune (Imaginary place)"
+      },
+      {
+        "name": "Fiction"
+      },
+      {
+        "name": "Fiction, science fiction, general"
+      },
+      {
+        "name": "Dune (imaginary place), fiction"
+      },
+      {
+        "name": "New York Times reviewed"
+      },
+      {
+        "name": "Science fiction"
+      },
+      {
+        "name": "Science-fiction"
+      },
+      {
+        "name": "American literature"
+      },
+      {
+        "name": "nyt:mass-market-monthly=2021-11-07"
+      },
+      {
+        "name": "New York Times bestseller"
+      },
+      {
+        "name": "award:nebula_award=novel"
+      }
+    ],
+    "cover": {
+      "small": "https://covers.openlibrary.org/b/id/15110282-S.jpg",
+      "medium": "https://covers.openlibrary.org/b/id/15110282-M.jpg",
+      "large": "https://covers.openlibrary.org/b/id/15110282-L.jpg"
+    }
+  }
+}
