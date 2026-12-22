@@ -40,7 +40,7 @@ processed).
 | `import [--in-place] [--json] PATH…`                          | Imports files and folders (scanned recursively), creating the library if needed; reports added books, skipped duplicates and failures; `--in-place` indexes them where they are                  |
 | `list [-s TEXT] [--sort KEY] [-r] [--json]`                   | Lists `ID`, title (`!` when a file is missing), authors, series and format; `--search` filters like `/` in the UI, `--sort` is `title` (default), `author`, `series` or `added`                  |
 | `info [--json] ID`                                            | Metadata, locked fields, dates (UTC), reading progress, files and synopsis of a book                                                                                                             |
-| `devices [--json]`                                            | Connected e-readers: key, volume name, profile and books folder                                                                                                                                  |
+| `devices [--json]`                                            | Connected e-readers: key, volume name, profile, free space (JSON `free`, bytes) and books folder                                                                                                 |
 | `send [-d NAME] [--no-optimise] [--remove-images] [-f] ID…`   | Sends books to the e-reader named by its key, profile or volume name (`--device` can be left out when one is connected); `-f` sends unchanged books again                                        |
 | `duplicates [--json] [--check PATH]…`                         | Groups of duplicates of the library, strongest first, each copy with its quality reasons (`*` the one to keep; no changes); `--check` tells what `import` would add or skip                      |
 | `fetch-metadata [-n] [-w] [--json] (ID… \| -s TEXT \| --all)` | Fetches metadata online for the books (IDs, a search as `list -s`, or all), applies the certain matches and lists the others with their best candidates; `-n` dry run, `-w` writes the EPUBs too |
@@ -205,7 +205,10 @@ Sending (`p`) converts CBR/CB7 to CBZ when the reader needs it and, with "optimi
 keeps or drops one, `a` / `n` / `c` keep all, none or the cover only, `Enter` or `Esc` goes back; the
 size estimate follows the choice. Comic pages are always sent. The book is copied to `<folder>/<Author>/<Title>.<ext>` through a
 temporary file; the catalogue remembers the copy, so sending an unchanged book again is skipped
-unless "send anyway" (`f`) is on. `P` lists the books sent to each reader and deletes them (`d`).
+unless "send anyway" (`f`) is on. A book that does not fit (its size plus 1 MiB for the reader's own
+files) is refused before anything is written; the dialog shows the reader's free space after the
+estimate and warns when the book will not fit. `P` lists the books sent to each reader, with its free
+space, and deletes them (`d`).
 
 macOS and Windows use their native folders (`~/Library/…`, `%APPDATA%\…`).
 

@@ -64,11 +64,13 @@ pub(super) fn handle(resources: &Resources<'_>, request: Request) -> Result<Resp
         } => {
             let library = open(resources.root)?;
             let estimate = estimate(&library, id, &device, &options, resources.limits);
+            let free = device.free_space();
             Response::Estimate {
                 id,
                 device: device.key,
                 options,
                 estimate,
+                free,
             }
         }
         Request::BookImages(id) => Response::BookImages {
@@ -112,6 +114,7 @@ pub(super) fn handle(resources: &Resources<'_>, request: Request) -> Result<Resp
             }
         }
         Request::DeviceBooks(device) => Response::DeviceBooks {
+            free: device.free_space(),
             copies: copies(&open(resources.root)?, &device.key)?,
             device: device.key,
         },
@@ -120,6 +123,7 @@ pub(super) fn handle(resources: &Resources<'_>, request: Request) -> Result<Resp
             library.remove_from_device(id, &device)?;
             Response::DeviceBooks {
                 copies: copies(&library, &device.key)?,
+                free: device.free_space(),
                 device: device.key,
             }
         }

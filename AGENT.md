@@ -68,7 +68,7 @@ metadata matching against online databases, and sending books to e-readers with 
 │   │   │   │   ├── online.rs # [online]: timeout, retries, cache_days, offline → HttpOptions
 │   │   │   │   └── fields.rs # span-located typed accessors (line:column errors)
 │   │   │   ├── device/      # e-readers: profiles, detection, preparation, copy
-│   │   │   │   ├── mod.rs   # SendProgress, copy_to_device (temp file + rename, DeviceFull)
+│   │   │   │   ├── mod.rs   # SendProgress, free_space (fs4), copy_to_device (space check, temp file + rename, DeviceFull)
 │   │   │   │   ├── profile.rs # DeviceProfile, presets, `[devices]` parsing
 │   │   │   │   ├── detect.rs # Device, mount points (mountinfo / Volumes / drives), markers
 │   │   │   │   └── optimise/ # Preparation, estimate; epub.rs (image list, strip images, rebuild), comic.rs
@@ -145,7 +145,8 @@ metadata matching against online databases, and sending books to e-readers with 
 │               ├── view.rs  # rendering: table, detail pane + cover, status and help lines
 │               ├── popup.rs # import dialog, remove confirmation, key help
 │               ├── bulk.rs  # marks (Space, *), bulk form opening, rename preview (R), write into many files (w)
-│               ├── devices.rs # send dialog (p) and device panel (P): state, keys, rendering
+│               ├── devices.rs # send dialog (p) and device panel (P): state, keys, answers (free space)
+│               ├── devices_view.rs # send dialog and device panel rendering (estimate, free space, copies)
 │               ├── duplicates.rs # duplicates panel (D): scan state, copy to keep, merge / keep both / dismiss
 │               ├── duplicates_view.rs # panel rendering: groups, copies with quality reasons, merge confirmation
 │               ├── fetch.rs # fetch metadata (f): candidate picker state, keys, answers; fetch on marked books

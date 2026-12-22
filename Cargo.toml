@@ -32,6 +32,8 @@ thiserror = "2.0.21"
 # Formats
 # Library (phase 2)
 etcetera = "0.11.0" # config / data directories (XDG on Linux, native on macOS / Windows)
+# Send to e-reader (phase 6): free space before copying, without unsafe code (rustix / windows-sys)
+fs4 = { version = "1.1.1", default-features = false }
 # Images (phases 3, 4 and 6)
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "gif", "webp"] }
 # Logging (library code uses the `log` facade only)

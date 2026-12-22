@@ -1,29 +1,15 @@
 //! E-reader popups: the send dialog (`p`: choose a reader and the options,
-//! the images to keep with `i`, see the size estimate) and the device panel
-//! (`P`: books on each reader, delete them).
+//! the images to keep with `i`, see the size estimate and the free space)
+//! and the device panel (`P`: books on each reader, delete them). Rendering
+//! is in `devices_view`.
 
 use exlibrust_core::{
     BookId, Device, DeviceCopy, ImageChoice, SendOptions, SendOutcome, SendProgress, SendStage,
     SizeEstimate,
 };
-use ratatui::{
-    Frame,
-    layout::{Constraint, Layout, Rect},
-    style::Stylize,
-    text::{Line, Span},
-    widgets::Paragraph,
-};
 
-use super::{
-    App, Mode, display_title,
-    popup::{open_popup, popup},
-    send_images::ImageList,
-    view::human_size,
-};
-use crate::{
-    theme::{Themed, theme},
-    worker::{Request, Response},
-};
+use super::{App, Mode, display_title, send_images::ImageList, view::human_size};
+use crate::worker::{Request, Response};
 
 /// Sizes and whether the device already has this version, or why the book
 /// cannot be sent there.
@@ -33,12 +19,12 @@ type Estimate = Result<(SizeEstimate, bool), String>;
 #[derive(Debug, Default)]
 pub(super) struct Devices {
     /// `None` while looking.
-    list: Option<Vec<Device>>,
-    selected: usize,
+    pub(super) list: Option<Vec<Device>>,
+    pub(super) selected: usize,
 }
 
 impl Devices {
-    fn current(&self) -> Option<&Device> {
+    pub(super) fn current(&self) -> Option<&Device> {
         self.list.as_ref()?.get(self.selected)
     }
 
@@ -71,14 +57,16 @@ impl Devices {
 /// The send dialog.
 #[derive(Debug)]
 pub(super) struct SendDialog {
-    id: BookId,
-    title: String,
-    devices: Devices,
-    options: SendOptions,
+    pub(super) id: BookId,
+    pub(super) title: String,
+    pub(super) devices: Devices,
+    pub(super) options: SendOptions,
+    /// Bytes free on the chosen reader, with the estimate.
+    pub(super) free: Option<u64>,
     /// `None` while estimating (or without a device).
-    estimate: Option<Estimate>,
+    pub(super) estimate: Option<Estimate>,
     /// The book's images and their checklist.
-    images: ImageList,
+    pub(super) images: ImageList,
 }
 
 impl SendDialog {
@@ -91,12 +79,14 @@ impl SendDialog {
 /// The device panel.
 #[derive(Debug, Default)]
 pub(super) struct DevicePanel {
-    devices: Devices,
+    pub(super) devices: Devices,
     /// Books on the chosen reader; `None` while loading.
-    copies: Option<Vec<DeviceCopy>>,
-    selected: usize,
+    pub(super) copies: Option<Vec<DeviceCopy>>,
+    pub(super) selected: usize,
+    /// Bytes free on the chosen reader, with its books.
+    pub(super) free: Option<u64>,
     /// Title of the book being deleted, for the status line.
-    removing: Option<String>,
+    pub(super) removing: Option<String>,
 }
 
 impl App {
@@ -115,6 +105,7 @@ impl App {
             title: display_title(book).to_owned(),
             devices: Devices::default(),
             options: SendOptions::default(),
+            free: None,
             estimate: None,
             images: ImageList::default(),
         }));
@@ -267,6 +258,7 @@ impl App {
                 device,
                 options,
                 estimate,
+                free,
             } => {
                 if let Mode::Send(dialog) = &mut self.mode
                     && dialog.id == id
@@ -278,6 +270,7 @@ impl App {
                     && dialog.options.images == options.images
                 {
                     dialog.estimate = Some(estimate);
+                    dialog.free = free;
                 }
             }
             Response::BookImages { id, images } => {
@@ -315,7 +308,11 @@ impl App {
                 self.sending = None;
                 self.error(&message);
             }
-            Response::DeviceBooks { device, copies } => {
+            Response::DeviceBooks {
+                device,
+                copies,
+                free,
+            } => {
                 if let Mode::Devices(panel) = &mut self.mode
                     && panel
                         .devices
@@ -324,6 +321,7 @@ impl App {
                 {
                     panel.selected = panel.selected.min(copies.len().saturating_sub(1));
                     panel.copies = Some(copies);
+                    panel.free = free;
                     if let Some(title) = panel.removing.take() {
                         self.info(&format!("Deleted {title} from the e-reader"));
                     }
@@ -347,188 +345,17 @@ impl App {
             ),
         })
     }
-
-    pub(super) fn render_send(frame: &mut Frame, area: Rect, dialog: &SendDialog) {
-        if dialog.images.is_open() {
-            dialog.images.render(
-                frame,
-                area,
-                &dialog.title,
-                &dialog.options.images,
-                estimate_line(dialog),
-            );
-            return;
-        }
-        let device_rows = dialog
-            .devices
-            .list
-            .as_ref()
-            .map_or(1, |list| list.len().max(2));
-        let height = u16::try_from(device_rows + 11).unwrap_or(u16::MAX);
-        let inner = open_popup(
-            frame,
-            popup(area, area.width.saturating_sub(4).min(72), height),
-            " Send to an e-reader ",
-        );
-        let mut lines = vec![Line::from(dialog.title.clone().bold()), Line::default()];
-        lines.extend(device_lines(&dialog.devices));
-        lines.push(Line::default());
-        let options = &dialog.options;
-        lines.push(toggle(
-            options.optimise,
-            "o",
-            "optimise images for the screen",
-        ));
-        lines.push(toggle(
-            options.images == ImageChoice::CoverOnly,
-            "x",
-            "remove images (keep the cover)",
-        ));
-        lines.push(dialog.images.summary(&options.images));
-        lines.push(toggle(options.force, "f", "send even if already there"));
-        lines.push(Line::default());
-        lines.push(estimate_line(dialog));
-        frame.render_widget(Paragraph::new(lines), inner);
-    }
-
-    pub(super) fn render_devices(frame: &mut Frame, area: Rect, panel: &DevicePanel) {
-        let rect = popup(
-            area,
-            area.width.saturating_sub(4).min(90),
-            area.height.saturating_sub(2),
-        );
-        let inner = open_popup(frame, rect, " E-readers ");
-        let [header, _, list] = Layout::vertical([
-            Constraint::Length(1),
-            Constraint::Length(1),
-            Constraint::Fill(1),
-        ])
-        .areas(inner);
-        let Some(device) = panel.devices.current() else {
-            let lines = match &panel.devices.list {
-                None => vec![Line::from("Looking for e-readers…".muted())],
-                Some(_) => not_found(),
-            };
-            frame.render_widget(Paragraph::new(lines), inner);
-            return;
-        };
-        let count = panel.devices.list.as_ref().map_or(0, Vec::len);
-        let mut spans = vec![
-            device.label.clone().bold().accent(),
-            format!(" {} · {}", device.profile.name, device.root.display()).muted(),
-        ];
-        if count > 1 {
-            spans.push(format!("  ({}/{count}, Tab: next)", panel.devices.selected + 1).muted());
-        }
-        frame.render_widget(Paragraph::new(Line::from(spans)), header);
-        let lines: Vec<Line<'_>> = match &panel.copies {
-            None => vec![Line::from("Loading…".muted())],
-            Some(copies) if copies.is_empty() => {
-                vec![Line::from("No book sent from this library yet.".muted())]
-            }
-            Some(copies) => {
-                let rows = usize::from(list.height.max(1));
-                let first = panel.selected.saturating_sub(rows - 1);
-                copies
-                    .iter()
-                    .enumerate()
-                    .skip(first)
-                    .take(rows)
-                    .map(|(index, copy)| copy_line(copy, index == panel.selected))
-                    .collect()
-            }
-        };
-        frame.render_widget(Paragraph::new(lines), list);
-    }
 }
 
 /// Forgets the estimate and asks for the one of the chosen reader.
 fn estimate_request(dialog: &mut SendDialog) -> Option<Request> {
     dialog.estimate = None;
+    dialog.free = None;
     Some(Request::Estimate {
         id: dialog.id,
         device: dialog.devices.boxed()?,
         options: dialog.options.clone(),
     })
-}
-
-/// The size estimate, or why the book cannot be sent.
-fn estimate_line(dialog: &SendDialog) -> Line<'static> {
-    match (&dialog.estimate, dialog.devices.current()) {
-        (_, None) => Line::default(),
-        (None, Some(_)) => Line::from("Estimating the size…".muted()),
-        (Some(Err(message)), Some(_)) => Line::from(message.clone().error()),
-        (Some(Ok((estimate, present))), Some(_)) => {
-            let mut spans = vec![Span::from(format!(
-                "{} → about {}",
-                human_size(estimate.original),
-                human_size(estimate.estimated)
-            ))];
-            if *present && !dialog.options.force {
-                spans.push(" · already on the e-reader".warning());
-            }
-            Line::from(spans)
-        }
-    }
-}
-
-fn device_lines(devices: &Devices) -> Vec<Line<'static>> {
-    let Some(list) = &devices.list else {
-        return vec![Line::from("Looking for e-readers…".muted())];
-    };
-    if list.is_empty() {
-        return not_found();
-    }
-    list.iter()
-        .enumerate()
-        .map(|(index, device)| {
-            let marker = if index == devices.selected {
-                "▌"
-            } else {
-                " "
-            };
-            let line = Line::from(vec![
-                Span::from(format!("{marker}{} ", device.label)),
-                format!("({}) {}", device.profile.name, device.root.display()).muted(),
-            ]);
-            if index == devices.selected {
-                line.style(theme().selection)
-            } else {
-                line
-            }
-        })
-        .collect()
-}
-
-fn not_found() -> Vec<Line<'static>> {
-    vec![
-        Line::from("No e-reader found.".warning()),
-        Line::from("Plug one in (USB storage) and press r, or set a `path` in [devices].".muted()),
-    ]
-}
-
-fn toggle(on: bool, key: &'static str, label: &'static str) -> Line<'static> {
-    Line::from(vec![
-        Span::from(if on { "[x] " } else { "[ ] " }),
-        key.bold().accent(),
-        format!(" {label}").into(),
-    ])
-}
-
-fn copy_line(copy: &DeviceCopy, selected: bool) -> Line<'static> {
-    let line = Line::from(vec![
-        Span::from(format!(
-            "{}{} ",
-            if selected { "▌" } else { " " },
-            copy.title.as_deref().unwrap_or("Untitled")
-        )),
-        format!("{} · {}", copy.path.display(), human_size(copy.size)).muted(),
-    ]);
-    if selected {
-        line.style(theme().selection)
-    } else {
-        line
-    }
 }
 
 /// A finished send in a sentence.

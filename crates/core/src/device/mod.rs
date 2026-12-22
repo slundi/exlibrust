@@ -58,12 +58,47 @@ impl Drop for TempFile {
     }
 }
 
+/// Room kept free on a reader beyond the book itself: file system blocks
+/// rounded up, and the reader's own database, written on the same storage.
+pub const SPACE_MARGIN: u64 = 1 << 20;
+
+/// Bytes available to the user on the file system holding `path` (or its
+/// nearest existing parent folder); `None` when the system cannot tell.
+#[must_use]
+pub fn free_space(path: &Path) -> Option<u64> {
+    let existing = path.ancestors().find(|folder| folder.exists())?;
+    fs4::available_space(existing)
+        .inspect_err(|error| {
+            log::debug!("free space of {} unknown: {error}", existing.display());
+        })
+        .ok()
+}
+
+/// Refuses a copy of `needed` bytes that cannot fit in `free` bytes (with
+/// [`SPACE_MARGIN`]); an unknown free space lets the copy try.
+fn check_space(needed: u64, free: Option<u64>, device_label: &str) -> Result<()> {
+    match free {
+        Some(free) if needed > free.saturating_sub(SPACE_MARGIN) => {
+            log::warn!("{device_label}: {needed} bytes needed, {free} free");
+            Err(Error::DeviceFull {
+                device: device_label.to_owned(),
+                needed,
+            })
+        }
+        _ => Ok(()),
+    }
+}
+
 /// Copies `source` to `destination` through `destination.part` (renamed at
 /// the end, so a reader never sees half a book), reporting bytes copied.
+/// Nothing is written when the device has not room enough ([`free_space`]):
+/// the old copy of the book, if any, stays until the new one is complete,
+/// so the whole size is needed.
 ///
 /// # Errors
 ///
-/// [`Error::DeviceFull`] when the device runs out of space, other I/O errors.
+/// [`Error::DeviceFull`] when the book does not fit, or the device runs out
+/// of space while copying; other I/O errors.
 pub(crate) fn copy_to_device(
     source: &Path,
     destination: &Path,
@@ -71,6 +106,7 @@ pub(crate) fn copy_to_device(
     progress: &dyn Fn(SendProgress),
 ) -> Result<u64> {
     let total = fs::metadata(source)?.len();
+    check_space(total, free_space(destination), device_label)?;
     if let Some(folder) = destination.parent() {
         fs::create_dir_all(folder)?;
     }
@@ -146,6 +182,52 @@ mod tests {
         );
         assert!(!folder.join("device/Books/Author/book.epub.part").exists());
         assert!(copy_to_device(&folder.join("missing"), &destination, "KOBO", &|_| {}).is_err());
+        fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn test_check_space_keeps_a_margin_and_lets_unknown_space_try() {
+        assert!(check_space(10, None, "KOBO").is_ok());
+        assert!(check_space(10, Some(SPACE_MARGIN + 10), "KOBO").is_ok());
+        let refused = check_space(10, Some(SPACE_MARGIN + 9), "KOBO");
+        assert!(
+            matches!(&refused, Err(Error::DeviceFull { device, needed: 10 }) if device == "KOBO"),
+            "{refused:?}"
+        );
+        assert!(check_space(u64::MAX, Some(u64::MAX), "KOBO").is_err());
+    }
+
+    #[test]
+    fn test_free_space_looks_at_the_nearest_existing_folder() {
+        let temp = std::env::temp_dir();
+        let free = free_space(&temp).expect("the temporary folder's file system");
+        assert!(free > 0);
+        let missing = temp.join(format!("exlibrust-none-{}/a/b.epub", std::process::id()));
+        assert!(free_space(&missing).is_some());
+    }
+
+    #[test]
+    fn test_copy_refuses_a_book_larger_than_the_free_space() {
+        let folder = std::env::temp_dir().join(format!("exlibrust-full-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let source = folder.join("huge.cbz");
+        let free = free_space(&folder).unwrap();
+        // Sparse: as large as wanted, without using the space.
+        let sized = File::create(&source).and_then(|file| file.set_len(free + 2 * SPACE_MARGIN));
+        if sized.is_err() {
+            log::warn!("no sparse files here: test skipped");
+            fs::remove_dir_all(&folder).unwrap();
+            return;
+        }
+        let destination = folder.join("device/Books/huge.cbz");
+        let copied = copy_to_device(&source, &destination, "KOBO", &|_| {
+            panic!("nothing is copied");
+        });
+        assert!(
+            matches!(copied, Err(Error::DeviceFull { needed, .. }) if needed == free + 2 * SPACE_MARGIN),
+            "{copied:?}"
+        );
+        assert!(!folder.join("device").exists(), "nothing written");
         fs::remove_dir_all(&folder).unwrap();
     }
 

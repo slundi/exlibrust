@@ -20,6 +20,7 @@ cbr = ["dep:unrar"]
 
 [dependencies]
 etcetera.workspace = true
+fs4.workspace = true
 image.workspace = true
 log.workspace = true
 quick-xml.workspace = true

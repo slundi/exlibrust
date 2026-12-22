@@ -160,6 +160,7 @@ async fn test_detect_estimate_send_list_and_delete() {
     let Response::DeviceBooks {
         device: key,
         copies,
+        ..
     } = next(&mut receiver, &mut progress).await
     else {
         panic!("expected the device books");
@@ -171,6 +172,59 @@ async fn test_detect_estimate_send_list_and_delete() {
         panic!("expected the device books");
     };
     assert!(copies.is_empty() && !path.exists());
+}
+
+#[tokio::test]
+async fn test_estimates_and_device_books_carry_the_free_space() {
+    let dir = TempDir::new("free");
+    write_cbz(&dir.0.join("comic.cbz"));
+    let root = dir.0.join("READER");
+    fs::create_dir_all(&root).unwrap();
+    let mut library = Library::create(&dir.0.join("library"), LibraryMode::Referenced).unwrap();
+    let report = library
+        .import(
+            &[dir.0.join("comic.cbz")],
+            &ImportOptions::default(),
+            &|_| {},
+        )
+        .unwrap();
+    let (sender, mut receiver) = unbounded_channel();
+    let worker = Worker::new(
+        library,
+        ImportOptions::default(),
+        Picker::halfblocks(),
+        sender,
+    );
+    let device = Box::new(Device::new(root.clone(), profile("reader", &root)));
+    let expected = device
+        .free_space()
+        .expect("a temporary folder's free space");
+    let mut progress = 0;
+
+    worker.dispatch(Request::Estimate {
+        id: report.added[0],
+        device: device.clone(),
+        options: SendOptions::default(),
+    });
+    let Response::Estimate { free, .. } = next(&mut receiver, &mut progress).await else {
+        panic!("expected an estimate");
+    };
+    // Other tests write to the same file system meanwhile: only roughly equal.
+    assert!(
+        free.is_some_and(|free| free.abs_diff(expected) < 1 << 30),
+        "{free:?}"
+    );
+
+    worker.dispatch(Request::DeviceBooks(device));
+    let Response::DeviceBooks { free, copies, .. } = next(&mut receiver, &mut progress).await
+    else {
+        panic!("expected the device books");
+    };
+    assert!(copies.is_empty());
+    assert!(
+        free.is_some(),
+        "the books folder is missing: its parent counts"
+    );
 }
 
 #[tokio::test]

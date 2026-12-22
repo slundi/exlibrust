@@ -287,6 +287,7 @@ pub fn device_json(device: &Device) -> Json {
         ("profile", device.profile.name.clone().into()),
         ("root", path_json(&device.root)),
         ("folder", path_json(&device.books_folder())),
+        ("free", device.free_space().into()),
         (
             "formats",
             device

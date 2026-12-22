@@ -52,6 +52,14 @@ impl Device {
             self.root.join(&self.profile.folder)
         }
     }
+
+    /// Bytes available on the reader now ([`free_space`](super::free_space)
+    /// of its books folder); `None` when the system cannot tell. Asked
+    /// every time: it changes with each copy.
+    #[must_use]
+    pub fn free_space(&self) -> Option<u64> {
+        super::free_space(&self.books_folder())
+    }
 }
 
 /// Profiles to match, user profiles first; a user profile named like a
@@ -260,6 +268,16 @@ mod tests {
                 .count(),
             1
         );
+    }
+
+    #[test]
+    fn test_device_free_space_is_the_books_folder_file_system() {
+        let root = std::env::temp_dir().join(format!("exlibrust-space-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let device = Device::new(root.clone(), DeviceProfile::preset("kobo").unwrap());
+        assert!(!device.books_folder().exists());
+        assert!(device.free_space().is_some_and(|free| free > 0));
+        fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

@@ -293,6 +293,27 @@ fn test_devices_listing() {
 }
 
 #[test]
+fn test_devices_listing_shows_the_free_space() {
+    let dir = TempDir::new("devices-free");
+    let device = Device::new(dir.0.join("KOBO"), reader_profile(&dir.0.join("KOBO")));
+    let mut out = Vec::new();
+    devices(std::slice::from_ref(&device), false, &mut out).unwrap();
+    let text = String::from_utf8(out).unwrap();
+    let columns: Vec<&str> = text.trim_end().split('\t').collect();
+    assert_eq!(columns.len(), 4, "{text}");
+    assert!(columns[2].ends_with(" free"), "{text}");
+
+    let mut out = Vec::new();
+    devices(&[device], true, &mut out).unwrap();
+    let json = String::from_utf8(out).unwrap();
+    let free = json
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("\"free\": "))
+        .expect("a free field");
+    assert!(free.trim_end_matches(',').parse::<u64>().is_ok(), "{json}");
+}
+
+#[test]
 fn test_choose_device() {
     let first = Device::new(
         PathBuf::from("/media/KOBO"),

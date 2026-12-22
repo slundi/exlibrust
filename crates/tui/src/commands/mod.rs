@@ -270,10 +270,14 @@ pub fn devices(devices: &[Device], json: bool, out: &mut dyn Write) -> Result<St
         for device in devices {
             writeln!(
                 out,
-                "{}\t{} ({})\t{}",
+                "{}\t{} ({})\t{}\t{}",
                 device.key,
                 device.label,
                 device.profile.name,
+                device.free_space().map_or_else(
+                    || "free space unknown".to_owned(),
+                    |free| format!("{} free", human_size(free))
+                ),
                 device.books_folder().display()
             )?;
         }

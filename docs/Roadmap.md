@@ -398,8 +398,13 @@ ones; global options go before the sub-command (phase 7). Provider answers are r
   - [x] TUI: `i` in the send dialog opens the checklist (listed on first use, thumbnail of the
         highlighted image, Space / `a` / `n` / `c`); `x` still toggles cover only; CLI
         `--remove-images` is cover only; comic pages are always sent
-- [ ] Known gaps: no free-space check before copying (a full device fails cleanly instead); the
-      Kindle preset accepts no format until MOBI/AZW3 conversion or Send-to-Kindle exists; a processed
+- [x] Free-space check before copying: `device::free_space` (`fs4::available_space` of the nearest
+      existing folder), `Device::free_space`; `copy_to_device` refuses a book larger than the free
+      space less `SPACE_MARGIN` (1 MiB) with `Error::DeviceFull` before writing anything (an unknown
+      free space lets the copy try); the send dialog shows the free space after the estimate and warns
+      "does not fit" (a warning only: the estimate is approximate), the device panel header shows it,
+      CLI `devices` has a free-space column and JSON `free`
+- [ ] Known gaps: the Kindle preset accepts no format until MOBI/AZW3 conversion or Send-to-Kindle exists; a processed
       image that is neither smaller nor resized keeps the original
 - [ ] Later: MTP (recent Kindles and Android readers), Send-to-Kindle by e-mail, Kobo KEPUB
 

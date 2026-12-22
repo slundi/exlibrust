@@ -481,6 +481,8 @@ pub enum Response {
         /// Sizes and whether the device already has this version, or why
         /// the book cannot go there.
         estimate: Result<(SizeEstimate, bool), String>,
+        /// Bytes free on the device, when the system can tell.
+        free: Option<u64>,
     },
     /// Answer to [`Request::BookImages`].
     BookImages {
@@ -518,6 +520,8 @@ pub enum Response {
         device: String,
         /// Its books, by title.
         copies: Vec<DeviceCopy>,
+        /// Bytes free on the device, when the system can tell.
+        free: Option<u64>,
     },
     /// Full records of the marked books, in the requested order.
     MarkedBooks(Vec<Book>),

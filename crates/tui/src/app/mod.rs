@@ -4,6 +4,7 @@
 
 mod bulk;
 mod devices;
+mod devices_view;
 mod duplicates;
 pub(crate) mod duplicates_view;
 mod fetch;
@@ -598,6 +599,8 @@ mod tests {
 
 #[cfg(test)]
 mod bulk_tests;
+#[cfg(test)]
+mod devices_free_tests;
 #[cfg(test)]
 mod devices_tests;
 #[cfg(test)]

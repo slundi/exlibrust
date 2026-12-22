@@ -14,14 +14,14 @@ use super::{
     *,
 };
 
-fn device(label: &str, preset: &str) -> Device {
+pub(super) fn device(label: &str, preset: &str) -> Device {
     Device::new(
         PathBuf::from("/media").join(label),
         DeviceProfile::preset(preset).unwrap(),
     )
 }
 
-fn copy(id: i64, title: &str) -> DeviceCopy {
+pub(super) fn copy(id: i64, title: &str) -> DeviceCopy {
     DeviceCopy {
         book_id: BookId(id),
         title: Some(title.to_owned()),
@@ -32,7 +32,7 @@ fn copy(id: i64, title: &str) -> DeviceCopy {
 }
 
 /// App with the send dialog open on Alpha and two readers found.
-fn send_dialog() -> App {
+pub(super) fn send_dialog() -> App {
     let mut app = loaded();
     press(&mut app, KeyCode::Char('p'));
     assert_eq!(app.take_requests(), [Request::Devices]);
@@ -43,7 +43,7 @@ fn send_dialog() -> App {
     app
 }
 
-fn estimate_request(app: &mut App) -> (BookId, Device, SendOptions) {
+pub(super) fn estimate_request(app: &mut App) -> (BookId, Device, SendOptions) {
     match app.take_requests().as_slice() {
         [
             Request::Estimate {
@@ -65,6 +65,7 @@ fn test_send_dialog_estimates_toggles_and_sends() {
     assert!(screen(&app, 100, 24).contains("Estimating the size"));
 
     app.on_response(Response::Estimate {
+        free: None,
         id,
         device: kobo.key.clone(),
         options,
@@ -181,6 +182,7 @@ fn test_send_dialog_reports_problems_and_ignores_stale_estimates() {
     press(&mut app, KeyCode::Char('x'));
     estimate_request(&mut app);
     app.on_response(Response::Estimate {
+        free: None,
         id,
         device: kobo.key.clone(),
         options,
@@ -194,6 +196,7 @@ fn test_send_dialog_reports_problems_and_ignores_stale_estimates() {
     press(&mut app, KeyCode::Char('j'));
     let (id, kindle, options) = estimate_request(&mut app);
     app.on_response(Response::Estimate {
+        free: None,
         id,
         device: kindle.key,
         options,
@@ -248,6 +251,7 @@ fn test_device_panel_lists_switches_and_deletes() {
     assert!(screen(&app, 100, 24).contains("Loading…"));
 
     app.on_response(Response::DeviceBooks {
+        free: None,
         device: boox.key.clone(),
         copies: vec![copy(9, "Stale")],
     });
@@ -256,6 +260,7 @@ fn test_device_panel_lists_switches_and_deletes() {
         "not the shown reader"
     );
     app.on_response(Response::DeviceBooks {
+        free: None,
         device: kobo.key.clone(),
         copies: vec![copy(1, "Alpha"), copy(2, "Beta")],
     });
@@ -279,6 +284,7 @@ fn test_device_panel_lists_switches_and_deletes() {
         "Deleting Beta from KOBOeReader…"
     );
     app.on_response(Response::DeviceBooks {
+        free: None,
         device: kobo.key.clone(),
         copies: vec![copy(1, "Alpha")],
     });
@@ -294,6 +300,7 @@ fn test_device_panel_lists_switches_and_deletes() {
         [Request::DeviceBooks(Box::new(boox.clone()))]
     );
     app.on_response(Response::DeviceBooks {
+        free: None,
         device: boox.key.clone(),
         copies: Vec::new(),
     });
@@ -430,6 +437,7 @@ fn test_image_checklist_lists_toggles_and_follows_the_estimate() {
     );
     assert!(screen(&app, 100, 24).contains("2 of 3 kept · 1.3 MiB of 3.3 MiB"));
     app.on_response(Response::Estimate {
+        free: None,
         id: BookId(1),
         device: device("KOBOeReader", "kobo").key,
         options: SendOptions::default(),
@@ -437,6 +445,7 @@ fn test_image_checklist_lists_toggles_and_follows_the_estimate() {
     });
     assert!(!screen(&app, 100, 24).contains("stale"), "other images");
     app.on_response(Response::Estimate {
+        free: None,
         id: BookId(1),
         device: device("KOBOeReader", "kobo").key,
         options: options.clone(),
