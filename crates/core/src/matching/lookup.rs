@@ -2,8 +2,8 @@
 
 use tokio::task::JoinSet;
 
-use super::{MatchTarget, Scored, rank};
-use crate::{Error, Provider, SearchProvider};
+use super::{MatchTarget, Scored, auto_pick, combine, rank};
+use crate::{BookMetadata, Error, Provider, SearchProvider};
 
 /// What the providers answered for one book.
 #[derive(Debug, Default)]
@@ -13,6 +13,18 @@ pub struct Lookup {
     /// Providers that failed (network, quota, key…), in provider order; the
     /// others' candidates are still ranked.
     pub failures: Vec<Error>,
+}
+
+impl Lookup {
+    /// What to apply without asking the user: the [`auto_pick`] of the
+    /// candidates, if the match is certain, with the metadata [`combine`]
+    /// makes of it and the agreeing candidates. `target` is the one the
+    /// candidates were ranked against.
+    #[must_use]
+    pub fn certain(&self, target: &MatchTarget) -> Option<(&Scored, BookMetadata)> {
+        let chosen = auto_pick(target, &self.ranked)?;
+        Some((chosen, combine(target, &self.ranked, chosen)))
+    }
 }
 
 /// Asks every one of `providers` (in priority order, e.g. from
@@ -144,6 +156,32 @@ mod tests {
         );
         // Both searched "Berserk", without the volume.
         assert!(jikan.seen()[0].line.contains("q=Berserk&"));
+
+        let (chosen, metadata) = found.certain(&target).unwrap();
+        assert_eq!(chosen.candidate.provider, "anilist");
+        assert_eq!(metadata.series.as_deref(), Some("Berserk"));
+        // A series brings no title: the target's is kept by the merge.
+        assert_eq!(metadata.title, None);
+    }
+
+    #[test]
+    fn test_certain_without_a_certain_match_is_none() {
+        assert!(Lookup::default().certain(&berserk()).is_none());
+        let candidate = crate::Candidate {
+            provider: "jikan",
+            provider_id: "1".into(),
+            metadata: BookMetadata {
+                title: Some("Vagabond".into()),
+                ..BookMetadata::default()
+            },
+            cover_url: None,
+        };
+        let target = berserk();
+        let found = Lookup {
+            ranked: rank(&target, [candidate]),
+            failures: Vec::new(),
+        };
+        assert!(found.certain(&target).is_none());
     }
 
     #[tokio::test]

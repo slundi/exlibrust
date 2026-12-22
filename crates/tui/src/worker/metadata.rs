@@ -10,8 +10,8 @@ use std::sync::{
 
 use anyhow::{Context, Result, anyhow};
 use exlibrust_core::{
-    ApiKeys, BookId, Candidate, HttpClient, Library, Provider, SearchProvider,
-    matching::{MatchTarget, auto_pick, combine, lookup},
+    ApiKeys, BookId, Candidate, FieldSet, HttpClient, Library, Provider, SearchProvider,
+    matching::{Lookup, MatchTarget, lookup},
 };
 use ratatui_image::picker::Picker;
 use tokio::sync::mpsc::UnboundedSender;
@@ -20,10 +20,6 @@ use super::{
     Candidates, FetchCounts, Message, Picture, Request, Response, send,
     session::{decode, fit},
 };
-
-/// Cached answers are pruned when older than this many cache lifetimes:
-/// answers past their lifetime still serve when a provider is down.
-const PRUNE_AFTER_LIFETIMES: u32 = 4;
 
 /// The HTTP client of the providers and their API keys.
 #[derive(Debug)]
@@ -97,23 +93,17 @@ pub(super) async fn handle(resources: Resources, request: Request) {
     send(&resources.messages, response);
 }
 
-/// Deletes old cached answers, once a session, off the async threads (not
-/// offline: the cache is all there is then).
+/// Deletes old cached answers ([`HttpClient::prune_cache`]), once a
+/// session, off the async threads.
 fn prune_once(online: &Arc<Online>) {
-    let options = online.client.options();
-    if options.offline || online.pruned.swap(true, Ordering::Relaxed) {
+    if online.pruned.swap(true, Ordering::Relaxed) {
         return;
     }
-    let max_age = options.cache_ttl.saturating_mul(PRUNE_AFTER_LIFETIMES);
     let online = Arc::clone(online);
-    tokio::task::spawn_blocking(move || {
-        if let Some(cache) = online.client.cache() {
-            match cache.prune(max_age) {
-                Ok(0) => {}
-                Ok(count) => log::info!("{count} old cached answers deleted"),
-                Err(error) => log::warn!("cannot prune the response cache: {error}"),
-            }
-        }
+    tokio::task::spawn_blocking(move || match online.client.prune_cache() {
+        Ok(0) => {}
+        Ok(count) => log::info!("{count} old cached answers deleted"),
+        Err(error) => log::warn!("cannot prune the response cache: {error}"),
     });
 }
 
@@ -132,8 +122,9 @@ async fn with_library<T: Send + 'static>(
     .await?
 }
 
-/// Asks the providers suited to the book, ranks their candidates.
-async fn candidates(resources: &Resources, id: BookId) -> Result<Candidates> {
+/// Asks the providers suited to the book; its locked fields, what was
+/// searched and the ranked answers.
+async fn search(resources: &Resources, id: BookId) -> Result<(FieldSet, MatchTarget, Lookup)> {
     let book = with_library(&resources.library, move |library| library.book(id)).await?;
     let target = MatchTarget::from_book(&book);
     let online = &resources.online;
@@ -144,14 +135,20 @@ async fn candidates(resources: &Resources, id: BookId) -> Result<Candidates> {
         found.ranked.len(),
         found.failures.len()
     );
-    let certain = auto_pick(&target, &found.ranked).is_some();
+    Ok((book.locked, target, found))
+}
+
+/// The ranked candidates of the book, for the picker.
+async fn candidates(resources: &Resources, id: BookId) -> Result<Candidates> {
+    let (locked, target, found) = search(resources, id).await?;
+    let certain = found.certain(&target).is_some();
     Ok(Candidates {
         id,
-        target,
-        locked: book.locked,
-        ranked: found.ranked,
+        locked,
         certain,
         failures: found.failures.iter().map(ToString::to_string).collect(),
+        ranked: found.ranked,
+        target,
     })
 }
 
@@ -208,14 +205,14 @@ enum Outcome {
 }
 
 async fn fetch_one(resources: &Resources, id: BookId) -> Result<Outcome> {
-    let found = candidates(resources, id).await?;
-    if !found.certain {
+    let (_, target, found) = search(resources, id).await?;
+    let Some((_, metadata)) = found.certain(&target) else {
         if found.ranked.is_empty() && !found.failures.is_empty() {
-            return Err(anyhow!("{}", found.failures.join("; ")));
+            let failures: Vec<String> = found.failures.iter().map(ToString::to_string).collect();
+            return Err(anyhow!("{}", failures.join("; ")));
         }
         return Ok(Outcome::Unsure);
-    }
-    let metadata = combine(&found.target, &found.ranked, &found.ranked[0]);
+    };
     let changed = with_library(&resources.library, move |library| {
         library.merge_metadata(id, &metadata)
     })

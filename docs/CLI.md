@@ -15,6 +15,8 @@ Commands:
   info               Show the details of a book
   devices            List the connected e-readers
   send               Send books to an e-reader, converted and optimised for it
+  duplicates         Report the groups of duplicates, or check files before importing them
+  fetch-metadata     Fetch metadata online; certain matches are applied
   completions        Print a shell completion script
 
 Environment:
@@ -30,18 +32,19 @@ options go before the command (`exlibrust -l ~/Books list`); values can also be 
 
 Commands print their results on standard output (plain text, or JSON with `--json`) and problems on
 standard error; progress is shown on standard error when it is a terminal. The exit status is 1 when
-the command fails, or when some files or books of an `import` or `send` failed (the others are still
+the command fails, or when some files or books of an `import`, `send` or `fetch-metadata` failed (the others are still
 processed).
 
-| Command                                                     | What it does                                                                                                                                                                    |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `import [--in-place] [--json] PATH…`                        | Imports files and folders (scanned recursively), creating the library if needed; reports added books, skipped duplicates and failures; `--in-place` indexes them where they are |
-| `list [-s TEXT] [--sort KEY] [-r] [--json]`                 | Lists `ID`, title (`!` when a file is missing), authors, series and format; `--search` filters like `/` in the UI, `--sort` is `title` (default), `author`, `series` or `added` |
-| `info [--json] ID`                                          | Metadata, locked fields, dates (UTC), reading progress, files and synopsis of a book                                                                                            |
-| `devices [--json]`                                          | Connected e-readers: key, volume name, profile and books folder                                                                                                                 |
-| `send [-d NAME] [--no-optimise] [--remove-images] [-f] ID…` | Sends books to the e-reader named by its key, profile or volume name (`--device` can be left out when one is connected); `-f` sends unchanged books again                       |
-| `duplicates [--json] [--check PATH]…`                       | Groups of duplicates of the library, strongest first, each copy with its quality reasons (`*` the one to keep; no changes); `--check` tells what `import` would add or skip     |
-| `completions SHELL`                                         | Prints the completion script for `bash`, `zsh`, `fish` or `elvish`                                                                                                              |
+| Command                                                       | What it does                                                                                                                                                                                     |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `import [--in-place] [--json] PATH…`                          | Imports files and folders (scanned recursively), creating the library if needed; reports added books, skipped duplicates and failures; `--in-place` indexes them where they are                  |
+| `list [-s TEXT] [--sort KEY] [-r] [--json]`                   | Lists `ID`, title (`!` when a file is missing), authors, series and format; `--search` filters like `/` in the UI, `--sort` is `title` (default), `author`, `series` or `added`                  |
+| `info [--json] ID`                                            | Metadata, locked fields, dates (UTC), reading progress, files and synopsis of a book                                                                                                             |
+| `devices [--json]`                                            | Connected e-readers: key, volume name, profile and books folder                                                                                                                                  |
+| `send [-d NAME] [--no-optimise] [--remove-images] [-f] ID…`   | Sends books to the e-reader named by its key, profile or volume name (`--device` can be left out when one is connected); `-f` sends unchanged books again                                        |
+| `duplicates [--json] [--check PATH]…`                         | Groups of duplicates of the library, strongest first, each copy with its quality reasons (`*` the one to keep; no changes); `--check` tells what `import` would add or skip                      |
+| `fetch-metadata [-n] [-w] [--json] (ID… \| -s TEXT \| --all)` | Fetches metadata online for the books (IDs, a search as `list -s`, or all), applies the certain matches and lists the others with their best candidates; `-n` dry run, `-w` writes the EPUBs too |
+| `completions SHELL`                                           | Prints the completion script for `bash`, `zsh`, `fish` or `elvish`                                                                                                                               |
 
 ```sh
 exlibrust import ~/Downloads/manga
@@ -51,6 +54,8 @@ exlibrust list --json | jq '.[] | select(.missing) | .id'
 exlibrust send --device kobo 12 15
 exlibrust duplicates
 exlibrust duplicates --check /media/usb/books --json | jq '.new[]'
+exlibrust fetch-metadata --dry-run --search berserk
+exlibrust fetch-metadata --all --write --json | jq '.[] | select(.outcome == "unsure") | .id'
 ```
 
 `duplicates` finds the same groups as the duplicates panel (`D`); it only computes the content
@@ -67,9 +72,18 @@ and `failures`. Unreadable files make the exit status 1.
 `series`, `series_index`, `language`, `kind`, `format`, `missing`; `info` adds `publisher`, `year`, `isbn`,
 `tags`, `synopsis`, `locked`, `has_cover`, `added_at`, `updated_at`, `progress` and `files`).
 
-In the application, `f` fetches metadata from online databases; the headless `fetch-metadata`
-command comes with phase 7 of the
-[roadmap](Roadmap.md).
+`fetch-metadata` asks the online databases suited to each book (as `f` in the application, with the
+`[online]` settings, cache and keys) and applies only the certain matches: same ISBN, or the same
+title and authors with no rival. Locked fields are kept. `--dry-run` shows what would change, and
+`--write` also writes the new metadata into the EPUB files (comics are left alone). Each book gets
+one line, ending with a summary. A book without a certain match is listed with its three best
+candidates; choose among them with `f` in the application. Providers that failed while others
+answered show up as warnings on standard error, once per message. The JSON is an array with one object per
+book: `id`, `title`, `outcome` (`updated`, `would_update`, `unchanged`, `unsure`, `not_found`,
+`nothing_to_search` or `failed`), `provider`, `changed` (field names), `written` (path), `error`,
+`candidates` (`provider`, `provider_id`, `title`, `series`, `authors`, `year`, `score` from 0 to 1)
+and `warnings`. Failed books (no book with that ID, every provider failed, a file that cannot be
+written) make the exit status 1. Answers are cached for `cache_days`, so running it again is cheap.
 
 ### Shell completions
 

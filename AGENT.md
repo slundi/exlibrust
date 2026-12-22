@@ -102,10 +102,11 @@ metadata matching against online databases, and sending books to e-readers with 
 │       └── src/
 │           ├── main.rs      # entry point: arguments, config, log, headless command or UI event loop
 │           ├── cli.rs       # bpaf parser: global options, sub-commands, shell completions
-│           ├── commands/    # headless sub-commands: import, list, info, devices, send, duplicates
+│           ├── commands/    # headless sub-commands: import, list, info, devices, send, duplicates, fetch-metadata
 │           │   ├── mod.rs   # run, Output (stdout / stderr / progress), Status (exit code)
 │           │   ├── output.rs # text tables and JSON of books, devices, import reports
 │           │   ├── duplicates.rs # duplicate groups report, --check (import dry run), text and JSON
+│           │   ├── fetch.rs  # fetch-metadata: certain matches applied (--dry-run, --write), unsure listed; fetch_tests.rs
 │           │   ├── json.rs  # minimal JSON writer (no serde)
 │           │   └── tests.rs # commands on temporary libraries and e-readers
 │           ├── keymap/      # configurable keys (Elm-friendly: App and readers look actions up)

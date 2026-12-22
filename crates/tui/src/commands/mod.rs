@@ -1,8 +1,9 @@
 //! Headless sub-commands (`import`, `list`, `info`, `devices`, `send`,
-//! `duplicates`): results as plain text or JSON on standard output,
+//! `duplicates`, `fetch-metadata`): results as plain text or JSON on standard output,
 //! problems on standard error, no terminal UI.
 
 mod duplicates;
+mod fetch;
 mod json;
 mod output;
 
@@ -18,7 +19,10 @@ use exlibrust_core::{
 };
 
 use self::output::{book_json, book_text, device_json, import_json, summary_json, summary_table};
-use crate::{app::view::human_size, cli::Command};
+use crate::{
+    app::view::human_size,
+    cli::{Command, Selection},
+};
 
 /// How a command ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -109,8 +113,38 @@ pub fn run(command: Command, config: &Config, output: &mut Output<'_>) -> Result
         Command::Duplicates { check, json } => {
             duplicates::check(&open(config)?, &config.import, &check, json, output)
         }
+        Command::FetchMetadata {
+            books,
+            dry_run,
+            write,
+            json,
+        } => {
+            let mut library = open(config)?;
+            let ids = select(&library, books)?;
+            let options = fetch::FetchOptions {
+                dry_run,
+                write,
+                json,
+                limits: config.import.limits,
+            };
+            fetch::online(&mut library, &ids, config, options, output)
+        }
         Command::Run | Command::Completions(_) => bail!("not a headless command"),
     }
+}
+
+/// The books of `selection`.
+fn select(library: &Library, selection: Selection) -> Result<Vec<BookId>> {
+    let search = match selection {
+        Selection::Ids(ids) => return Ok(ids),
+        Selection::Search(text) => Some(text),
+        Selection::All => None,
+    };
+    let query = BookQuery {
+        search,
+        ..BookQuery::default()
+    };
+    Ok(library.books(&query)?.iter().map(|book| book.id).collect())
 }
 
 /// Opens the existing library of the configuration.
@@ -385,3 +419,6 @@ pub fn stderr_is_terminal() -> bool {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod fetch_tests;

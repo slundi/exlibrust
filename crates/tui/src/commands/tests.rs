@@ -16,10 +16,10 @@ use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 use super::*;
 use crate::cli::Command;
 
-struct TempDir(PathBuf);
+pub(super) struct TempDir(pub(super) PathBuf);
 
 impl TempDir {
-    fn new(name: &str) -> Self {
+    pub(super) fn new(name: &str) -> Self {
         let path = std::env::temp_dir().join(format!(
             "exlibrust-tui-commands-{name}-{}",
             std::process::id()
@@ -39,7 +39,7 @@ impl Drop for TempDir {
 }
 
 /// A CBZ with one PNG page and a ComicInfo.xml.
-fn write_cbz(path: &Path, series: &str, number: u32, writer: &str) {
+pub(super) fn write_cbz(path: &Path, series: &str, number: u32, writer: &str) {
     write_coloured_cbz(path, series, number, writer, [200, 30, 30]);
 }
 
@@ -71,13 +71,13 @@ fn write_coloured_cbz(path: &Path, series: &str, number: u32, writer: &str, colo
 
 /// Captured standard output and error.
 #[derive(Default)]
-struct Captured {
+pub(super) struct Captured {
     out: Vec<u8>,
     err: Vec<u8>,
 }
 
 impl Captured {
-    fn output(&mut self) -> Output<'_> {
+    pub(super) fn output(&mut self) -> Output<'_> {
         Output {
             out: &mut self.out,
             err: &mut self.err,
@@ -85,11 +85,11 @@ impl Captured {
         }
     }
 
-    fn out(&self) -> String {
+    pub(super) fn out(&self) -> String {
         String::from_utf8(self.out.clone()).unwrap()
     }
 
-    fn err(&self) -> String {
+    pub(super) fn err(&self) -> String {
         String::from_utf8(self.err.clone()).unwrap()
     }
 }

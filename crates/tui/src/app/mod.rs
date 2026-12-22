@@ -7,7 +7,7 @@ mod devices;
 mod duplicates;
 pub(crate) mod duplicates_view;
 mod fetch;
-mod fetch_view;
+pub(crate) mod fetch_view;
 mod keys;
 pub(crate) mod popup;
 mod send_images;
@@ -542,7 +542,7 @@ fn file_name(path: &std::path::Path) -> String {
     )
 }
 
-fn plural(count: usize, word: &str) -> String {
+pub(crate) fn plural(count: usize, word: &str) -> String {
     if count == 1 {
         word.to_owned()
     } else {

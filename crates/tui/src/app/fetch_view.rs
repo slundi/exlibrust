@@ -33,7 +33,7 @@ pub(super) const FETCH_KEYS: &[(&str, &str)] = &[
 pub(super) const FETCH_MANY_KEYS: &[(&str, &str)] = &[("y", "fetch"), ("n", "cancel")];
 
 /// Display names of the providers.
-fn provider_name(provider: &str) -> &str {
+pub(crate) fn provider_name(provider: &str) -> &str {
     match provider {
         "openlibrary" => "OpenLibrary",
         "googlebooks" => "Google Books",

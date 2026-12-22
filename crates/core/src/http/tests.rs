@@ -475,3 +475,30 @@ fn test_backoff_doubles_up_to_the_maximum() {
     };
     assert_eq!(backoff(&huge, 40), Duration::from_secs(10));
 }
+
+#[test]
+fn test_prune_cache_keeps_fresh_answers_and_skips_offline() {
+    let folder = cache_folder("prune");
+    let cache = ResponseCache::new(&folder);
+    cache.put("books", 1, 200, b"fresh").unwrap();
+    let corrupt = || std::fs::write(folder.join("books").join("not-an-entry"), b"?").unwrap();
+    corrupt();
+
+    let offline = HttpOptions {
+        offline: true,
+        ..options()
+    };
+    let client = HttpClient::new(offline, Some(cache.clone())).unwrap();
+    assert_eq!(
+        client.prune_cache().unwrap(),
+        0,
+        "the cache is all there is offline"
+    );
+    let without_cache = HttpClient::new(options(), None).unwrap();
+    assert_eq!(without_cache.prune_cache().unwrap(), 0);
+
+    let client = HttpClient::new(options(), Some(cache.clone())).unwrap();
+    assert_eq!(client.prune_cache().unwrap(), 1);
+    assert!(cache.get("books", 1, 1024).is_some());
+    std::fs::remove_dir_all(folder).unwrap();
+}

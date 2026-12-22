@@ -32,6 +32,10 @@ pub const USER_AGENT: &str = concat!(
     ")"
 );
 
+/// [`HttpClient::prune_cache`] deletes cached answers older than this many
+/// cache lifetimes.
+pub const PRUNE_AFTER_LIFETIMES: u32 = 4;
+
 /// Network settings (`[online]` in the configuration).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HttpOptions {
@@ -157,6 +161,28 @@ impl HttpClient {
     #[must_use]
     pub fn cache(&self) -> Option<&ResponseCache> {
         self.inner.cache.as_deref()
+    }
+
+    /// Deletes the cached answers older than [`PRUNE_AFTER_LIFETIMES`]
+    /// cache lifetimes ([`HttpOptions::cache_ttl`]), with
+    /// [`ResponseCache::prune`]: answers past their lifetime are kept a
+    /// while, they still serve when a provider is down. Nothing is deleted
+    /// offline (the cache is all there is then) or without a cache. Returns
+    /// how many files were deleted.
+    ///
+    /// Blocking file-system work: call it off the async threads.
+    ///
+    /// # Errors
+    ///
+    /// I/O errors listing the cache folders.
+    pub fn prune_cache(&self) -> Result<usize> {
+        let options = &self.inner.options;
+        match self.cache() {
+            Some(cache) if !options.offline => {
+                cache.prune(options.cache_ttl.saturating_mul(PRUNE_AFTER_LIFETIMES))
+            }
+            _ => Ok(0),
+        }
     }
 
     /// Answers `request`: from the cache while the answer is younger than

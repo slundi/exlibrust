@@ -404,7 +404,14 @@ ones; global options go before the sub-command (phase 7). Provider answers are r
 - [x] Argument parsing with `bpaf`; sub-commands `import`, `list [--json]`, `info`, `devices`, `send`
       (text or JSON on stdout, failures on stderr, exit status 1 on partial failure; JSON written
       without an extra crate)
-- [ ] `fetch-metadata` sub-command (needs the phase 5 providers)
+- [x] `fetch-metadata` sub-command (needs the phase 5 providers)
+  - [x] Books by ID, `--search TEXT` (as `list`) or `--all`; certain matches only (core
+        `Lookup::certain`: `auto_pick` + `combine`), locked fields kept; `--dry-run` (via
+        `merge_incoming`), `--write` rewrites the EPUBs
+  - [x] A line per book (updated with the changed fields, up to date, unsure with its 3 best
+        candidates, not found, failed), a summary, distinct provider warnings once; JSON with an
+        `outcome` slug per book; exit status 1 when a book fails
+  - [x] Response cache pruned first (core `HttpClient::prune_cache`, shared with the TUI)
 - [x] `duplicates [--json]` sub-command: report the groups of the library (no changes), or check a
       folder against the library before importing it (`duplicates --check <path>`)
   - [x] Report: the groups of the duplicates panel (missing content signatures computed first),

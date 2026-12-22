@@ -76,8 +76,30 @@ pub enum Command {
         /// JSON output.
         json: bool,
     },
+    /// Fetch metadata online and apply the certain matches.
+    FetchMetadata {
+        /// Books to fetch.
+        books: Selection,
+        /// Report what would change, change nothing.
+        dry_run: bool,
+        /// Write the new metadata into the EPUB files too.
+        write: bool,
+        /// JSON report.
+        json: bool,
+    },
     /// Print a shell completion script.
     Completions(Shell),
+}
+
+/// Books a command works on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Selection {
+    /// These books, in this order.
+    Ids(Vec<BookId>),
+    /// The books matching a full-text search, as `list --search`.
+    Search(String),
+    /// Every book of the library.
+    All,
 }
 
 /// Shells with completion scripts.
@@ -128,6 +150,7 @@ pub fn parser() -> OptionParser<Arguments> {
         devices_command(),
         send_command(),
         duplicates_command(),
+        fetch_metadata_command(),
         completions_command(),
     ])
     .optional()
@@ -268,6 +291,41 @@ fn duplicates_command() -> impl Parser<Command> {
         .to_options()
         .descr("Report the groups of duplicates of the library (nothing is changed), or check files before importing them")
         .command("duplicates")
+}
+
+fn fetch_metadata_command() -> impl Parser<Command> {
+    let dry_run = long("dry-run")
+        .short('n')
+        .help("Report what would change, change nothing")
+        .switch();
+    let write = long("write")
+        .short('w')
+        .help("Also write the new metadata into the EPUB files (in a referenced library, your originals)")
+        .switch();
+    let json = json_switch("Print the report as JSON");
+    let all = long("all")
+        .help("Every book of the library")
+        .req_flag(Selection::All);
+    let search = long("search")
+        .short('s')
+        .help("The books matching these words, as `list --search`")
+        .argument::<String>("TEXT")
+        .map(Selection::Search);
+    let ids = positional::<i64>("ID")
+        .help("Books (IDs from `exlibrust list`)")
+        .map(BookId)
+        .some("give book IDs, --search TEXT or --all")
+        .map(Selection::Ids);
+    let books = construct!([all, search, ids]);
+    construct!(Command::FetchMetadata {
+        dry_run,
+        write,
+        json,
+        books
+    })
+    .to_options()
+    .descr("Fetch metadata from online databases; only certain matches (same ISBN, or title and authors) are applied, the others listed with their best candidates")
+    .command("fetch-metadata")
 }
 
 fn completions_command() -> impl Parser<Command> {
@@ -523,6 +581,44 @@ mod tests {
                 .unwrap_err()
                 .contains("--check")
         );
+    }
+
+    #[test]
+    fn test_parse_fetch_metadata() {
+        assert_eq!(
+            command(&["fetch-metadata", "3", "5"]),
+            Command::FetchMetadata {
+                books: Selection::Ids(vec![BookId(3), BookId(5)]),
+                dry_run: false,
+                write: false,
+                json: false,
+            }
+        );
+        assert_eq!(
+            command(&["fetch-metadata", "-n", "--write", "--json", "--all"]),
+            Command::FetchMetadata {
+                books: Selection::All,
+                dry_run: true,
+                write: true,
+                json: true,
+            }
+        );
+        assert_eq!(
+            command(&["fetch-metadata", "-s", "berserk", "-w"]),
+            Command::FetchMetadata {
+                books: Selection::Search("berserk".to_owned()),
+                dry_run: false,
+                write: true,
+                json: false,
+            }
+        );
+        let error = parse(&["fetch-metadata"]).unwrap_err();
+        assert!(error.contains("--all"), "{error}");
+        assert!(parse(&["fetch-metadata", "--all", "3"]).is_err());
+        assert!(parse(&["fetch-metadata", "three"]).is_err());
+        let help = parse(&["fetch-metadata", "--help"]).unwrap_err();
+        assert!(help.contains("--dry-run"), "{help}");
+        assert!(parse(&["--help"]).unwrap_err().contains("fetch-metadata"));
     }
 
     #[test]
