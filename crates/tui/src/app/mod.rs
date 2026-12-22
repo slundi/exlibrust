@@ -9,6 +9,7 @@ pub(crate) mod duplicates_view;
 mod keys;
 pub(crate) mod popup;
 mod send_images;
+mod sync;
 mod synopsis;
 pub(crate) mod view;
 
@@ -361,6 +362,7 @@ impl App {
                 }
                 self.reload();
             }
+            Response::Synced(counts) => self.on_synced(counts),
             Response::Checked { missing, restored } => {
                 let text = format!(
                     "{missing} missing {}, {restored} found again",

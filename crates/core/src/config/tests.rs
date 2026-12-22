@@ -19,6 +19,15 @@ fn test_empty_and_template_give_defaults() {
 }
 
 #[test]
+fn test_sync_on_start_defaults_to_true_and_can_be_disabled() {
+    assert!(Config::new().unwrap().library_sync);
+    let config = Config::parse("[library]\nsync_on_start = false\n").unwrap();
+    assert!(!config.library_sync);
+    let message = error_message("[library]\nsync_on_start = \"yes\"\n");
+    assert!(message.contains("sync_on_start"), "{message}");
+}
+
+#[test]
 fn test_every_key_is_applied() {
     let config = Config::parse(
         r#"

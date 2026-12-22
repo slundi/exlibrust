@@ -93,6 +93,36 @@ async fn books(worker: &Worker, receiver: &mut UnboundedReceiver<Message>) -> Ve
 }
 
 #[tokio::test]
+async fn test_sync_folder_imports_new_books_of_a_referenced_library() {
+    let dir = TempDir::new("sync");
+    let folder = dir.0.join("Lecture");
+    fs::create_dir_all(&folder).unwrap();
+    write_cbz(&folder.join("saga.cbz"), "Saga");
+    let library = Library::create(&folder, LibraryMode::Referenced).unwrap();
+    let (sender, mut receiver) = unbounded_channel();
+    let worker = Worker::new(
+        library,
+        ImportOptions::default(),
+        Picker::halfblocks(),
+        sender,
+    );
+
+    worker.dispatch(Request::SyncFolder);
+    let Response::Synced(counts) = next(&mut receiver).await else {
+        panic!("expected a sync report");
+    };
+    assert_eq!(counts.added, 1, "{counts:?}");
+    assert_eq!(books(&worker, &mut receiver).await.len(), 1);
+
+    fs::remove_file(folder.join("saga.cbz")).unwrap();
+    worker.dispatch(Request::SyncFolder);
+    let Response::Synced(counts) = next(&mut receiver).await else {
+        panic!("expected a sync report");
+    };
+    assert_eq!((counts.added, counts.missing), (0, 1));
+}
+
+#[tokio::test]
 async fn test_import_in_place_keeps_files_outside_the_library() {
     let dir = TempDir::new("in-place");
     let sources = dir.0.join("Lecture");

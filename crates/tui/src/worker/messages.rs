@@ -70,6 +70,9 @@ pub enum Request {
     WriteMetadata(BookId),
     /// Refresh the missing-file flags.
     CheckFiles,
+    /// Bring a referenced library in step with its folder (own
+    /// connection, reports [`Response::Progress`] like an import).
+    SyncFolder,
     /// Open a book in the reader (it becomes the session).
     Open(BookId),
     /// Read a chapter of the open EPUB.
@@ -333,6 +336,8 @@ pub enum Response {
         /// Files found again.
         restored: usize,
     },
+    /// Library folder sync done.
+    Synced(SyncCounts),
     /// A cover was resized for its new area.
     Resized(ResizeResponse),
     /// A book was opened for reading.
@@ -515,4 +520,21 @@ pub struct RenamePlan {
     pub renames: Vec<FileRename>,
     /// Files of these books outside the library folder.
     pub referenced: usize,
+}
+
+/// Counts of a library folder sync (`Library::sync_folder`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SyncCounts {
+    /// New books imported.
+    pub added: usize,
+    /// New files skipped as duplicates of books already in the library.
+    pub duplicates: usize,
+    /// Files that could not be imported (details in the log).
+    pub failures: usize,
+    /// Files still missing.
+    pub missing: usize,
+    /// Files found again.
+    pub restored: usize,
+    /// Missing files found elsewhere in the folder and re-linked.
+    pub relinked: usize,
 }

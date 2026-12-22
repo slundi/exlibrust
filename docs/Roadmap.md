@@ -108,6 +108,9 @@ ones; global options go before the sub-command (phase 7).
       missing/restored files, `relocate_missing` re-links moved ones by size + hash
 - [x] In-place import into a managed library (`ImportOptions::in_place`, `import --in-place`, `Ctrl-r`
       in the import dialog): files stay where they are and are never renamed
+- [x] Referenced library folder sync at start (`Library::sync_folder`, `[library] sync_on_start`,
+      default on): new books imported (known paths not read again), removed files flagged, moved ones
+      re-linked
 - [x] Cover thumbnail cache on disk (`.exlibrust/covers/<id>.jpg`, JPEG, never upscaled)
 - [x] Edit metadata (`set_metadata` locks the edited fields), automatic merge respecting locks
       (`merge_metadata`), `set_locked`, delete books with or without their files

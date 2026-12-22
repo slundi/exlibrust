@@ -23,6 +23,7 @@ mod rename;
 mod schema;
 mod signature;
 mod store;
+mod sync;
 pub(crate) mod text;
 mod thumbnail;
 mod write_back;
@@ -51,6 +52,7 @@ pub use reading::{Bookmark, BookmarkId, Position, Progress};
 pub use rename::{FileRename, RenameOptions};
 use rusqlite::{Connection, OptionalExtension};
 use store::{delete_orphans, parse_kind, read_book, to_f32};
+pub use sync::SyncReport;
 
 use crate::{BookFormat, BookMetadata, Error, MediaKind, Result};
 

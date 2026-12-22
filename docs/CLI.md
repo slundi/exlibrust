@@ -93,6 +93,13 @@ The scripts call `exlibrust` for each completion, so they stay correct after upg
 | Catalogue     | `<library>/.exlibrust/library.db`        | SQLite; cover thumbnails in `.exlibrust/covers` |
 | Online cache  | `~/.cache/exlibrust/http`                | metadata provider answers, one folder each      |
 
+`[library] mode` is read only when the library is created: `"managed"` (default) copies imported
+books into the library folder, `"referenced"` indexes them where they are. A referenced library
+placed in your books folder (`path = "~/Books"`, `mode = "referenced"`) stays in step with it: each
+time the UI starts, new books of the folder are imported in the background (files already in the
+library are not read again), removed files are flagged missing and moved ones re-linked. Hidden
+files and folders are skipped. `sync_on_start = false` turns this off; `import` still works.
+
 Reading positions and bookmarks are stored in the catalogue. The `[reader]` section of the
 configuration sets the EPUB text column: `max_width` (cells, default 80) and `margin` (cells on each
 side, default 2). `page_separator = true` draws a line (`─────`) where a page ends, seen when

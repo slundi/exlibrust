@@ -118,6 +118,9 @@ fn start(config: Config, config_path: &Path, keymap: Keymap) -> Result<()> {
     app.set_library_mode(library.mode());
     app.set_reader_options(config.reader);
     app.set_keymap(keymap);
+    if config.library_sync {
+        app.start_sync();
+    }
 
     let runtime = tokio::runtime::Runtime::new()?;
     // `ratatui::run` restores the terminal on exit and on panic.

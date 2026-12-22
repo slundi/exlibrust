@@ -42,6 +42,10 @@ pub const TEMPLATE: &str = r##"# exlibrust configuration. Every key is optional;
 #   "managed"    copy imported books into the library folder (originals untouched)
 #   "referenced" index books where they are
 # mode = "managed"
+# In a referenced library, look for changes in the library folder at start:
+# import the new books (files already known are not read again), flag the
+# removed ones and re-link the moved ones. Hidden files and folders are skipped.
+# sync_on_start = true
 # How book files are named, relative to the library folder (the extension is
 # added). Placeholders: <author> (first author), <title>, <saga> (series),
 # <number> (position in the series), <year>, <language>, <publisher>,
@@ -128,6 +132,9 @@ pub struct Config {
     pub library_path: PathBuf,
     /// Mode used when creating the library.
     pub library_mode: LibraryMode,
+    /// At start, a referenced library imports the new books of its folder
+    /// and flags the removed ones (`[library] sync_on_start`).
+    pub library_sync: bool,
     /// How book files are named (`[library] pattern`).
     pub library_pattern: Pattern,
     /// Import settings (includes the [`Limits`](crate::Limits)).
@@ -155,6 +162,7 @@ impl Config {
         Ok(Self {
             library_path: strategy()?.data_dir().join("library"),
             library_mode: LibraryMode::default(),
+            library_sync: true,
             library_pattern: Pattern::default(),
             import: ImportOptions::default(),
             reader: ReaderOptions::default(),
@@ -258,7 +266,11 @@ impl Config {
         )?;
 
         if let Some(library) = reader.table(root, "library")? {
-            reader.only_keys(library, "library.", &["path", "mode", "pattern"])?;
+            reader.only_keys(
+                library,
+                "library.",
+                &["path", "mode", "sync_on_start", "pattern"],
+            )?;
             if let Some((path, _)) = reader.string(library, "path")? {
                 config.library_path = expand_home(path);
             }
@@ -269,6 +281,9 @@ impl Config {
                         &format!("library.mode: \"{mode}\" is not \"managed\" or \"referenced\""),
                     )
                 })?;
+            }
+            if let Some(sync) = reader.boolean(library, "sync_on_start")? {
+                config.library_sync = sync;
             }
             if let Some((pattern, span)) = reader.string(library, "pattern")? {
                 config.library_pattern = Pattern::parse(pattern).map_err(|error| {

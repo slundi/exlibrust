@@ -22,7 +22,7 @@ use exlibrust_core::{BookId, DeviceProfile, ImportOptions, Library, Limits, Rena
 use exlibrust_core::{BookQuery, BookSummary, FieldSet, RemoveFiles};
 pub use messages::{
     LoadedChapter, Message, OpenedBook, OpenedContent, Picture, RenamePlan, Request, Response,
-    ScanStage,
+    ScanStage, SyncCounts,
 };
 pub use pages::{Fit, PageView};
 use ratatui_image::{
@@ -113,6 +113,17 @@ impl Worker {
             tokio::task::spawn_blocking(move || {
                 let response = import(&root, &paths, &options, &messages)
                     .unwrap_or_else(|error| Response::ImportFailed(format!("{error:#}")));
+                send(&messages, response);
+            });
+            return;
+        }
+        if matches!(request, Request::SyncFolder) {
+            let root = self.root.clone();
+            let options = self.options;
+            tokio::task::spawn_blocking(move || {
+                let response = sync_folder(&root, &options, &messages).unwrap_or_else(|error| {
+                    Response::ImportFailed(format!("sync of the library folder: {error:#}"))
+                });
                 send(&messages, response);
             });
             return;
@@ -294,7 +305,9 @@ fn run(
         | Request::Merge { .. }
         | Request::DismissDuplicates(_)) => duplicates::handle(&mut library, request)?,
         Request::FindDuplicates => return Err(anyhow!("scans run on their own connection")),
-        Request::Import { .. } => return Err(anyhow!("imports run on their own connection")),
+        Request::Import { .. } | Request::SyncFolder => {
+            return Err(anyhow!("imports run on their own connection"));
+        }
         Request::WriteMetadata(_) | Request::WriteMetadataMany(_) => {
             return Err(anyhow!("metadata writes are dispatched apart"));
         }
@@ -342,6 +355,43 @@ fn import(
         duplicates: report.duplicates.len(),
         failures: report.failures.len(),
     })
+}
+
+/// Syncs a referenced library with its folder on a separate connection,
+/// like [`import`].
+fn sync_folder(
+    root: &std::path::Path,
+    options: &ImportOptions,
+    messages: &UnboundedSender<Message>,
+) -> Result<Response> {
+    let mut library = Library::open(root)
+        .with_context(|| format!("cannot open the library {}", root.display()))?;
+    let report = library.sync_folder(options, &|progress| {
+        send(messages, Response::Progress(progress));
+    })?;
+    for (id, path) in &report.files.missing {
+        log::warn!("book {id}: missing file {}", path.display());
+    }
+    for (id, path) in &report.relinked {
+        log::info!("book {id}: file moved to {}", path.display());
+    }
+    for failure in &report.import.failures {
+        log::warn!(
+            "cannot import {}: {}",
+            failure.path.display(),
+            failure.error
+        );
+    }
+    let counts = SyncCounts {
+        added: report.import.added.len(),
+        duplicates: report.import.duplicates.len(),
+        failures: report.import.failures.len(),
+        missing: report.files.missing.len(),
+        restored: report.files.restored.len(),
+        relinked: report.relinked.len(),
+    };
+    log::info!("library folder synced: {counts:?}");
+    Ok(Response::Synced(counts))
 }
 
 /// Resizes and encodes covers off the UI thread.

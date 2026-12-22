@@ -154,7 +154,20 @@ impl Library {
             |path| BookFormat::from_path(path).is_ok(),
             &mut report.failures,
         );
+        self.import_files(files, options, progress, &mut report);
+        Ok(report)
+    }
 
+    /// Reads `files` in parallel then saves them in order, adding to
+    /// `report`. Reports the [`ImportStage::Reading`] and
+    /// [`ImportStage::Saving`] stages.
+    pub(super) fn import_files(
+        &mut self,
+        files: Vec<PathBuf>,
+        options: &ImportOptions,
+        progress: &(dyn Fn(ImportProgress) + Sync),
+        report: &mut ImportReport,
+    ) {
         let total = files.len();
         let done = AtomicUsize::new(0);
         let extracted: Vec<(PathBuf, Result<Extracted>)> = files
@@ -193,7 +206,6 @@ impl Library {
                 total,
             });
         }
-        Ok(report)
     }
 
     /// The book of the library matching `key` for `reason`, if any.

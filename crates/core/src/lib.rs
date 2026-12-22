@@ -65,7 +65,7 @@ pub use library::{
     FieldSet, FileCheck, FileRename, ImportCheck, ImportFailure, ImportOptions, ImportProgress,
     ImportReport, ImportStage, Library, LibraryMode, MergeOthers, MergePlan, Pattern, Placeholder,
     Position, Progress, Quality, QualityReason, RemoveFiles, RenameOptions, Repeated, SendOutcome,
-    SortKey,
+    SortKey, SyncReport,
 };
 pub use limits::Limits;
 pub use link::{LinkTarget, resolve_link};

@@ -356,6 +356,43 @@ fn test_import_dialog_has_no_in_place_choice_in_referenced_library() {
 }
 
 #[test]
+fn test_start_sync_only_in_referenced_library_and_shows_result() {
+    let mut app = loaded();
+    app.start_sync();
+    assert!(app.take_requests().is_empty(), "managed: nothing to sync");
+    assert!(app.progress.is_none());
+
+    app.set_library_mode(LibraryMode::Referenced);
+    app.start_sync();
+    assert_eq!(app.take_requests(), [Request::SyncFolder]);
+    assert!(screen(&app, 100, 12).contains("Importing"));
+    press(&mut app, KeyCode::Char('i'));
+    assert!(
+        matches!(app.mode, Mode::Browse),
+        "no import during the sync"
+    );
+
+    app.on_response(Response::Synced(crate::worker::SyncCounts {
+        added: 2,
+        ..Default::default()
+    }));
+    assert!(app.progress.is_none());
+    let status = app.status.clone().unwrap();
+    assert_eq!(status.text, "Library folder: 2 new books");
+    assert!(!status.error);
+    assert!(matches!(
+        app.take_requests().as_slice(),
+        [Request::Books { .. }]
+    ));
+
+    app.on_response(Response::Synced(crate::worker::SyncCounts {
+        missing: 1,
+        ..Default::default()
+    }));
+    assert!(app.status.unwrap().error, "missing files are a warning");
+}
+
+#[test]
 fn test_edit_form_saves_and_reloads() {
     let mut app = loaded();
     press(&mut app, KeyCode::Char('e'));
