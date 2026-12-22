@@ -115,6 +115,8 @@ placed in your books folder (`path = "~/Books"`, `mode = "referenced"`) stays in
 time the UI starts, new books of the folder are imported in the background (files already in the
 library are not read again), removed files are flagged missing and moved ones re-linked. Hidden
 files and folders are skipped. `sync_on_start = false` turns this off; `import` still works.
+`[library] mouse = false` leaves the mouse to the terminal on the library screen (see
+[Mouse](#mouse)).
 
 Reading positions and bookmarks are stored in the catalogue. The `[reader]` section of the
 configuration sets the EPUB text column: `max_width` (cells, default 80) and `margin` (cells on each
@@ -283,6 +285,28 @@ the book's (replacing the one it has; the files keep their own),
 the background, applying certain matches only (with their cover for books that have none); the others are counted, to be chosen one by one with
 `f`. Answers are cached (`[online] cache_days`), so asking again is free.
 
+### Mouse
+
+The library screen and its dialogs take the mouse (`[library] mouse = false` leaves it to the
+terminal; most terminals still select text with `Shift` held):
+
+| Where                                        | Click                                       | Double click         |
+| -------------------------------------------- | ------------------------------------------- | -------------------- |
+| A book                                       | selects it                                  | reads it             |
+| A column heading (title, author, series)     | sorts by it, again reverses the order       |                      |
+| A key in the hints (bottom line, popups)     | presses it (`Enter save`, `y remove`…)      |                      |
+| A text input (search, import, folder)        | moves the cursor there                      |                      |
+| A field of an edit form                      | focuses it (on its text: moves the cursor)  |                      |
+| A path completion of the import dialog       | puts it in the input                        |                      |
+| A candidate of the metadata picker           | highlights it                               | applies it           |
+| A group / a copy in the duplicates panel     | shows the group / moves to the copy         | keeps the copy       |
+| A reader / an option line of the send dialog | chooses it / toggles it (`o` `x` `i` `f`)   | sends to that reader |
+| An image of the checklist                    | highlights it (on its checkbox: toggles it) | keeps or drops it    |
+| A book of the device panel                   | selects it                                  |                      |
+
+The wheel moves through the books, the candidates, the duplicate groups, the books of an e-reader,
+the rename preview and the images. A click anywhere closes the key help.
+
 ### Reader
 
 `q` or `Esc` goes back to the library; the position is saved (also on `Ctrl-c`) and restored the
@@ -323,8 +347,9 @@ on macOS, `clip` on Windows) when one is installed, and through the terminal (OS
 case, which also reaches the local clipboard over SSH when the terminal allows it.
 
 While an EPUB is open the terminal reports the mouse to exlibrust (clicks and the wheel, which
-scrolls); most terminals still select text with `Shift` held. The library screen and the comic
-reader leave the mouse to the terminal; `[reader] mouse = false` does so in the EPUB reader too.
+scrolls); most terminals still select text with `Shift` held. The comic reader leaves the mouse to
+the terminal; `[reader] mouse = false` does so in the EPUB reader too (the library screen has its
+own setting, see [Mouse](#mouse)).
 
 | Comic key          | Action                                                          |
 | ------------------ | --------------------------------------------------------------- |

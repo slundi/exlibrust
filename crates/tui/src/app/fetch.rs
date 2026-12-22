@@ -210,6 +210,22 @@ impl App {
         self.mode = Mode::Fetch(panel);
     }
 
+    /// A click on candidate `index` highlights it; a double click applies
+    /// it, as Enter.
+    pub(super) fn on_fetch_click(&mut self, index: usize, double: bool) {
+        let Mode::Fetch(panel) = &mut self.mode else {
+            return;
+        };
+        if index >= panel.ranked().len() {
+            return;
+        }
+        let request = panel.select(index);
+        self.requests.extend(request);
+        if double {
+            self.on_key_event(KeyEvent::from(KeyCode::Enter));
+        }
+    }
+
     pub(super) fn on_confirm_fetch_many_key(&mut self, ids: Vec<BookId>, key: KeyEvent) {
         match key.code {
             KeyCode::Char('y') | KeyCode::Enter => {

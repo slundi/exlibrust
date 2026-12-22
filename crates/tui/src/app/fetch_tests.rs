@@ -60,7 +60,7 @@ pub(super) fn found(id: i64, candidates: Vec<Candidate>) -> Box<Candidates> {
 }
 
 /// The picker open on book 1 with two candidates, the first certain.
-fn picker() -> App {
+pub(super) fn picker() -> App {
     let mut app = loaded();
     press(&mut app, KeyCode::Char('f'));
     assert_eq!(app.take_requests(), [Request::FetchMetadata(BookId(1))]);

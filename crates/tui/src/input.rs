@@ -73,6 +73,15 @@ impl Input {
         (text, column)
     }
 
+    /// A click on `column` of the input drawn in `width` columns (as
+    /// [`visible`](Self::visible) shows it): the cursor goes to the
+    /// character there, or after the last one.
+    pub fn click(&mut self, width: u16, column: u16) {
+        let width = usize::from(width.max(1));
+        let start = self.cursor.saturating_sub(width - 1);
+        self.cursor = (start + usize::from(column)).min(self.value.chars().count());
+    }
+
     /// Deletes the characters in `from..to` and puts the cursor at `from`.
     fn delete(&mut self, from: usize, to: usize) -> bool {
         let range = self.byte(from)..self.byte(to);
@@ -191,5 +200,25 @@ mod tests {
         assert_eq!(input.visible(0), ("a".to_owned(), 0));
         input.set("xy");
         assert_eq!(input.visible(4), ("xy".to_owned(), 2));
+    }
+
+    #[test]
+    fn test_click_moves_the_cursor_to_the_character_shown() {
+        let mut input = Input::new("abcdefgh");
+        // Shown as "fgh" (scrolled to the cursor at the end): "g" is column 1.
+        input.click(4, 1);
+        assert_eq!(input.visible(4), ("defg".to_owned(), 3), "cursor on g");
+        press(&mut input, KeyCode::Char('_'));
+        assert_eq!(input.value(), "abcdef_gh");
+        // Shown as "ef_g": column 0 is "e".
+        input.click(4, 0);
+        press(&mut input, KeyCode::Char('X'));
+        assert_eq!(input.value(), "abcdXef_gh");
+        // Past the end of the text: after the last character.
+        let mut short = Input::new("ab");
+        short.click(10, 7);
+        assert_eq!(short.visible(10).1, 2);
+        short.click(10, 0);
+        assert_eq!(short.visible(10).1, 0);
     }
 }

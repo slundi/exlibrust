@@ -54,6 +54,11 @@ pub const TEMPLATE: &str = r##"# exlibrust configuration. Every key is optional;
 # "\" makes the next character literal. Copies are renamed when their metadata
 # changes; changing the pattern does not move existing copies.
 # pattern = "<author>/[<saga>/][<number> - ]<title>[ (<year>)]"
+# Mouse on the library screen and in its dialogs: a click selects a book or a
+# row, focuses a field or presses a key shown in the hints, a double click
+# opens (reads, applies), the wheel scrolls. Hold Shift to select text with the
+# mouse meanwhile. The EPUB reader has its own setting ([reader] mouse).
+# mouse = true
 
 [import]
 # Also skip books with the same ISBN, or the same title and first author.
@@ -142,6 +147,8 @@ pub struct Config {
     pub library_sync: bool,
     /// How book files are named (`[library] pattern`).
     pub library_pattern: Pattern,
+    /// Mouse on the library screen and its dialogs (`[library] mouse`).
+    pub library_mouse: bool,
     /// Import settings (includes the [`Limits`](crate::Limits)).
     pub import: ImportOptions,
     /// Reader settings.
@@ -171,6 +178,7 @@ impl Config {
             library_mode: LibraryMode::default(),
             library_sync: true,
             library_pattern: Pattern::default(),
+            library_mouse: true,
             import: ImportOptions::default(),
             reader: ReaderOptions::default(),
             online: HttpOptions::default(),
@@ -277,7 +285,7 @@ impl Config {
             reader.only_keys(
                 library,
                 "library.",
-                &["path", "mode", "sync_on_start", "pattern"],
+                &["path", "mode", "sync_on_start", "pattern", "mouse"],
             )?;
             if let Some((path, _)) = reader.string(library, "path")? {
                 config.library_path = expand_home(path);
@@ -292,6 +300,9 @@ impl Config {
             }
             if let Some(sync) = reader.boolean(library, "sync_on_start")? {
                 config.library_sync = sync;
+            }
+            if let Some(mouse) = reader.boolean(library, "mouse")? {
+                config.library_mouse = mouse;
             }
             if let Some((pattern, span)) = reader.string(library, "pattern")? {
                 config.library_pattern = Pattern::parse(pattern).map_err(|error| {

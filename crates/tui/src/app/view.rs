@@ -1,31 +1,43 @@
-//! Rendering of the application state: title, book table, detail pane with
-//! cover, status and help lines, popups.
+//! Rendering of the application state: title, book table, status and help
+//! lines, popups (the detail pane is in `detail_view`).
 
 use exlibrust_core::{
-    Book, BookFormat, BookSummary, FieldSet, ImportStage, LibraryMode, MediaKind, SortKey,
+    BookFormat, BookSummary, FieldSet, ImportStage, LibraryMode, MediaKind, SortKey,
 };
 use ratatui::{
     Frame,
-    layout::{Constraint, Flex, Layout, Position, Rect},
+    layout::{Constraint, Flex, Layout, Margin, Position, Rect},
     style::Stylize,
-    text::{Line, Span, Text},
-    widgets::{Block, Paragraph, Row, Table, TableState, Wrap},
+    text::{Line, Span},
+    widgets::{Block, Paragraph, Row, Table, TableState},
 };
-use ratatui_image::{Resize, StatefulImage};
 
-use super::{App, Mode, display_title, plural, synopsis::synopsis_lines};
+use super::{App, Mode, display_title, plural};
 use crate::{
     input::Input,
     keymap::{self, LibraryAction},
+    mouse::Target,
     theme::{Themed, theme},
 };
 
 /// Minimum width for the detail pane to appear next to the table.
 const DETAIL_MIN_WIDTH: u16 = 80;
-/// Tallest cover, in rows.
-const COVER_MAX_HEIGHT: u16 = 18;
-/// Width of the labels in the detail pane.
-const LABEL_WIDTH: usize = 10;
+/// Columns of the book table: title, author, series, format, language.
+const COLUMNS: [Constraint; 5] = [
+    Constraint::Fill(4),
+    Constraint::Fill(3),
+    Constraint::Fill(3),
+    Constraint::Length(4),
+    Constraint::Length(4),
+];
+/// Sort key of each column of [`COLUMNS`], for clicks on the headings.
+const SORTED_COLUMNS: [Option<SortKey>; 5] = [
+    Some(SortKey::Title),
+    Some(SortKey::Author),
+    Some(SortKey::Series),
+    None,
+    None,
+];
 
 /// Status-line hints of the library screen.
 const BROWSE_HINTS: &[(LibraryAction, &str)] = &[
@@ -95,6 +107,7 @@ pub(crate) const FIELD_NAMES: [(FieldSet, &str); 9] = [
 impl App {
     /// Renders the current state.
     pub fn view(&self, frame: &mut Frame) {
+        self.hits.clear();
         if let Mode::Reader(reader) = &self.mode {
             reader.render(frame);
             return;
@@ -118,7 +131,9 @@ impl App {
             self.render_table(frame, block, main);
         }
         self.render_status(frame, status);
-        frame.render_widget(Paragraph::new(key_hints(&self.mode_keys())), help);
+        let keys = self.mode_keys();
+        frame.render_widget(Paragraph::new(key_hints(&keys)), help);
+        self.hits.hints(help, &keys);
         self.render_popup(frame, main);
     }
 
@@ -168,20 +183,11 @@ impl App {
             .books
             .iter()
             .map(|book| book_row(book, self.marked.contains(&book.id)));
-        let table = Table::new(
-            rows,
-            [
-                Constraint::Fill(4),
-                Constraint::Fill(3),
-                Constraint::Fill(3),
-                Constraint::Length(4),
-                Constraint::Length(4),
-            ],
-        )
-        .header(header)
-        .block(block)
-        .row_highlight_style(theme().selection)
-        .highlight_symbol("▌");
+        let table = Table::new(rows, COLUMNS)
+            .header(header)
+            .block(block)
+            .row_highlight_style(theme().selection)
+            .highlight_symbol("▌");
         let mut state = TableState::new()
             .with_offset(self.offset.get())
             .with_selected(self.selected);
@@ -189,63 +195,44 @@ impl App {
         self.offset.set(state.offset());
         // Borders and header.
         self.page.set(usize::from(area.height.saturating_sub(3)));
+        self.table_targets(area.inner(Margin::new(1, 1)), state.offset());
 
         if self.books.is_empty() {
-            let inner = area.inner(ratatui::layout::Margin::new(1, 2));
+            let inner = area.inner(Margin::new(1, 2));
             let message = Paragraph::new("No book matches the search.".muted()).centered();
             frame.render_widget(message, inner);
         }
     }
 
-    fn render_detail(&self, frame: &mut Frame, area: Rect) {
-        let block = Block::bordered().title(" Details ".bold());
-        let inner = block.inner(area);
-        frame.render_widget(block, area);
-        let Some(book) = &self.detail else {
-            if self.selected.is_some() {
-                frame.render_widget(Paragraph::new("Loading…".muted()), inner);
-            }
-            return;
-        };
-        let cover_height = if book.has_cover {
-            (inner.height / 2).min(COVER_MAX_HEIGHT)
-        } else {
-            1
-        };
-        let [cover_area, _, info_area] = Layout::vertical([
-            Constraint::Length(cover_height),
-            Constraint::Length(1),
-            Constraint::Fill(1),
-        ])
-        .areas(inner);
-        self.render_cover(frame, book, cover_area);
-        let info = Paragraph::new(detail_text(book)).wrap(Wrap { trim: false });
-        frame.render_widget(info, info_area);
-    }
-
-    fn render_cover(&self, frame: &mut Frame, book: &Book, area: Rect) {
-        // Only `view` borrows the cover, so this cannot fail in practice.
-        let Ok(mut cover) = self.cover.try_borrow_mut() else {
-            return;
-        };
-        match cover.as_mut() {
-            Some(cover) if cover.id == book.id => {
-                let resize = Resize::Fit(None);
-                let area = match cover.protocol.size_for(resize.clone(), area.as_size()) {
-                    Some(size) => {
-                        let [centred] = Layout::horizontal([Constraint::Length(size.width)])
-                            .flex(Flex::Center)
-                            .areas(area);
-                        centred
+    /// Clicks on the table drawn in `inner` (inside its border) from book
+    /// `offset`: a heading sorts by its column, a row selects its book.
+    fn table_targets(&self, inner: Rect, offset: usize) {
+        // As the table lays out its columns: the highlight symbol's column
+        // first while a book is selected, one cell between columns.
+        let symbol = u16::from(self.selected.is_some());
+        let columns = Layout::horizontal(COLUMNS).spacing(1).split(Rect {
+            x: inner.x.saturating_add(symbol),
+            width: inner.width.saturating_sub(symbol),
+            ..inner
+        });
+        for (column, key) in columns.iter().zip(SORTED_COLUMNS) {
+            if let Some(key) = key {
+                self.hits.add(
+                    Rect {
+                        height: 1,
+                        ..*column
                     }
-                    None => area,
-                };
-                let image = StatefulImage::default().resize(resize);
-                frame.render_stateful_widget(image, area, &mut cover.protocol);
+                    .intersection(inner),
+                    Target::Sort(key),
+                );
             }
-            _ if book.has_cover => {}
-            _ => frame.render_widget(Paragraph::new("No cover".muted()).centered(), area),
         }
+        let body = Rect {
+            y: inner.y.saturating_add(1),
+            height: inner.height.saturating_sub(1),
+            ..inner
+        };
+        self.hits.rows(body, offset, self.books.len(), Target::Book);
     }
 
     fn render_status(&self, frame: &mut Frame, area: Rect) {
@@ -259,7 +246,8 @@ impl App {
             Layout::horizontal([Constraint::Fill(1), Constraint::Length(width)]).areas(area);
         frame.render_widget(Paragraph::new(count.muted()), right);
         if let Mode::Search(input) = &self.mode {
-            render_input(frame, "/", input, left);
+            let text = render_input(frame, "/", input, left);
+            self.hits.add(text, Target::Input);
             return;
         }
         let mut spans = Vec::new();
@@ -380,86 +368,27 @@ fn book_row(book: &BookSummary, marked: bool) -> Row<'_> {
     ])
 }
 
-fn detail_text(book: &Book) -> Text<'static> {
-    let metadata = &book.metadata;
-    let mut lines = vec![Line::from(
-        metadata
-            .title
-            .clone()
-            .unwrap_or_else(|| "Untitled".to_owned())
-            .bold(),
-    )];
-    if !metadata.authors.is_empty() {
-        lines.push(Line::from(
-            format!("by {}", metadata.authors.join(", ")).italic(),
-        ));
-    }
-    lines.push(Line::default());
-    let mut field = |label: &str, value: String| {
-        if !value.is_empty() {
-            lines.push(Line::from(vec![
-                format!("{label:<LABEL_WIDTH$}").muted(),
-                value.into(),
-            ]));
-        }
-    };
-    let series = match (&metadata.series, metadata.series_index) {
-        (Some(series), Some(index)) => format!("{series} #{index}"),
-        (Some(series), None) => series.clone(),
-        (None, _) => String::new(),
-    };
-    field("Series", series);
-    field("Kind", media_kind_name(book.media_kind).to_owned());
-    field("Language", metadata.language.clone().unwrap_or_default());
-    field("Publisher", metadata.publisher.clone().unwrap_or_default());
-    field(
-        "Year",
-        metadata
-            .year
-            .map(|year| year.to_string())
-            .unwrap_or_default(),
-    );
-    field(
-        "ISBN",
-        metadata
-            .isbn
-            .as_ref()
-            .map(|isbn| isbn.as_isbn13().to_owned())
-            .unwrap_or_default(),
-    );
-    field("Tags", metadata.tags.join(", "));
-    let locked: Vec<&str> = FIELD_NAMES
-        .iter()
-        .filter(|(set, _)| book.locked.contains(*set))
-        .map(|(_, name)| *name)
-        .collect();
-    field("Locked", locked.join(", "));
-    for file in &book.files {
-        let mut spans = vec![
-            format!("{:<LABEL_WIDTH$}", file.format.extension()).muted(),
-            format!("{} ({})", file.path.display(), human_size(file.size)).into(),
-        ];
-        if file.missing {
-            spans.push(" missing".error().bold());
-        }
-        lines.push(Line::from(spans));
-    }
-    if let Some(synopsis) = &metadata.synopsis {
-        let synopsis = synopsis_lines(synopsis);
-        if !synopsis.is_empty() {
-            lines.push(Line::default());
-            lines.extend(synopsis);
-        }
-    }
-    Text::from(lines)
-}
-
-pub(crate) fn render_input(frame: &mut Frame, prompt: &'static str, input: &Input, area: Rect) {
+/// Draws `prompt` and the visible part of `input` on the first line of `area`
+/// and places the cursor; returns the area of the text (for clicks, which
+/// [`Input::click`] places with the same width).
+pub(crate) fn render_input(
+    frame: &mut Frame,
+    prompt: &'static str,
+    input: &Input,
+    area: Rect,
+) -> Rect {
     let prompt_width = u16::try_from(prompt.chars().count()).unwrap_or(0);
-    let (text, column) = input.visible(area.width.saturating_sub(prompt_width + 1));
+    let width = area.width.saturating_sub(prompt_width + 1);
+    let (text, column) = input.visible(width);
     let line = Line::from(vec![prompt.bold().accent(), text.into()]);
     frame.render_widget(Paragraph::new(line), area);
     frame.set_cursor_position(Position::new(area.x + prompt_width + column, area.y));
+    Rect::new(
+        area.x.saturating_add(prompt_width),
+        area.y,
+        width.min(area.width),
+        area.height.min(1),
+    )
 }
 
 pub(crate) fn key_hints<K: AsRef<str>>(keys: &[(K, &str)]) -> Line<'static> {

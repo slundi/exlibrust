@@ -16,11 +16,14 @@ use super::{
     App,
     fetch::{COVER, CoverState, FetchPanel},
     plural,
-    popup::{open_popup, popup},
+    popup::{line, open_popup, popup},
     synopsis::synopsis_lines,
     view::key_hints,
 };
-use crate::theme::{Themed, theme};
+use crate::{
+    mouse::{Hits, Target},
+    theme::{Themed, theme},
+};
 
 /// Keys of the picker.
 pub(super) const FETCH_KEYS: &[(&str, &str)] = &[
@@ -47,7 +50,7 @@ pub(crate) fn provider_name(provider: &str) -> &str {
 }
 
 impl App {
-    pub(super) fn render_fetch(frame: &mut Frame, area: Rect, panel: &FetchPanel) {
+    pub(super) fn render_fetch(frame: &mut Frame, area: Rect, panel: &FetchPanel, hits: &Hits) {
         let rect = popup(
             area,
             area.width.saturating_sub(2),
@@ -89,11 +92,11 @@ impl App {
         }
         let [list, detail] =
             Layout::horizontal([Constraint::Fill(2), Constraint::Fill(3)]).areas(body);
-        render_list(frame, list, &found.ranked, panel.selected, found.certain);
+        render_list(frame, list, panel, hits);
         render_detail(frame, detail, panel);
     }
 
-    pub(super) fn render_fetch_many(frame: &mut Frame, area: Rect, count: usize) {
+    pub(super) fn render_fetch_many(frame: &mut Frame, area: Rect, count: usize, hits: &Hits) {
         let width = area.width.saturating_sub(4).min(80);
         let inner = open_popup(frame, popup(area, width, 6), " Fetch metadata ");
         let text = vec![
@@ -107,6 +110,7 @@ impl App {
             Line::from("Locked fields are kept; the others may be replaced.".muted()),
             key_hints(FETCH_MANY_KEYS),
         ];
+        hits.hints(line(inner, text.len() - 1), FETCH_MANY_KEYS);
         frame.render_widget(Paragraph::new(text), inner);
     }
 }
@@ -129,13 +133,17 @@ fn query_line(query: Option<&SearchQuery>) -> Line<'static> {
 }
 
 /// The candidates, best first, the highlighted one kept in view.
-fn render_list(frame: &mut Frame, area: Rect, ranked: &[Scored], selected: usize, certain: bool) {
+fn render_list(frame: &mut Frame, area: Rect, panel: &FetchPanel, hits: &Hits) {
+    let ranked = panel.ranked();
+    let selected = panel.selected;
+    let certain = panel.found.as_ref().is_some_and(|found| found.certain);
     let block = Block::bordered()
         .title(format!(" {} {} ", ranked.len(), plural(ranked.len(), "candidate")).bold());
     let inner = block.inner(area);
     frame.render_widget(block, area);
     let rows = usize::from(inner.height.max(1));
     let first = selected.saturating_sub(rows - 1);
+    hits.rows(inner, first, ranked.len(), Target::Row);
     let lines: Vec<Line<'_>> = ranked
         .iter()
         .enumerate()

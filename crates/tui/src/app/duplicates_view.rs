@@ -18,10 +18,13 @@ use super::{
     App,
     duplicates::{DuplicatePanel, Entry},
     plural,
-    popup::{open_popup, popup, tail},
+    popup::{line, lines_from, open_popup, popup, tail},
     view::{FIELD_NAMES, human_size, key_hints},
 };
-use crate::theme::{Themed, theme};
+use crate::{
+    mouse::{Hits, Target},
+    theme::{Themed, theme},
+};
 
 /// Keys of the merge confirmation.
 pub(super) const MERGE_KEYS: &[(&str, &str)] = &[
@@ -43,7 +46,12 @@ pub(super) const DUPLICATE_KEYS: &[(&str, &str)] = &[
 ];
 
 impl App {
-    pub(super) fn render_duplicates(frame: &mut Frame, area: Rect, panel: &DuplicatePanel) {
+    pub(super) fn render_duplicates(
+        frame: &mut Frame,
+        area: Rect,
+        panel: &DuplicatePanel,
+        hits: &Hits,
+    ) {
         let rect = popup(
             area,
             area.width.saturating_sub(2),
@@ -70,17 +78,17 @@ impl App {
         }
         let [list, detail] =
             Layout::horizontal([Constraint::Fill(2), Constraint::Fill(3)]).areas(inner);
-        render_groups(frame, list, entries, panel.selected);
+        render_groups(frame, list, entries, panel.selected, hits);
         if let Some(entry) = panel.current() {
-            render_copies(frame, detail, entry, &panel.root);
+            render_copies(frame, detail, entry, &panel.root, hits);
         }
         if let Some(plan) = &panel.confirm {
-            render_confirm(frame, inner, plan);
+            render_confirm(frame, inner, plan, hits);
         }
     }
 }
 
-fn render_groups(frame: &mut Frame, area: Rect, entries: &[Entry], selected: usize) {
+fn render_groups(frame: &mut Frame, area: Rect, entries: &[Entry], selected: usize, hits: &Hits) {
     let block = Block::bordered()
         .title(format!(" {} {} ", entries.len(), plural(entries.len(), "group")).bold());
     let inner = block.inner(area);
@@ -88,6 +96,7 @@ fn render_groups(frame: &mut Frame, area: Rect, entries: &[Entry], selected: usi
     let rows = usize::from(inner.height.max(1));
     let first = selected.saturating_sub(rows - 1);
     let width = usize::from(inner.width);
+    hits.rows(inner, first, entries.len(), Target::Row);
     let lines: Vec<Line<'_>> = entries
         .iter()
         .enumerate()
@@ -120,7 +129,7 @@ fn render_groups(frame: &mut Frame, area: Rect, entries: &[Entry], selected: usi
     frame.render_widget(Paragraph::new(lines), inner);
 }
 
-fn render_copies(frame: &mut Frame, area: Rect, entry: &Entry, root: &str) {
+fn render_copies(frame: &mut Frame, area: Rect, entry: &Entry, root: &str, hits: &Hits) {
     let block = Block::bordered().title(format!(" {} ", confidence_name(&entry.group)).bold());
     let inner = block.inner(area);
     frame.render_widget(block, area);
@@ -151,6 +160,20 @@ fn render_copies(frame: &mut Frame, area: Rect, entry: &Entry, root: &str) {
             > height
     {
         first += 1;
+    }
+    // Each copy takes several lines: a click on any of them is on the copy.
+    let mut top = 0;
+    for (index, block) in blocks.iter().enumerate().skip(first) {
+        let size = u16::try_from(block.len()).unwrap_or(u16::MAX);
+        let rows = lines_from(inner, top);
+        hits.add(
+            Rect {
+                height: size.min(rows.height),
+                ..rows
+            },
+            Target::Item(index),
+        );
+        top += block.len();
     }
     let lines: Vec<Line<'static>> = blocks.into_iter().skip(first).flatten().collect();
     frame.render_widget(Paragraph::new(lines), inner);
@@ -229,7 +252,7 @@ fn copy_lines(
     lines
 }
 
-fn render_confirm(frame: &mut Frame, area: Rect, plan: &MergePlan) {
+fn render_confirm(frame: &mut Frame, area: Rect, plan: &MergePlan, hits: &Hits) {
     let mut lines = vec![Line::from(format!(
         "Merge {} {} into “{}”?",
         plan.removed.len(),
@@ -281,6 +304,11 @@ fn render_confirm(frame: &mut Frame, area: Rect, plan: &MergePlan) {
         " Merge ",
     );
     frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
+    // The key hints end the popup.
+    hits.hints(
+        line(inner, usize::from(inner.height.saturating_sub(1))),
+        MERGE_KEYS,
+    );
 }
 
 /// What a quality reason means, in a few words.

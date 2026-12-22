@@ -209,3 +209,34 @@ fn test_help_lines_and_hints() {
     );
     assert_eq!(hints, [("q".to_owned(), "close"), ("?".to_owned(), "help")]);
 }
+
+fn labels_round_trip<A: Action>() {
+    let bindings = Bindings::<A>::default();
+    for (chord, action) in &bindings.entries {
+        let text = label(*chord);
+        let event = key_of_label(&text).unwrap_or_else(|| panic!("{} {text}", action.name()));
+        assert_eq!(super::chord(event), Some(*chord), "{text}");
+    }
+}
+
+#[test]
+fn test_key_of_label_reverses_every_default_label() {
+    labels_round_trip::<LibraryAction>();
+    labels_round_trip::<EpubAction>();
+    labels_round_trip::<ComicAction>();
+    for text in ["^r", "M-x", "S-↓", "S-Tab", "F5", "^", "⌫", "Ins", "Home"] {
+        let event = key_of_label(text).unwrap_or_else(|| panic!("{text}"));
+        assert_eq!(label(super::chord(event).unwrap()), text);
+    }
+}
+
+#[test]
+fn test_key_of_label_refuses_several_keys() {
+    for text in ["j k", "Tab ↑↓", "↑↓", "any key", "", " ", "Fx"] {
+        assert_eq!(key_of_label(text), None, "{text}");
+    }
+    assert_eq!(
+        key_of_label("^d"),
+        Some(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::CONTROL))
+    );
+}

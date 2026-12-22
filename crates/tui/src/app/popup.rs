@@ -17,6 +17,7 @@ use super::{
 };
 use crate::{
     keymap::{LIBRARY_HELP, help_lines},
+    mouse::Target,
     theme::Themed,
 };
 
@@ -26,6 +27,7 @@ const MAX_CANDIDATES: usize = 8;
 impl App {
     /// Draws the popup of the current mode, if any, centred in `area`.
     pub(super) fn render_popup(&self, frame: &mut Frame, area: Rect) {
+        let hits = &self.hits;
         let width = area.width.saturating_sub(4);
         match &self.mode {
             Mode::Browse | Mode::Search(_) | Mode::Reader(_) => {}
@@ -43,7 +45,8 @@ impl App {
                     Constraint::Fill(1),
                 ])
                 .areas(inner);
-                render_input(frame, "> ", input, line);
+                let text = render_input(frame, "> ", input, line);
+                hits.add(text, Target::Input);
                 if managed {
                     let destination = if self.import_in_place {
                         "left where they are"
@@ -64,16 +67,29 @@ impl App {
                     ));
                 }
                 frame.render_widget(Paragraph::new(lines), list);
+                hits.rows(list, 0, shown, Target::Row);
             }
-            Mode::Send(dialog) => Self::render_send(frame, area, dialog),
-            Mode::Devices(panel) => Self::render_devices(frame, area, panel),
-            Mode::Edit(form) => form.render(frame, popup(area, width.min(80), form.height())),
-            Mode::BulkEdit(form) => form.render(frame, popup(area, width.min(90), form.height())),
-            Mode::ConfirmWriteMany { ids } => Self::render_write_many(frame, area, ids.len()),
-            Mode::Rename(dialog) => Self::render_rename(frame, area, dialog),
-            Mode::Duplicates(panel) => Self::render_duplicates(frame, area, panel),
-            Mode::Fetch(panel) => Self::render_fetch(frame, area, panel),
-            Mode::ConfirmFetchMany { ids } => Self::render_fetch_many(frame, area, ids.len()),
+            Mode::Send(dialog) => Self::render_send(frame, area, dialog, hits),
+            Mode::Devices(panel) => Self::render_devices(frame, area, panel, hits),
+            Mode::Edit(form) => {
+                let rect = popup(area, width.min(80), form.height());
+                form.render(frame, rect);
+                form.targets(rect, hits);
+            }
+            Mode::BulkEdit(form) => {
+                let rect = popup(area, width.min(90), form.height());
+                form.render(frame, rect);
+                form.targets(rect, hits);
+            }
+            Mode::ConfirmWriteMany { ids } => {
+                Self::render_write_many(frame, area, ids.len(), hits);
+            }
+            Mode::Rename(dialog) => Self::render_rename(frame, area, dialog, hits),
+            Mode::Duplicates(panel) => Self::render_duplicates(frame, area, panel, hits),
+            Mode::Fetch(panel) => Self::render_fetch(frame, area, panel, hits),
+            Mode::ConfirmFetchMany { ids } => {
+                Self::render_fetch_many(frame, area, ids.len(), hits);
+            }
             Mode::ConfirmRemove { title, .. } => {
                 let inner = open_popup(frame, popup(area, width.min(64), 4), " Remove ");
                 let text = vec![
@@ -81,6 +97,7 @@ impl App {
                     key_hints(CONFIRM_KEYS),
                 ];
                 frame.render_widget(Paragraph::new(text), inner);
+                hits.hints(line(inner, 1), CONFIRM_KEYS);
             }
             Mode::ConfirmWrite {
                 title,
@@ -103,6 +120,7 @@ impl App {
                         "This changes your original file (it is outside the library).".warning(),
                     ));
                 }
+                hits.hints(line(inner, text.len()), WRITE_KEYS);
                 text.push(key_hints(WRITE_KEYS));
                 frame.render_widget(Paragraph::new(text), inner);
             }
@@ -113,6 +131,27 @@ impl App {
                 frame.render_widget(Paragraph::new(help_text(&keys)), inner);
             }
         }
+    }
+}
+
+/// Line `index` (from 0) of `area`, where a paragraph drawn there shows its
+/// line `index`: the area of a target on that line.
+pub(crate) fn line(area: Rect, index: usize) -> Rect {
+    Rect {
+        height: 1,
+        ..lines_from(area, index)
+    }
+    .intersection(area)
+}
+
+/// The part of `area` from its line `index` (from 0) down: where a list
+/// starting on that line of a paragraph is drawn.
+pub(crate) fn lines_from(area: Rect, index: usize) -> Rect {
+    let offset = u16::try_from(index).unwrap_or(u16::MAX).min(area.height);
+    Rect {
+        y: area.y + offset,
+        height: area.height - offset,
+        ..area
     }
 }
 

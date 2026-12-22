@@ -3,6 +3,7 @@
 //! (in [`view`]) renders the state.
 
 mod bulk;
+mod detail_view;
 mod devices;
 mod devices_view;
 mod duplicates;
@@ -10,7 +11,9 @@ pub(crate) mod duplicates_view;
 mod fetch;
 pub(crate) mod fetch_view;
 mod keys;
+mod mouse;
 pub(crate) mod popup;
+mod rename;
 mod send_images;
 mod sync;
 mod synopsis;
@@ -36,6 +39,7 @@ use crate::{
     form::EditForm,
     input::Input,
     keymap::Keymap,
+    mouse::{Clicks, Hits},
     reader::{Outcome, Reader},
     worker::{Message, Request, Response, ScanStage},
 };
@@ -90,6 +94,12 @@ pub struct App {
     reader_options: ReaderOptions,
     /// Key bindings from the configuration, shared with the readers.
     keymap: Arc<Keymap>,
+    /// The terminal reports the mouse outside the reader (`[library] mouse`).
+    mouse: bool,
+    /// What the last render drew where, for clicks.
+    hits: Hits,
+    /// The last click, to tell double clicks.
+    clicks: Clicks,
 }
 
 /// What has the keyboard.
@@ -122,7 +132,7 @@ enum Mode {
     /// Confirmation before writing the metadata into many files.
     ConfirmWriteMany { ids: Vec<BookId> },
     /// Rename preview.
-    Rename(Box<bulk::RenameDialog>),
+    Rename(Box<rename::RenameDialog>),
     /// Groups of duplicates.
     Duplicates(Box<duplicates::DuplicatePanel>),
     /// Candidates of the online providers for one book.
@@ -183,6 +193,11 @@ impl App {
         self.reader_options = options;
     }
 
+    /// Turns the mouse on or off outside the reader (`[library] mouse`).
+    pub fn set_mouse(&mut self, on: bool) {
+        self.mouse = on;
+    }
+
     /// Sets the key bindings (from the configuration).
     pub fn set_keymap(&mut self, keymap: Keymap) {
         self.keymap = Arc::new(keymap);
@@ -201,12 +216,14 @@ impl App {
         self.should_quit
     }
 
-    /// `true` while the terminal should report the mouse: an EPUB is open
-    /// and `[reader] mouse` is on. Elsewhere the terminal keeps its own text
-    /// selection.
+    /// `true` while the terminal should report the mouse: in the library
+    /// with `[library] mouse` on, in the EPUB reader with `[reader] mouse`
+    /// on. Otherwise the terminal keeps its own text selection.
     pub fn wants_mouse(&self) -> bool {
-        self.reader_options.mouse
-            && matches!(&self.mode, Mode::Reader(reader) if reader.wants_mouse())
+        match &self.mode {
+            Mode::Reader(reader) => self.reader_options.mouse && reader.wants_mouse(),
+            _ => self.mouse,
+        }
     }
 
     /// Takes the requests queued for the worker.
@@ -225,6 +242,8 @@ impl App {
                 if let Mode::Reader(reader) = &mut self.mode {
                     reader.on_mouse(mouse);
                     self.requests.extend(reader.take_requests());
+                } else {
+                    self.on_mouse(mouse);
                 }
             }
             Message::Terminal(_) => {}
@@ -611,6 +630,8 @@ mod fetch_cover_tests;
 mod fetch_tests;
 #[cfg(test)]
 mod keymap_tests;
+#[cfg(test)]
+mod mouse_tests;
 #[cfg(test)]
 mod reader_tests;
 #[cfg(test)]

@@ -241,5 +241,59 @@ pub fn label(chord: KeyChord) -> String {
     text
 }
 
+/// The key event of a single key shown by [`label`] (`y`, `^r`, `Enter`,
+/// `S-Tab`), so a clicked hint presses it; `None` for anything else, such
+/// as hints naming several keys (`j k`).
+pub fn key_of_label(text: &str) -> Option<KeyEvent> {
+    let mut modifiers = KeyModifiers::NONE;
+    let mut rest = text;
+    if let Some(stripped) = rest.strip_prefix('^').filter(|tail| !tail.is_empty()) {
+        modifiers |= KeyModifiers::CONTROL;
+        rest = stripped;
+    }
+    if let Some(stripped) = rest.strip_prefix("M-").filter(|tail| !tail.is_empty()) {
+        modifiers |= KeyModifiers::ALT;
+        rest = stripped;
+    }
+    if rest == "S-Tab" {
+        return Some(KeyEvent::new(
+            KeyCode::BackTab,
+            modifiers | KeyModifiers::SHIFT,
+        ));
+    }
+    if let Some(stripped) = rest.strip_prefix("S-").filter(|tail| !tail.is_empty()) {
+        modifiers |= KeyModifiers::SHIFT;
+        rest = stripped;
+    }
+    let code = match rest {
+        "Space" => KeyCode::Char(' '),
+        "Enter" => KeyCode::Enter,
+        "Esc" => KeyCode::Esc,
+        "Tab" => KeyCode::Tab,
+        "⌫" => KeyCode::Backspace,
+        "Del" => KeyCode::Delete,
+        "Ins" => KeyCode::Insert,
+        "↑" => KeyCode::Up,
+        "↓" => KeyCode::Down,
+        "←" => KeyCode::Left,
+        "→" => KeyCode::Right,
+        "Home" => KeyCode::Home,
+        "End" => KeyCode::End,
+        "PgUp" => KeyCode::PageUp,
+        "PgDn" => KeyCode::PageDown,
+        _ => {
+            let mut characters = rest.chars();
+            match (characters.next(), characters.next()) {
+                (Some(character), None) if !character.is_whitespace() => KeyCode::Char(character),
+                _ => match rest.strip_prefix('F').map(str::parse::<u8>) {
+                    Some(Ok(number)) => KeyCode::F(number),
+                    _ => return None,
+                },
+            }
+        }
+    };
+    Some(KeyEvent::new(code, modifiers))
+}
+
 #[cfg(test)]
 mod tests;

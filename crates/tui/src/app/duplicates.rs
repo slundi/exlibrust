@@ -104,6 +104,32 @@ impl App {
         self.mode = Mode::Duplicates(Box::new(panel));
     }
 
+    /// A click on group `index` shows its copies (not while a merge waits
+    /// for confirmation).
+    pub(super) fn on_group_click(&mut self, index: usize) {
+        if let Mode::Duplicates(panel) = &mut self.mode
+            && panel.confirm.is_none()
+            && index < panel.entries.as_ref().map_or(0, Vec::len)
+        {
+            panel.selected = index;
+        }
+    }
+
+    /// A click on copy `index` of the shown group puts the cursor on it; a
+    /// double click keeps it, as Space.
+    pub(super) fn on_copy_click(&mut self, index: usize, double: bool) {
+        if let Mode::Duplicates(panel) = &mut self.mode
+            && panel.confirm.is_none()
+            && let Some(entry) = panel.current_mut()
+            && index < entry.group.copies.len()
+        {
+            entry.cursor = index;
+            if double {
+                entry.keep = index;
+            }
+        }
+    }
+
     fn start_scan(&mut self) {
         if self.scan.is_none() {
             self.scan = Some((ScanStage::Signatures, 0, 0));

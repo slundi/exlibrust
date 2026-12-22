@@ -28,9 +28,7 @@ pub fn complete(input: &str) -> Completion {
             candidates: Vec::new(),
         };
     }
-    let split = input
-        .rfind(['/', std::path::MAIN_SEPARATOR])
-        .map_or(0, |index| index + 1);
+    let split = component_start(input);
     let (folder_text, prefix) = input.split_at(split);
     let folder = if folder_text.is_empty() {
         PathBuf::from(".")
@@ -68,6 +66,19 @@ pub fn complete(input: &str) -> Completion {
             candidates: matches,
         },
     }
+}
+
+/// `input` with its last component replaced by `name`, one of the
+/// [`Completion::candidates`] (a click on it).
+pub fn choose(input: &str, name: &str) -> String {
+    format!("{}{name}", &input[..component_start(input)])
+}
+
+/// Byte offset where the last component of `input` starts.
+fn component_start(input: &str) -> usize {
+    input
+        .rfind(['/', std::path::MAIN_SEPARATOR])
+        .map_or(0, |index| index + 1)
 }
 
 /// Longest prefix (in characters) shared by every name.
@@ -179,5 +190,13 @@ mod tests {
         assert_eq!(common_prefix(&names), "ét");
         assert_eq!(common_prefix(&["abc".to_owned(), "ab".to_owned()]), "ab");
         assert_eq!(common_prefix(&[]), "");
+    }
+
+    #[test]
+    fn test_choose_replaces_the_last_component() {
+        assert_eq!(choose("~/Books/du", "dune.epub"), "~/Books/dune.epub");
+        assert_eq!(choose("~/Books/", "Comics/"), "~/Books/Comics/");
+        assert_eq!(choose("du", "dune/"), "dune/");
+        assert_eq!(choose("", "a.cbz"), "a.cbz");
     }
 }

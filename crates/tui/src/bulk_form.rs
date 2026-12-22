@@ -5,15 +5,17 @@ use exlibrust_core::{Book, BookId, BulkEdit, library::Edit};
 use ratatui::{
     Frame,
     crossterm::event::{KeyCode, KeyEvent, KeyModifiers},
-    layout::{Constraint, Layout, Position, Rect},
+    layout::{Position, Rect},
     style::Stylize,
     text::{Line, Span},
     widgets::{Block, Clear, Paragraph},
 };
 
 use crate::{
+    fields,
     form::{LABEL_WIDTH, LIST_SEPARATOR, parse_number, parse_year},
     input::Input,
+    mouse::Hits,
     theme::Themed,
 };
 
@@ -204,6 +206,18 @@ impl BulkForm {
         }
     }
 
+    /// A click on the row of `field`, drawn `width` columns wide, at
+    /// `column`: focuses the field and, on its text, moves the cursor there.
+    pub fn click(&mut self, field: usize, width: u16, column: u16) {
+        fields::click(&mut self.inputs, &mut self.focus, field, width, column);
+    }
+
+    /// Records the rows of the fields of the form drawn in `area`: a click
+    /// on one focuses it ([`click`](Self::click)).
+    pub fn targets(&self, area: Rect, hits: &Hits) {
+        fields::targets(area, self.inputs.len(), hits);
+    }
+
     /// Renders the form as a popup in `area` and places the cursor.
     pub fn render(&self, frame: &mut Frame, area: Rect) {
         frame.render_widget(Clear, area);
@@ -212,9 +226,7 @@ impl BulkForm {
         let inner = block.inner(area);
         frame.render_widget(block, area);
 
-        let mut constraints = vec![Constraint::Length(1); self.inputs.len()];
-        constraints.extend([Constraint::Length(1), Constraint::Length(1)]);
-        let rows = Layout::vertical(constraints).split(inner);
+        let rows = fields::rows(area, self.inputs.len());
         let input_width = inner.width.saturating_sub(LABEL_WIDTH);
         for (field, (label, input)) in FIELDS.iter().zip(&self.inputs).enumerate() {
             let focused = field == self.focus;

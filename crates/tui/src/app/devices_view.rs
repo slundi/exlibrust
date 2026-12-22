@@ -4,6 +4,7 @@
 use exlibrust_core::{DeviceCopy, ImageChoice, device::SPACE_MARGIN};
 use ratatui::{
     Frame,
+    crossterm::event::{KeyCode, KeyEvent},
     layout::{Constraint, Layout, Rect},
     style::Stylize,
     text::{Line, Span},
@@ -13,13 +14,16 @@ use ratatui::{
 use super::{
     App,
     devices::{DevicePanel, Devices, SendDialog},
-    popup::{open_popup, popup},
+    popup::{line, lines_from, open_popup, popup},
     view::human_size,
 };
-use crate::theme::{Themed, theme};
+use crate::{
+    mouse::{Hits, Target},
+    theme::{Themed, theme},
+};
 
 impl App {
-    pub(super) fn render_send(frame: &mut Frame, area: Rect, dialog: &SendDialog) {
+    pub(super) fn render_send(frame: &mut Frame, area: Rect, dialog: &SendDialog, hits: &Hits) {
         if dialog.images.is_open() {
             dialog.images.render(
                 frame,
@@ -27,6 +31,7 @@ impl App {
                 &dialog.title,
                 &dialog.options.images,
                 estimate_line(dialog),
+                hits,
             );
             return;
         }
@@ -42,8 +47,15 @@ impl App {
             " Send to an e-reader ",
         );
         let mut lines = vec![Line::from(dialog.title.clone().bold()), Line::default()];
+        let readers = dialog.devices.list.as_ref().map_or(0, Vec::len);
+        hits.rows(lines_from(inner, lines.len()), 0, readers, Target::Row);
         lines.extend(device_lines(&dialog.devices));
         lines.push(Line::default());
+        // The option lines press their keys.
+        for (index, key) in ['o', 'x', 'i', 'f'].into_iter().enumerate() {
+            let target = Target::Key(KeyEvent::from(KeyCode::Char(key)));
+            hits.add(line(inner, lines.len() + index), target);
+        }
         let options = &dialog.options;
         lines.push(toggle(
             options.optimise,
@@ -62,7 +74,7 @@ impl App {
         frame.render_widget(Paragraph::new(lines), inner);
     }
 
-    pub(super) fn render_devices(frame: &mut Frame, area: Rect, panel: &DevicePanel) {
+    pub(super) fn render_devices(frame: &mut Frame, area: Rect, panel: &DevicePanel, hits: &Hits) {
         let rect = popup(
             area,
             area.width.saturating_sub(4).min(90),
@@ -103,6 +115,7 @@ impl App {
             Some(copies) => {
                 let rows = usize::from(list.height.max(1));
                 let first = panel.selected.saturating_sub(rows - 1);
+                hits.rows(list, first, copies.len(), Target::Row);
                 copies
                     .iter()
                     .enumerate()
@@ -116,7 +129,6 @@ impl App {
     }
 }
 
-/// The size estimate, or why the book cannot be sent.
 /// The size estimate and the free space, or why the book cannot be sent.
 fn estimate_line(dialog: &SendDialog) -> Line<'static> {
     match (&dialog.estimate, dialog.devices.current()) {

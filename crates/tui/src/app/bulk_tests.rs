@@ -32,7 +32,12 @@ fn marked() -> App {
     app
 }
 
-fn plan(ids: &[i64], renames: usize, referenced: usize, folder: Option<&str>) -> Response {
+pub(super) fn plan(
+    ids: &[i64],
+    renames: usize,
+    referenced: usize,
+    folder: Option<&str>,
+) -> Response {
     let root = folder.unwrap_or("/library");
     Response::RenamePlan(Box::new(RenamePlan {
         ids: ids.iter().map(|id| BookId(*id)).collect(),

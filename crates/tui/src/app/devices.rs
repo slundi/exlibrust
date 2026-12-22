@@ -8,8 +8,15 @@ use exlibrust_core::{
     SizeEstimate,
 };
 
-use super::{App, Mode, display_title, send_images::ImageList, view::human_size};
-use crate::worker::{Request, Response};
+use super::{
+    App, Mode, display_title,
+    send_images::{CHECKBOX_COLUMNS, ImageList},
+    view::human_size,
+};
+use crate::{
+    mouse::Click,
+    worker::{Request, Response},
+};
 
 /// Sizes and whether the device already has this version, or why the book
 /// cannot be sent there.
@@ -47,6 +54,16 @@ impl Devices {
         let current = isize::try_from(self.selected).unwrap_or(0);
         self.selected = usize::try_from((current + delta).rem_euclid(count)).unwrap_or(0);
         true
+    }
+
+    /// Chooses reader `index`; `true` if the choice changed.
+    fn select(&mut self, index: usize) -> bool {
+        let count = self.list.as_ref().map_or(0, Vec::len);
+        let changed = index < count && index != self.selected;
+        if changed {
+            self.selected = index;
+        }
+        changed
     }
 
     fn boxed(&self) -> Option<Box<Device>> {
@@ -188,6 +205,33 @@ impl App {
             self.requests.extend(estimate_request(&mut dialog));
         }
         self.mode = Mode::Send(dialog);
+    }
+
+    /// A click on row `index` of the send dialog: a reader (a double click
+    /// sends, as Enter), or an image of the checklist (on its checkbox, or
+    /// a double click, keeps or drops it).
+    pub(super) fn on_send_click(&mut self, index: usize, click: &Click) {
+        let Mode::Send(dialog) = &mut self.mode else {
+            return;
+        };
+        let dialog = &mut **dialog;
+        if dialog.images.is_open() {
+            let toggle = click.double || click.column < CHECKBOX_COLUMNS;
+            let outcome = dialog
+                .images
+                .click(index, toggle, &mut dialog.options.images, dialog.id);
+            self.requests.extend(outcome.requests);
+            if outcome.changed {
+                self.requests.extend(estimate_request(dialog));
+            }
+            return;
+        }
+        if dialog.devices.select(index) {
+            self.requests.extend(estimate_request(dialog));
+        }
+        if click.double && dialog.devices.selected == index {
+            self.on_key_event(super::KeyEvent::from(super::KeyCode::Enter));
+        }
     }
 
     pub(super) fn on_devices_key(&mut self, mut panel: Box<DevicePanel>, key: super::KeyEvent) {

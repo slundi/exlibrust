@@ -21,6 +21,7 @@ use super::{
     view::human_size,
 };
 use crate::{
+    mouse::{Hits, Target},
     theme::{Themed, theme},
     worker::{Picture, Request},
 };
@@ -63,6 +64,10 @@ enum Thumbnail {
     /// The image cannot be decoded.
     Failed,
 }
+
+/// Columns of the marker and the checkbox starting an image row: a click
+/// there keeps or drops the image.
+pub(super) const CHECKBOX_COLUMNS: u16 = 5;
 
 /// What a key did in the checklist.
 #[derive(Debug, Default)]
@@ -191,6 +196,28 @@ impl ImageList {
         outcome
     }
 
+    /// A click on image `index`: highlights it and, with `toggle`, keeps or
+    /// drops it (as Space).
+    pub(super) fn click(
+        &mut self,
+        index: usize,
+        toggle: bool,
+        choice: &mut ImageChoice,
+        id: BookId,
+    ) -> KeyOutcome {
+        if self.open.is_none() || index >= self.listed().len() {
+            return KeyOutcome::default();
+        }
+        self.open = Some(index);
+        // Null moves nothing: only the thumbnail of the new image is asked.
+        let key = if toggle {
+            KeyCode::Char(' ')
+        } else {
+            KeyCode::Null
+        };
+        self.on_key(KeyEvent::from(key), choice, id)
+    }
+
     /// The "choose images" line of the send dialog.
     pub(super) fn summary(&self, choice: &ImageChoice) -> Line<'static> {
         let text = match (&self.images, choice) {
@@ -217,6 +244,7 @@ impl ImageList {
         title: &str,
         choice: &ImageChoice,
         estimate: Line<'_>,
+        hits: &Hits,
     ) {
         let rect = popup(
             area,
@@ -265,6 +293,7 @@ impl ImageList {
         let selected = self.open.unwrap_or(0);
         let rows = usize::from(rows_area.height.max(1));
         let first = selected.saturating_sub(rows - 1);
+        hits.rows(rows_area, first, list.len(), Target::Row);
         let prefix = common_folder(list);
         let lines: Vec<Line<'_>> = list
             .iter()

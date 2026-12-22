@@ -341,7 +341,7 @@ fn book_image(name: &str, size: u64, cover: bool) -> BookImage {
 }
 
 /// Cover, then two plates, in `OEBPS/images/`.
-fn plates() -> Vec<BookImage> {
+pub(super) fn plates() -> Vec<BookImage> {
     vec![
         book_image("OEBPS/images/cover.png", 300 * 1024, true),
         book_image("OEBPS/images/plate1.png", 2 * 1024 * 1024, false),
@@ -349,7 +349,7 @@ fn plates() -> Vec<BookImage> {
     ]
 }
 
-fn thumbnail_request(app: &mut App) -> String {
+pub(super) fn thumbnail_request(app: &mut App) -> String {
     match app.take_requests().as_slice() {
         [
             Request::ImageThumbnail {

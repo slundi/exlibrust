@@ -15,7 +15,7 @@ fn status(app: &App) -> &str {
     &app.status.as_ref().unwrap().text
 }
 
-fn group(ids: &[i64], confidence: Confidence) -> DuplicateGroup {
+pub(super) fn group(ids: &[i64], confidence: Confidence) -> DuplicateGroup {
     DuplicateGroup {
         confidence,
         similarity: (confidence == Confidence::SameContent).then_some(0.87),
@@ -54,7 +54,7 @@ fn plan(keep: i64, removed: &[i64]) -> MergePlan {
 }
 
 /// The panel open on two groups: books 1 + 2 (same content), 3 + 4 (ISBN).
-fn panel() -> App {
+pub(super) fn panel() -> App {
     let mut app = loaded();
     press(&mut app, KeyCode::Char('D'));
     assert_eq!(app.take_requests(), [Request::FindDuplicates]);

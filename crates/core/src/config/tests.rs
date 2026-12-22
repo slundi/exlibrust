@@ -241,3 +241,13 @@ fn test_expand_home_handles_bare_tilde_and_other_paths() {
     assert_eq!(expand_home("~user/x"), PathBuf::from("~user/x"));
     assert_eq!(expand_home("relative"), PathBuf::from("relative"));
 }
+
+#[test]
+fn test_library_mouse_defaults_to_true_and_can_be_disabled() {
+    assert!(Config::new().unwrap().library_mouse);
+    let config = Config::parse("[library]\nmouse = false\n").unwrap();
+    assert!(!config.library_mouse);
+    assert!(config.reader.mouse, "the reader keeps its own setting");
+    let message = error_message("[library]\nmouse = 1\n");
+    assert!(message.contains("mouse"), "{message}");
+}

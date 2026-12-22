@@ -135,16 +135,21 @@ metadata matching against online databases, and sending books to e-readers with 
 │           │   └── tests/   # reader state and TestBackend rendering tests
 │           ├── desktop.rs   # open URLs (xdg-open…), clipboard programs + OSC 52, mouse reporting
 │           ├── logger.rs    # file logger (the terminal belongs to the UI)
-│           ├── input.rs     # single-line text input (readline keys, horizontal scroll)
-│           ├── completion.rs # path Tab completion for the import dialog
+│           ├── input.rs     # single-line text input (readline keys, horizontal scroll, click to place the cursor)
+│           ├── completion.rs # path Tab completion for the import dialog (and a clicked candidate)
 │           ├── bulk_form.rs # bulk edit form: shared values pre-filled, keep / set / clear (Ctrl-d), renumbering
 │           ├── form.rs      # metadata edit form (validation, locks)
+│           ├── fields.rs    # field rows of both forms: layout, click targets, focus + cursor on click
+│           ├── mouse.rs     # Hits (targets recorded while rendering), Target, Click, double clicks, hint buttons
 │           └── app/         # App state (Elm architecture), pure: no I/O, no library access
 │               ├── mod.rs   # state, on_message/on_response, selection, request queue
 │               ├── keys.rs  # key handling per mode (browse, search, import, edit, confirm)
-│               ├── view.rs  # rendering: table, detail pane + cover, status and help lines
+│               ├── view.rs  # rendering: table (+ click targets of headings and rows), status and help lines
+│               ├── detail_view.rs # detail pane: cover, metadata, files, synopsis
+│               ├── mouse.rs # clicks (by target and mode, double clicks) and the wheel; tests in mouse_tests.rs
 │               ├── popup.rs # import dialog, remove confirmation, key help
-│               ├── bulk.rs  # marks (Space, *), bulk form opening, rename preview (R), write into many files (w)
+│               ├── bulk.rs  # marks (Space, *), bulk form opening, write into many files (w)
+│               ├── rename.rs # rename preview (R): moves, folder for referenced files, rendering
 │               ├── devices.rs # send dialog (p) and device panel (P): state, keys, answers (free space)
 │               ├── devices_view.rs # send dialog and device panel rendering (estimate, free space, copies)
 │               ├── duplicates.rs # duplicates panel (D): scan state, copy to keep, merge / keep both / dismiss
@@ -189,6 +194,10 @@ metadata matching against online databases, and sending books to e-readers with 
   connection (SQLite WAL) so browsing continues meanwhile. The reader keeps the open book in a
   worker session; its answers carry the book id (and a generation for comic pages) so stale ones
   are dropped.
+- Mouse: `App::view` records what it draws where in `App::hits` (`mouse::Hits`); a click looks
+  its target up there and is handled per mode, like a key. A new clickable thing is drawn and
+  recorded in the same place (`hits.rows`, `hits.hints`, `hits.add`), never located by
+  recomputing the layout elsewhere.
 
 ---
 

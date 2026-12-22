@@ -437,6 +437,17 @@ ones; global options go before the sub-command (phase 7). Provider answers are r
       warning, error, muted, selection); help popups and hints show the keys in use
 - [ ] Extend key bindings to dialogs and lists (import, edit form, send dialog, ToC, bookmarks), which
       still use fixed keys
+- [x] Mouse on the library screen and its dialogs (`[library] mouse`, on by default)
+  - [x] Rendering records what it draws where (`mouse::Hits`: books, headings, list rows, form
+        fields, inputs, key hints), so clicks follow the layout drawn; `App` stays pure
+  - [x] Click selects a book (double click reads it), a heading sorts (again: reverses), a hint
+        presses its key (bottom line and popups), a click places the cursor in the search, import and
+        rename inputs and focuses a form field; path completions, candidates (double: apply),
+        duplicate groups and copies (double: keep), readers and option lines of the send dialog
+        (double: send), images (checkbox toggles), books of an e-reader; a click closes the help
+  - [x] Wheel moves through the books, candidates, groups, e-reader books, rename preview, images
+- [ ] Known gaps: the comic reader and the reader's lists (ToC, bookmarks, links) do not take clicks;
+      no drag (scroll bars, selections); a click uses the layout of the last frame drawn
 - [x] User documentation (`docs/CLI.md`: commands, completions, reader keys, device profiles, key
       bindings, colours)
 

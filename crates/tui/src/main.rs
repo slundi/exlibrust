@@ -6,10 +6,12 @@ mod cli;
 mod commands;
 mod completion;
 mod desktop;
+mod fields;
 mod form;
 mod input;
 mod keymap;
 mod logger;
+mod mouse;
 mod reader;
 mod theme;
 mod worker;
@@ -117,6 +119,7 @@ fn start(config: Config, config_path: &Path, keymap: Keymap) -> Result<()> {
     let mut app = App::new(library.root().display().to_string());
     app.set_library_mode(library.mode());
     app.set_reader_options(config.reader);
+    app.set_mouse(config.library_mouse);
     app.set_keymap(keymap);
     if config.library_sync {
         app.start_sync();

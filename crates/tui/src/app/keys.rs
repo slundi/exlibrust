@@ -37,7 +37,7 @@ impl App {
         }
     }
 
-    fn on_library_action(&mut self, action: LibraryAction) {
+    pub(super) fn on_library_action(&mut self, action: LibraryAction) {
         let page = isize::try_from(self.page()).unwrap_or(isize::MAX);
         match action {
             LibraryAction::Quit => self.should_quit = true,
