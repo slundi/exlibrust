@@ -1,10 +1,11 @@
 //! Neutral model of a chapter for front-ends to lay out: blocks of styled
 //! text, images, rules and simple tables (built from EPUB XHTML by
-//! [`EpubRecord::read_chapter`](crate::EpubRecord::read_chapter)).
+//! [`EpubRecord::read_chapter`](crate::EpubRecord::read_chapter), and from
+//! book synopses by [`Document::from_synopsis`]).
 
 use std::collections::HashMap;
 
-use crate::library::text::fold;
+use crate::{library::text::fold, xhtml};
 
 /// Characters of context kept before a search match in snippets.
 const SNIPPET_BEFORE: usize = 30;
@@ -182,6 +183,182 @@ impl Document {
             })
             .collect()
     }
+
+    /// A book synopsis as blocks. HTML (as calibre and online databases
+    /// store it) is parsed like a chapter; plain text becomes paragraphs at
+    /// blank lines, its other line breaks kept. White space is trimmed from
+    /// both ends of every block and empty blocks are dropped, so wrappers
+    /// such as `<div><p>` or `<p>&nbsp;</p>` add no blank lines.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use exlibrust_core::Document;
+    ///
+    /// let html = Document::from_synopsis("<div><p> A <b>bold</b> tale.</p><p>&nbsp;</p></div>\n");
+    /// assert_eq!(html.to_text(), "A bold tale.");
+    /// assert!(html.blocks[0].content[1].style.bold);
+    ///
+    /// let plain = Document::from_synopsis("\n  First line.\nSecond line.\n\n\nNext.  \n");
+    /// assert_eq!(plain.to_text(), "First line.\nSecond line.\n\nNext.");
+    /// ```
+    #[must_use]
+    pub fn from_synopsis(synopsis: &str) -> Self {
+        let synopsis = synopsis.trim();
+        let mut document = if looks_like_html(synopsis) {
+            let parsed = xhtml::parse(synopsis);
+            if parsed.truncated {
+                log::debug!("synopsis is not well-formed HTML, shown as plain text");
+                plain_document(synopsis)
+            } else {
+                parsed
+            }
+        } else {
+            plain_document(synopsis)
+        };
+        document.blocks.retain_mut(trim_block);
+        document.anchors.clear();
+        document
+    }
+
+    /// The document as plain text: blocks separated by blank lines (list
+    /// items by line breaks), list markers and nesting kept, `> ` before
+    /// quotes, tables one row per line. No trailing line break.
+    #[must_use]
+    pub fn to_text(&self) -> String {
+        let mut text = String::new();
+        let mut previous: Option<&BlockKind> = None;
+        for block in &self.blocks {
+            let body = block_text(block);
+            if body.is_empty() {
+                continue;
+            }
+            if let Some(previous) = previous {
+                text.push('\n');
+                if !(is_list_item(previous) && is_list_item(&block.kind)) {
+                    text.push('\n');
+                }
+            }
+            text.push_str(&body);
+            previous = Some(&block.kind);
+        }
+        text
+    }
+}
+
+/// The text has something like a tag: `<` followed by a letter, `/` or `!`,
+/// and a `>` later on (`a < b` or `<3` are plain text).
+fn looks_like_html(text: &str) -> bool {
+    text.match_indices('<').any(|(index, _)| {
+        let rest = &text[index + 1..];
+        rest.starts_with(|character: char| {
+            character.is_ascii_alphabetic() || character == '/' || character == '!'
+        }) && rest.contains('>')
+    })
+}
+
+/// Plain text → paragraphs split at blank lines; other line breaks are
+/// forced breaks inside the paragraph.
+fn plain_document(text: &str) -> Document {
+    let mut blocks = Vec::new();
+    let mut lines: Vec<&str> = Vec::new();
+    for line in text.lines().chain(std::iter::once("")) {
+        let line = line.trim_end();
+        if !line.is_empty() {
+            lines.push(line);
+        } else if !lines.is_empty() {
+            blocks.push(Block {
+                kind: BlockKind::Paragraph,
+                content: vec![Inline {
+                    text: lines.join("\n"),
+                    style: TextStyle::default(),
+                    link: None,
+                }],
+                list_depth: 0,
+                quote_depth: 0,
+            });
+            lines.clear();
+        }
+    }
+    Document {
+        blocks,
+        ..Document::default()
+    }
+}
+
+/// Trims white space (line breaks included) from both ends of a block of
+/// running text; `false` when nothing is left.
+fn trim_block(block: &mut Block) -> bool {
+    if !matches!(
+        block.kind,
+        BlockKind::Paragraph | BlockKind::Heading(_) | BlockKind::ListItem { .. }
+    ) {
+        return true;
+    }
+    let content = &mut block.content;
+    while let Some(first) = content.first_mut() {
+        let trimmed = first.text.trim_start().to_owned();
+        if trimmed.is_empty() {
+            content.remove(0);
+        } else {
+            first.text = trimmed;
+            break;
+        }
+    }
+    while let Some(last) = content.last_mut() {
+        let trimmed = last.text.trim_end().to_owned();
+        if trimmed.is_empty() {
+            content.pop();
+        } else {
+            last.text = trimmed;
+            break;
+        }
+    }
+    !content.is_empty()
+}
+
+fn is_list_item(kind: &BlockKind) -> bool {
+    matches!(kind, BlockKind::ListItem { .. })
+}
+
+/// One block as text, every line indented for its quote and list nesting.
+fn block_text(block: &Block) -> String {
+    let prefix = format!(
+        "{}{}",
+        "> ".repeat(usize::from(block.quote_depth)),
+        "  ".repeat(usize::from(block.list_depth.saturating_sub(1)))
+    );
+    let lead = match &block.kind {
+        BlockKind::ListItem {
+            marker: Some(marker),
+        } => format!("{marker} "),
+        BlockKind::ListItem { marker: None } => "  ".to_owned(),
+        _ => String::new(),
+    };
+    let body = match &block.kind {
+        BlockKind::Rule => "———".to_owned(),
+        BlockKind::Table { rows } => rows
+            .iter()
+            .map(|row| row.cells.join(" | "))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        _ => block.plain_text(),
+    };
+    if body.is_empty() {
+        return body;
+    }
+    let continuation = format!("{prefix}{}", " ".repeat(lead.chars().count()));
+    body.lines()
+        .enumerate()
+        .map(|(index, line)| {
+            if index == 0 {
+                format!("{prefix}{lead}{line}")
+            } else {
+                format!("{continuation}{line}")
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Lowercase, accent-folded copy of `text`, and for each byte of the copy
@@ -309,6 +486,51 @@ mod tests {
         let (folded, origins) = fold_text("Œuf É");
         assert_eq!(folded, "oeuf e");
         assert_eq!(origins, [0, 0, 1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn test_html_synopsis_is_parsed_and_trimmed() {
+        let document = Document::from_synopsis(
+            "\n <div>\n<p>\n  <br/>Paul <i>Atreides</i>.&nbsp;<br/><br/></p>\n<p>&nbsp;</p>\
+             <ul><li>One</li><li><p>Two</p><p>more</p></li></ul>\
+             <blockquote><p>Line<br>break</p></blockquote><hr/><p>End</p></div>",
+        );
+        assert_eq!(
+            document.to_text(),
+            "Paul Atreides.\n\n• One\n• Two\n  more\n\n> Line\n> break\n\n———\n\nEnd"
+        );
+        assert!(document.blocks[0].content[1].style.italic);
+        assert!(document.anchors.is_empty());
+    }
+
+    #[test]
+    fn test_plain_synopsis_keeps_its_lines() {
+        let document = Document::from_synopsis("  One.\r\nTwo.  \n \n\n Three.\n");
+        assert_eq!(document.blocks.len(), 2);
+        assert_eq!(document.to_text(), "One.\nTwo.\n\nThree.");
+        for plain in ["a < b, c > d", "a<b", "I <3 it", ""] {
+            assert_eq!(Document::from_synopsis(plain).to_text(), plain);
+        }
+    }
+
+    #[test]
+    fn test_malformed_html_synopsis_falls_back_to_plain_text() {
+        let synopsis = "<p>Before <!-- unclosed comment</p>";
+        assert!(looks_like_html(synopsis));
+        assert_eq!(Document::from_synopsis(synopsis).to_text(), synopsis);
+    }
+
+    #[test]
+    fn test_to_text_of_tables_images_and_nested_lists() {
+        let document = Document::from_synopsis(
+            "<table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></table>\
+             <img src=\"x.png\" alt=\"Map\"/><img src=\"y.png\"/>\
+             <ol start=\"3\"><li>Three<ul><li>Sub</li></ul></li></ol>",
+        );
+        assert_eq!(
+            document.to_text(),
+            "A | B\n1 | 2\n\nMap\n\n3. Three\n  ◦ Sub"
+        );
     }
 
     #[test]

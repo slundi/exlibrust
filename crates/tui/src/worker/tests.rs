@@ -93,6 +93,34 @@ async fn books(worker: &Worker, receiver: &mut UnboundedReceiver<Message>) -> Ve
 }
 
 #[tokio::test]
+async fn test_import_in_place_keeps_files_outside_the_library() {
+    let dir = TempDir::new("in-place");
+    let sources = dir.0.join("Lecture");
+    fs::create_dir_all(&sources).unwrap();
+    write_cbz(&sources.join("saga.cbz"), "Saga");
+    let (worker, mut receiver) = worker(&dir);
+
+    worker.dispatch(Request::Import {
+        paths: vec![sources.clone()],
+        in_place: true,
+    });
+    assert!(matches!(
+        next(&mut receiver).await,
+        Response::Imported { added: 1, .. }
+    ));
+    let id = books(&worker, &mut receiver).await[0].id;
+    worker.dispatch(Request::Book(id));
+    let Response::Book { book, .. } = next(&mut receiver).await else {
+        panic!("expected a book");
+    };
+    assert!(!book.files[0].managed);
+    assert_eq!(
+        book.files[0].path,
+        fs::canonicalize(sources.join("saga.cbz")).unwrap()
+    );
+}
+
+#[tokio::test]
 async fn test_import_list_load_save_and_remove() {
     let dir = TempDir::new("flow");
     let sources = dir.0.join("sources");
@@ -101,7 +129,10 @@ async fn test_import_list_load_save_and_remove() {
     fs::write(sources.join("broken.cbz"), b"PK\x03\x04 not a zip").unwrap();
     let (worker, mut receiver) = worker(&dir);
 
-    worker.dispatch(Request::Import(vec![sources]));
+    worker.dispatch(Request::Import {
+        paths: vec![sources],
+        in_place: false,
+    });
     let Response::Imported {
         added,
         duplicates,
@@ -164,7 +195,10 @@ async fn test_import_into_a_vanished_library_fails() {
     let dir = TempDir::new("vanished");
     let (worker, mut receiver) = worker(&dir);
     fs::remove_dir_all(dir.0.join("library/.exlibrust")).unwrap();
-    worker.dispatch(Request::Import(vec![dir.0.clone()]));
+    worker.dispatch(Request::Import {
+        paths: vec![dir.0.clone()],
+        in_place: false,
+    });
     let Response::ImportFailed(message) = next(&mut receiver).await else {
         panic!("expected an import failure");
     };
@@ -178,7 +212,10 @@ fn test_import_request_is_rejected_by_run() {
     let (resize, _requests) = unbounded_channel();
     let result = run(
         &Mutex::new(library),
-        Request::Import(Vec::new()),
+        Request::Import {
+            paths: Vec::new(),
+            in_place: false,
+        },
         &Picker::halfblocks(),
         &resize,
     );

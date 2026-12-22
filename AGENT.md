@@ -30,7 +30,7 @@ metadata matching against online databases, and sending books to e-readers with 
 │   │   │   ├── epub.rs      # EpubRecord (rbook): OPF metadata, cover
 │   │   │   ├── epub_content.rs # chapters (spine), toc (nav/NCX), read_chapter, search, reading_fraction
 │   │   │   ├── epub_write/  # write_epub_metadata: OPF rewrite (opf.rs), raw copy of other entries
-│   │   │   ├── document.rs  # Document model: blocks of styled inlines, images, tables; find()
+│   │   │   ├── document.rs  # Document model: blocks of styled inlines, images, tables; find(), from_synopsis, to_text
 │   │   │   ├── xhtml/       # (internal) tolerant XHTML → Document parser (quick-xml); tests.rs
 │   │   │   ├── comic.rs     # ComicRecord: pages (natural order), cover, ComicInfo
 │   │   │   ├── comic_info.rs # (internal) ComicInfo.xml parsing, ReadingDirection
@@ -132,6 +132,7 @@ metadata matching against online databases, and sending books to e-readers with 
 │               ├── duplicates.rs # duplicates panel (D): scan state, copy to keep, merge / keep both / dismiss
 │               ├── duplicates_view.rs # panel rendering: groups, copies with quality reasons, merge confirmation
 │               ├── send_images.rs # image checklist of the send dialog (i): sizes, thumbnail, all / none / cover
+│               ├── synopsis.rs # detail pane synopsis: HTML or plain text → styled, trimmed lines
 │               └── *_tests.rs # update and TestBackend rendering tests (+ reader open/close)
 ├── docs/                    # Roadmap.md, CLI.md, Nix.md
 ├── .cargo/config.toml       # Cargo aliases

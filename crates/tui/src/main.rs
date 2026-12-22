@@ -115,6 +115,7 @@ fn start(config: Config, config_path: &Path, keymap: Keymap) -> Result<()> {
     // Stored in the library, so the import connection uses it too.
     library.set_pattern(config.library_pattern.clone())?;
     let mut app = App::new(library.root().display().to_string());
+    app.set_library_mode(library.mode());
     app.set_reader_options(config.reader);
     app.set_keymap(keymap);
 

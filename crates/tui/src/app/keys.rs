@@ -3,9 +3,9 @@
 use std::path::PathBuf;
 
 use exlibrust_core::{
-    BookFormat, BookId, ImportProgress, ImportStage, RemoveFiles, config::expand_home,
+    BookFormat, BookId, ImportProgress, ImportStage, LibraryMode, RemoveFiles, config::expand_home,
 };
-use ratatui::crossterm::event::{KeyCode, KeyEvent};
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::{App, Mode, display_title, file_name, next_sort};
 use crate::{
@@ -154,7 +154,10 @@ impl App {
                 if path.is_empty() {
                     self.error("Type a file or folder to import");
                 } else {
-                    self.requests.push(Request::Import(vec![expand_home(path)]));
+                    self.requests.push(Request::Import {
+                        paths: vec![expand_home(path)],
+                        in_place: self.import_in_place,
+                    });
                     self.status = None;
                     self.progress = Some(ImportProgress {
                         stage: ImportStage::Scanning,
@@ -163,6 +166,12 @@ impl App {
                     });
                     return;
                 }
+            }
+            KeyCode::Char('r')
+                if key.modifiers == KeyModifiers::CONTROL
+                    && self.library_mode == LibraryMode::Managed =>
+            {
+                self.import_in_place = !self.import_in_place;
             }
             KeyCode::Tab => {
                 let completion = completion::complete(input.value());

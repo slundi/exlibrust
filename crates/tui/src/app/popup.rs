@@ -2,6 +2,7 @@
 //! and write-back confirmations, rename preview, send dialog, device panel
 //! and key help.
 
+use exlibrust_core::LibraryMode;
 use ratatui::{
     Frame,
     layout::{Constraint, Flex, Layout, Rect},
@@ -31,12 +32,27 @@ impl App {
             Mode::Import { input, candidates } => {
                 let shown = candidates.len().min(MAX_CANDIDATES);
                 let more = usize::from(candidates.len() > MAX_CANDIDATES);
-                let height = u16::try_from(3 + shown + more).unwrap_or(u16::MAX);
+                let managed = self.library_mode == LibraryMode::Managed;
+                let storage = usize::from(managed);
+                let height = u16::try_from(3 + storage + shown + more).unwrap_or(u16::MAX);
                 let rect = popup(area, width.min(72), height);
                 let inner = open_popup(frame, rect, " Import a file or folder ");
-                let [line, list] =
-                    Layout::vertical([Constraint::Length(1), Constraint::Fill(1)]).areas(inner);
+                let [line, files, list] = Layout::vertical([
+                    Constraint::Length(1),
+                    Constraint::Length(u16::from(managed)),
+                    Constraint::Fill(1),
+                ])
+                .areas(inner);
                 render_input(frame, "> ", input, line);
+                if managed {
+                    let destination = if self.import_in_place {
+                        "left where they are"
+                    } else {
+                        "copied into the library"
+                    };
+                    let text = Line::from(vec!["Files: ".muted(), destination.bold()]);
+                    frame.render_widget(Paragraph::new(text), files);
+                }
                 let mut lines: Vec<Line<'_>> = candidates
                     .iter()
                     .take(MAX_CANDIDATES)

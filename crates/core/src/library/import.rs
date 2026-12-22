@@ -32,6 +32,10 @@ pub struct ImportOptions {
     pub thumbnail_height: u32,
     /// Limits applied when reading the files.
     pub limits: Limits,
+    /// Index the files where they are, even in a [`LibraryMode::Managed`]
+    /// library: nothing is copied and the files are never renamed, as in a
+    /// [`LibraryMode::Referenced`] library.
+    pub in_place: bool,
 }
 
 impl Default for ImportOptions {
@@ -40,6 +44,7 @@ impl Default for ImportOptions {
             skip_duplicates: true,
             thumbnail_height: 400,
             limits: Limits::DEFAULT,
+            in_place: false,
         }
     }
 }
@@ -234,20 +239,21 @@ impl Library {
         let id = BookId(transaction.last_insert_rowid());
         write_metadata(&transaction, id, &item.metadata, false)?;
 
-        let (stored, copy) = match self.mode {
-            LibraryMode::Referenced => (source, None),
-            LibraryMode::Managed => {
-                let stem = item
-                    .path
-                    .file_stem()
-                    .map(|stem| stem.to_string_lossy())
-                    .unwrap_or_default();
-                let wanted = self.pattern.render_with(&item.metadata, item.format, &stem);
-                let relative = rename::import_target(&transaction, &self.root, &wanted)?;
-                let target = self.root.join(&relative);
-                copy_file(&item.path, &target)?;
-                (path_str(&relative)?.to_owned(), Some(target))
-            }
+        // Referenced files keep their absolute path; library copies are
+        // stored relative to the root.
+        let (stored, copy) = if self.mode == LibraryMode::Referenced || options.in_place {
+            (source, None)
+        } else {
+            let stem = item
+                .path
+                .file_stem()
+                .map(|stem| stem.to_string_lossy())
+                .unwrap_or_default();
+            let wanted = self.pattern.render_with(&item.metadata, item.format, &stem);
+            let relative = rename::import_target(&transaction, &self.root, &wanted)?;
+            let target = self.root.join(&relative);
+            copy_file(&item.path, &target)?;
+            (path_str(&relative)?.to_owned(), Some(target))
         };
         let committed = transaction
             .execute(
@@ -477,6 +483,7 @@ mod tests {
         assert!(options.skip_duplicates);
         assert_eq!(options.thumbnail_height, 400);
         assert_eq!(options.limits, Limits::DEFAULT);
+        assert!(!options.in_place);
     }
 
     #[test]

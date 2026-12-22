@@ -9,6 +9,7 @@ pub(crate) mod duplicates_view;
 mod keys;
 pub(crate) mod popup;
 mod send_images;
+mod synopsis;
 pub(crate) mod view;
 
 use std::{
@@ -20,8 +21,8 @@ use std::{
 };
 
 use exlibrust_core::{
-    Book, BookId, BookQuery, BookSummary, DuplicateGroup, ImportProgress, ReaderOptions,
-    SendProgress, SortKey,
+    Book, BookId, BookQuery, BookSummary, DuplicateGroup, ImportProgress, LibraryMode,
+    ReaderOptions, SendProgress, SortKey,
 };
 use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui_image::thread::ThreadProtocol;
@@ -55,6 +56,12 @@ pub struct App {
     cover: RefCell<Option<Cover>>,
     mode: Mode,
     status: Option<Status>,
+    /// Storage mode of the library: only a managed one offers to import
+    /// files in place.
+    library_mode: LibraryMode,
+    /// The import dialog indexes files where they are instead of copying
+    /// them (managed libraries; kept from one import to the next).
+    import_in_place: bool,
     progress: Option<ImportProgress>,
     /// Progress of the running send to an e-reader.
     sending: Option<SendProgress>,
@@ -154,6 +161,11 @@ impl App {
         };
         app.reload();
         app
+    }
+
+    /// Sets the storage mode of the opened library (managed by default).
+    pub fn set_library_mode(&mut self, mode: LibraryMode) {
+        self.library_mode = mode;
     }
 
     /// Sets the reader settings (from the configuration).

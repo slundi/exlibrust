@@ -157,6 +157,50 @@ fn test_managed_import_copies_into_layout_and_leaves_originals() {
 }
 
 #[test]
+fn test_in_place_import_into_managed_library_references_originals() {
+    let dir = TempDir::new();
+    let source = sources(&dir);
+    let mut library = Library::create(&dir.join("library"), LibraryMode::Managed).unwrap();
+    let in_place = ImportOptions {
+        in_place: true,
+        ..ImportOptions::default()
+    };
+    let report = import(&mut library, slice::from_ref(&source), &in_place);
+    assert_eq!(report.added.len(), 3, "{report:?}");
+
+    let id = book_id(&library, "Dune");
+    let file = library.book(id).unwrap().files[0].clone();
+    assert!(!file.managed);
+    assert_eq!(file.path, source.join("dune.epub"));
+    assert!(
+        !library.root().join("Frank Herbert").exists(),
+        "nothing copied into the library"
+    );
+
+    // Edits never move a referenced file, even in a managed library.
+    let mut metadata = library.book(id).unwrap().metadata;
+    let before = metadata.clone();
+    metadata.title = Some("Dune Messiah".into());
+    library
+        .set_metadata(id, &metadata, FieldSet::changed(&before, &metadata))
+        .unwrap();
+    assert_eq!(library.book(id).unwrap().files[0].path, file.path);
+    assert!(file.path.is_file());
+
+    // Later imports into the same library still copy by default.
+    let other = dir.join("other");
+    fs::create_dir_all(&other).unwrap();
+    write_simple_epub(&other.join("emma.epub"), "Emma", "Jane Austen", None);
+    let report = import(&mut library, &[other], &ImportOptions::default());
+    let emma = library.book(report.added[0]).unwrap();
+    assert!(emma.files[0].managed);
+    assert_eq!(
+        emma.files[0].path,
+        library.root().join("Jane Austen/Emma.epub")
+    );
+}
+
+#[test]
 fn test_covers_are_cached_as_jpeg_thumbnails() {
     let dir = TempDir::new();
     let source = sources(&dir);

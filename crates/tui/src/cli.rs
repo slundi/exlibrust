@@ -31,6 +31,8 @@ pub enum Command {
     Import {
         /// Files and folders.
         paths: Vec<PathBuf>,
+        /// Index the files where they are instead of copying them.
+        in_place: bool,
         /// JSON report.
         json: bool,
     },
@@ -150,11 +152,18 @@ fn import_command() -> impl Parser<Command> {
         .help("Files and folders (scanned recursively)")
         .complete_shell(ShellComp::File { mask: None })
         .some("give at least one file or folder to import");
+    let in_place = long("in-place")
+        .help("Leave the files where they are: index them instead of copying them into the library")
+        .switch();
     let json = json_switch("Print the report as JSON");
-    construct!(Command::Import { json, paths })
-        .to_options()
-        .descr("Import books into the library (duplicates are skipped)")
-        .command("import")
+    construct!(Command::Import {
+        in_place,
+        json,
+        paths
+    })
+    .to_options()
+    .descr("Import books into the library (duplicates are skipped)")
+    .command("import")
 }
 
 fn list_command() -> impl Parser<Command> {
@@ -393,6 +402,7 @@ mod tests {
             command(&["import", "a.epub", "comics/", "--json"]),
             Command::Import {
                 paths: vec![PathBuf::from("a.epub"), PathBuf::from("comics/")],
+                in_place: false,
                 json: true,
             }
         );
@@ -400,6 +410,18 @@ mod tests {
             parse(&["import"])
                 .unwrap_err()
                 .contains("at least one file")
+        );
+    }
+
+    #[test]
+    fn test_parse_import_in_place() {
+        assert_eq!(
+            command(&["import", "--in-place", "~/Downloads/Lecture"]),
+            Command::Import {
+                paths: vec![PathBuf::from("~/Downloads/Lecture")],
+                in_place: true,
+                json: false,
+            }
         );
     }
 

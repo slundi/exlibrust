@@ -10,7 +10,7 @@ mod epub_keys;
 mod layout;
 mod links;
 mod view;
-mod wrap;
+pub(crate) mod wrap;
 
 use std::{mem, sync::Arc};
 

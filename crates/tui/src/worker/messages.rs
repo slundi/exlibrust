@@ -43,7 +43,13 @@ pub enum Request {
     /// Full record and cover of one book.
     Book(BookId),
     /// Import files and folders.
-    Import(Vec<PathBuf>),
+    Import {
+        /// Files and folders.
+        paths: Vec<PathBuf>,
+        /// Index them where they are instead of copying them into a
+        /// managed library.
+        in_place: bool,
+    },
     /// Save edited metadata.
     Save {
         /// Edited book.

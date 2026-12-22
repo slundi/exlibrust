@@ -106,6 +106,8 @@ ones; global options go before the sub-command (phase 7).
       rename), rename when metadata changes (undone if the commit fails), prune empty folders,
       sanitise names (Windows-safe); referenced mode: index files in place, `check_files` flags
       missing/restored files, `relocate_missing` re-links moved ones by size + hash
+- [x] In-place import into a managed library (`ImportOptions::in_place`, `import --in-place`, `Ctrl-r`
+      in the import dialog): files stay where they are and are never renamed
 - [x] Cover thumbnail cache on disk (`.exlibrust/covers/<id>.jpg`, JPEG, never upscaled)
 - [x] Edit metadata (`set_metadata` locks the edited fields), automatic merge respecting locks
       (`merge_metadata`), `set_locked`, delete books with or without their files
@@ -307,6 +309,8 @@ ones; global options go before the sub-command (phase 7).
   - [ ] Score candidates; auto-apply above a threshold, otherwise let the user choose
   - [ ] Merge with `BookMetadata::fill_missing_from` in source priority order, respecting locked fields
 - [ ] Sanitise HTML synopses (Google Books, AniList) to plain text
+  - [x] Display: `Document::from_synopsis` parses HTML synopses (EPUB, ComicInfo, calibre) and trims
+        every block; styled in the detail pane, plain text in `info`
 - [ ] Tests on recorded JSON fixtures; live tests `#[ignore]`d
 - [ ] TUI: "fetch metadata" action with a candidate picker showing covers; on the marked books
       (phase 3 multi-selection), match and fill from ISBN

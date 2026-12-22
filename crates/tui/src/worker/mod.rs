@@ -104,9 +104,12 @@ impl Worker {
             }
             _ => {}
         }
-        if let Request::Import(paths) = request {
+        if let Request::Import { paths, in_place } = request {
             let root = self.root.clone();
-            let options = self.options;
+            let options = ImportOptions {
+                in_place,
+                ..self.options
+            };
             tokio::task::spawn_blocking(move || {
                 let response = import(&root, &paths, &options, &messages)
                     .unwrap_or_else(|error| Response::ImportFailed(format!("{error:#}")));
@@ -291,7 +294,7 @@ fn run(
         | Request::Merge { .. }
         | Request::DismissDuplicates(_)) => duplicates::handle(&mut library, request)?,
         Request::FindDuplicates => return Err(anyhow!("scans run on their own connection")),
-        Request::Import(_) => return Err(anyhow!("imports run on their own connection")),
+        Request::Import { .. } => return Err(anyhow!("imports run on their own connection")),
         Request::WriteMetadata(_) | Request::WriteMetadataMany(_) => {
             return Err(anyhow!("metadata writes are dispatched apart"));
         }

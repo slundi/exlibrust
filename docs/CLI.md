@@ -35,7 +35,7 @@ processed).
 
 | Command                                                     | What it does                                                                                                                                                                    |
 | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `import [--json] PATH…`                                     | Imports files and folders (scanned recursively), creating the library if needed; reports added books, skipped duplicates and failures                                           |
+| `import [--in-place] [--json] PATH…`                        | Imports files and folders (scanned recursively), creating the library if needed; reports added books, skipped duplicates and failures; `--in-place` indexes them where they are |
 | `list [-s TEXT] [--sort KEY] [-r] [--json]`                 | Lists `ID`, title (`!` when a file is missing), authors, series and format; `--search` filters like `/` in the UI, `--sort` is `title` (default), `author`, `series` or `added` |
 | `info [--json] ID`                                          | Metadata, locked fields, dates (UTC), reading progress, files and synopsis of a book                                                                                            |
 | `devices [--json]`                                          | Connected e-readers: key, volume name, profile and books folder                                                                                                                 |
@@ -45,6 +45,7 @@ processed).
 
 ```sh
 exlibrust import ~/Downloads/manga
+exlibrust import --in-place ~/Downloads/Lecture   # no copy, even in a managed library
 exlibrust list --search dune --sort added --reverse
 exlibrust list --json | jq '.[] | select(.missing) | .id'
 exlibrust send --device kobo 12 15
@@ -193,7 +194,7 @@ Press `?` in the application for the same list.
 | `s` / `S`                       | Next sort key (title, author, series, date added) / reverse the order                    |
 | `Space`                         | Mark or unmark the selected book (marked `●`), then move down                            |
 | `*`                             | Mark every book shown (all those matching the search), or unmark them                    |
-| `i`                             | Import a file or folder (`Tab` completes the path)                                       |
+| `i`                             | Import a file or folder (`Tab` completes the path, `Ctrl-r` leaves the files in place)   |
 | `e`                             | Edit metadata, of all the marked books if any; edited fields are locked                  |
 | `d` `Del`                       | Remove the selected book (`y` keep its files, `D` delete them too)                       |
 | `c`                             | Check for missing files (marked `!` in the table)                                        |

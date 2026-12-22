@@ -133,7 +133,10 @@ async fn setup(dir: &TempDir) -> (Worker, UnboundedReceiver<Message>, BookId, Bo
         Picker::halfblocks(),
         sender,
     );
-    worker.dispatch(Request::Import(vec![sources]));
+    worker.dispatch(Request::Import {
+        paths: vec![sources],
+        in_place: false,
+    });
     assert!(matches!(
         next(&mut receiver).await,
         Response::Imported { added: 2, .. }

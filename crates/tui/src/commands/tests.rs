@@ -390,6 +390,33 @@ fn test_send_copies_skips_unchanged_and_reports_failures() {
 }
 
 #[test]
+fn test_run_import_in_place_leaves_files_where_they_are() {
+    let dir = TempDir::new("in-place");
+    let mut config = Config::new().unwrap();
+    config.library_path = dir.0.join("library");
+    config.library_mode = LibraryMode::Managed;
+    let source = dir.0.join("Lecture/book.cbz");
+    fs::create_dir_all(source.parent().unwrap()).unwrap();
+    write_cbz(&source, "Book", 1, "Author");
+
+    let command = Command::Import {
+        paths: vec![dir.0.join("Lecture")],
+        in_place: true,
+        json: false,
+    };
+    let mut captured = Captured::default();
+    let status = run(command, &config, &mut captured.output()).unwrap();
+    assert_eq!(status, Status::Success, "{}", captured.err());
+
+    let library = Library::open(&config.library_path).unwrap();
+    assert_eq!(library.mode(), LibraryMode::Managed);
+    let id = library.books(&BookQuery::default()).unwrap()[0].id;
+    let file = &library.book(id).unwrap().files[0];
+    assert!(!file.managed);
+    assert_eq!(file.path, fs::canonicalize(&source).unwrap());
+}
+
+#[test]
 fn test_run_dispatches_and_needs_a_library() {
     let dir = TempDir::new("run");
     let mut config = Config::new().unwrap();
@@ -408,6 +435,7 @@ fn test_run_dispatches_and_needs_a_library() {
 
     let import_command = Command::Import {
         paths: vec![dir.0.join("book.cbz")],
+        in_place: false,
         json: false,
     };
     let status = run(import_command, &config, &mut captured.output()).unwrap();
@@ -446,6 +474,44 @@ fn test_run_dispatches_and_needs_a_library() {
     };
     assert!(run(send_command, &config, &mut captured.output()).is_err());
     assert!(run(Command::Run, &config, &mut captured.output()).is_err());
+}
+
+#[test]
+fn test_info_renders_an_html_synopsis_as_text() {
+    let dir = TempDir::new("info-html");
+    let (mut library, _) = library_with_books(&dir);
+    let saga = library.books(&BookQuery::default()).unwrap()[1].id;
+    let mut metadata = library.book(saga).unwrap().metadata;
+    let html = "\n<div><p>\n<b>War</b> &amp; peace.<br/></p><p>&nbsp;</p><p>Second.</p></div>\n";
+    metadata.synopsis = Some(html.into());
+    library
+        .set_metadata(saga, &metadata, FieldSet::SYNOPSIS)
+        .unwrap();
+
+    let mut out = Vec::new();
+    info(&library, saga, false, &mut out).unwrap();
+    let text = String::from_utf8(out).unwrap();
+    assert!(
+        text.ends_with("\n\nWar & peace.\n\nSecond.\n"),
+        "tags rendered, edges trimmed: {text}"
+    );
+
+    let mut out = Vec::new();
+    info(&library, saga, true, &mut out).unwrap();
+    let json = String::from_utf8(out).unwrap();
+    assert!(
+        json.contains("<b>War</b> &amp; peace."),
+        "JSON keeps the source: {json}"
+    );
+
+    metadata.synopsis = Some("<p> </p>".into());
+    library
+        .set_metadata(saga, &metadata, FieldSet::SYNOPSIS)
+        .unwrap();
+    let mut out = Vec::new();
+    info(&library, saga, false, &mut out).unwrap();
+    let text = String::from_utf8(out).unwrap();
+    assert!(!text.ends_with("\n\n"), "no empty synopsis section: {text}");
 }
 
 #[test]

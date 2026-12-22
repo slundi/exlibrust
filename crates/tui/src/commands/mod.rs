@@ -56,13 +56,21 @@ impl Output<'_> {
 /// Library, device or output errors that stop the whole command.
 pub fn run(command: Command, config: &Config, output: &mut Output<'_>) -> Result<Status> {
     match command {
-        Command::Import { paths, json } => {
+        Command::Import {
+            paths,
+            in_place,
+            json,
+        } => {
             let mut library = Library::open_or_create(&config.library_path, config.library_mode)
                 .with_context(|| {
                     format!("cannot open the library {}", config.library_path.display())
                 })?;
             library.set_pattern(config.library_pattern.clone())?;
-            import(&mut library, &config.import, &paths, json, output)
+            let options = ImportOptions {
+                in_place,
+                ..config.import
+            };
+            import(&mut library, &options, &paths, json, output)
         }
         Command::List {
             search,

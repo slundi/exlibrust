@@ -245,7 +245,10 @@ fn test_import_dialog_completes_and_starts_an_import() {
     press(&mut app, KeyCode::Enter);
     assert_eq!(
         app.take_requests(),
-        [Request::Import(vec![PathBuf::from("Cargo.tom")])]
+        [Request::Import {
+            paths: vec![PathBuf::from("Cargo.tom")],
+            in_place: false,
+        }]
     );
     assert_eq!(
         app.progress.map(|progress| progress.stage),
@@ -290,6 +293,66 @@ fn test_import_dialog_completes_and_starts_an_import() {
     assert!(matches!(app.mode, Mode::Browse) && !app.should_quit());
     app.on_response(Response::ImportFailed("boom".into()));
     assert_eq!(app.status.unwrap().text, "Import failed: boom");
+}
+
+#[test]
+fn test_import_dialog_ctrl_r_imports_in_place_in_managed_library() {
+    let mut app = loaded();
+    let ctrl_r = KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL);
+    press(&mut app, KeyCode::Char('i'));
+    assert!(screen(&app, 100, 24).contains("Files: copied into the library"));
+    app.on_key_event(ctrl_r);
+    let rendered = screen(&app, 100, 24);
+    assert!(
+        rendered.contains("Files: left where they are"),
+        "{rendered}"
+    );
+    assert!(rendered.contains("^r copy / leave in place"), "{rendered}");
+    type_text(&mut app, "~/Lecture");
+    let Mode::Import { input, .. } = &app.mode else {
+        panic!("import dialog closed");
+    };
+    assert_eq!(input.value(), "~/Lecture", "Ctrl-r is not typed");
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(
+        app.take_requests(),
+        [Request::Import {
+            paths: vec![exlibrust_core::config::expand_home("~/Lecture")],
+            in_place: true,
+        }]
+    );
+    app.on_response(Response::Imported {
+        added: 1,
+        duplicates: 0,
+        failures: 0,
+    });
+    app.take_requests();
+
+    press(&mut app, KeyCode::Char('i'));
+    assert!(
+        screen(&app, 100, 24).contains("Files: left where they are"),
+        "the choice is kept for the next import"
+    );
+}
+
+#[test]
+fn test_import_dialog_has_no_in_place_choice_in_referenced_library() {
+    let mut app = loaded();
+    app.set_library_mode(LibraryMode::Referenced);
+    press(&mut app, KeyCode::Char('i'));
+    app.on_key_event(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
+    let rendered = screen(&app, 100, 24);
+    assert!(!rendered.contains("Files:"), "{rendered}");
+    assert!(!rendered.contains("^r"), "{rendered}");
+    type_text(&mut app, "book.epub");
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(
+        app.take_requests(),
+        [Request::Import {
+            paths: vec![PathBuf::from("book.epub")],
+            in_place: false,
+        }]
+    );
 }
 
 #[test]

@@ -1,7 +1,9 @@
 //! Rendering of the application state: title, book table, detail pane with
 //! cover, status and help lines, popups.
 
-use exlibrust_core::{Book, BookFormat, BookSummary, FieldSet, ImportStage, MediaKind, SortKey};
+use exlibrust_core::{
+    Book, BookFormat, BookSummary, FieldSet, ImportStage, LibraryMode, MediaKind, SortKey,
+};
 use ratatui::{
     Frame,
     layout::{Constraint, Flex, Layout, Position, Rect},
@@ -11,7 +13,7 @@ use ratatui::{
 };
 use ratatui_image::{Resize, StatefulImage};
 
-use super::{App, Mode, display_title, plural};
+use super::{App, Mode, display_title, plural, synopsis::synopsis_lines};
 use crate::{
     input::Input,
     keymap::{self, LibraryAction},
@@ -41,6 +43,13 @@ const BROWSE_HINTS: &[(LibraryAction, &str)] = &[
 ];
 const SEARCH_KEYS: &[(&str, &str)] = &[("Enter", "keep filter"), ("Esc", "clear"), ("↑↓", "move")];
 const IMPORT_KEYS: &[(&str, &str)] = &[("Tab", "complete"), ("Enter", "import"), ("Esc", "cancel")];
+/// [`IMPORT_KEYS`] of a managed library, which can also import in place.
+const MANAGED_IMPORT_KEYS: &[(&str, &str)] = &[
+    ("Tab", "complete"),
+    ("^r", "copy / leave in place"),
+    ("Enter", "import"),
+    ("Esc", "cancel"),
+];
 const EDIT_KEYS: &[(&str, &str)] = &[("Enter", "save"), ("Tab ↑↓", "field"), ("Esc", "cancel")];
 const BULK_EDIT_KEYS: &[(&str, &str)] = &[
     ("Enter", "save"),
@@ -293,6 +302,7 @@ impl App {
         let fixed: &[(&str, &'static str)] = match self.mode {
             Mode::Browse => return keymap::hints(&self.keymap.library, BROWSE_HINTS),
             Mode::Search(_) => SEARCH_KEYS,
+            Mode::Import { .. } if self.library_mode == LibraryMode::Managed => MANAGED_IMPORT_KEYS,
             Mode::Import { .. } => IMPORT_KEYS,
             Mode::Edit(_) => EDIT_KEYS,
             Mode::BulkEdit(_) => BULK_EDIT_KEYS,
@@ -430,8 +440,11 @@ fn detail_text(book: &Book) -> Text<'static> {
         lines.push(Line::from(spans));
     }
     if let Some(synopsis) = &metadata.synopsis {
-        lines.push(Line::default());
-        lines.extend(synopsis.lines().map(|line| Line::from(line.to_owned())));
+        let synopsis = synopsis_lines(synopsis);
+        if !synopsis.is_empty() {
+            lines.push(Line::default());
+            lines.extend(synopsis);
+        }
     }
     Text::from(lines)
 }

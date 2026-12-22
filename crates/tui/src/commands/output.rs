@@ -1,7 +1,7 @@
 //! Text and JSON renderings of books, e-readers and import reports.
 
 use exlibrust_core::{
-    Book, BookSummary, Device, DuplicateReason, ImportReport, MediaKind, Progress,
+    Book, BookSummary, Device, Document, DuplicateReason, ImportReport, MediaKind, Progress,
 };
 
 use super::json::Json;
@@ -217,9 +217,14 @@ pub fn book_text(book: &Book, progress: Option<&Progress>) -> String {
     }
     let mut text = lines.join("\n");
     text.push('\n');
-    if let Some(synopsis) = &metadata.synopsis {
+    let synopsis = metadata
+        .synopsis
+        .as_deref()
+        .map(|synopsis| Document::from_synopsis(synopsis).to_text())
+        .unwrap_or_default();
+    if !synopsis.is_empty() {
         text.push('\n');
-        text.push_str(synopsis.trim_end());
+        text.push_str(&synopsis);
         text.push('\n');
     }
     text
