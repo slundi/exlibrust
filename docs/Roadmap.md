@@ -17,10 +17,14 @@ conversion zoo, no content server, no plugin system.
 
 **Open decisions** (resolve before starting the phase that needs them)
 
-| Phase | Decision       | Options                                                                                                 | Leaning                   |
-| ----- | -------------- | ------------------------------------------------------------------------------------------------------- | ------------------------- |
-| later | NFO generation | for sharing (scene-style text, as on torrent sites) rather than library use; one per book or per folder | deferred (not in phase 3) |
-| 9     | GUI front-end  | TypeScript (Svelte / vanilla) / Rust WASM (Leptos)                                                      | —                         |
+| Phase | Decision                 | Options                                                                                                                    | Leaning                                                                                                                                              |
+| ----- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| later | NFO generation           | for sharing (scene-style text, as on torrent sites) rather than library use; one per book or per folder                    | deferred (not in phase 3)                                                                                                                            |
+| 9     | GUI front-end            | TypeScript (Svelte / vanilla) / Rust WASM (Leptos)                                                                         | —                                                                                                                                                    |
+| later | Format conversion        | general converter (EPUB 2 ↔ 3, MOBI / AZW3, CB* → CBZ…) / only conversions serving the library and sends                   | targeted only: CB* → CBZ, KEPUB when sending to Kobo; no EPUB 2 ↔ 3 (every reader opens both), no native MOBI / AZW3 writer                          |
+| later | CB* → CBZ in the library | replace the original / add the CBZ as a second file of the book; either way asks first in a referenced library (originals) | — (reuses `device/optimise/comic.rs`; CBZ drops the non-free `unrar` dependency and can hold a ComicInfo.xml)                                        |
+| later | Kindle formats           | Send-to-Kindle by e-mail (EPUB accepted) / external `ebook-convert` subprocess for USB Kindles (AZW3) / native writer      | e-mail first, then the optional external tool (a subprocess keeps calibre's GPL out); no native writer (complex format, no known MIT / Apache crate) |
+| later | MOBI import              | read old MOBI collections (parser + reader view) / not supported                                                           | deferred                                                                                                                                             |
 
 Decided: providers use native `async fn` in traits with enum dispatch (no `async-trait`); errors use
 `thiserror` in `exlibrust-core` and `anyhow` in front-ends; library code logs through `log`. CBR uses the
