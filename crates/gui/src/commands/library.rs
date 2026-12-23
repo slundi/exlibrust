@@ -15,6 +15,7 @@ use tauri::{State, ipc::Channel};
 use crate::{
     error::CommandError,
     state::{AppState, Generated, Stream, blocking, generated, reporter},
+    theme::{CssColours, css_colours},
 };
 
 /// What the front-end needs at start.
@@ -30,6 +31,8 @@ pub struct LibraryInfo {
     pub online: bool,
     /// `[reader]` layout settings.
     pub reader: ReaderSettings,
+    /// `[colours]` roles as CSS colours.
+    pub colours: CssColours,
 }
 
 /// `[reader]` settings the GUI reader starts with.
@@ -114,6 +117,7 @@ pub fn info(state: &AppState) -> LibraryInfo {
             margin: state.reader.margin,
             page_separator: state.reader.page_separator,
         },
+        colours: css_colours(&state.colours),
     }
 }
 

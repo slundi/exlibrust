@@ -9,7 +9,8 @@
     "dev": "vite",
     "build": "vite build",
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
-    "licences": "node scripts/check-licences.js"
+    "licences": "node scripts/check-licences.js",
+    "test": "vitest run"
   },
   "dependencies": {
     "@tauri-apps/api": "2.13.0"
@@ -19,6 +20,7 @@
     "svelte": "5.63.0",
     "svelte-check": "4.8.2",
     "typescript": "6.0.3",
-    "vite": "8.4.5"
+    "vite": "8.4.5",
+    "vitest": "5.1.2"
   }
 }

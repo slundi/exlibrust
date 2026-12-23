@@ -1,7 +1,10 @@
 //! Bulk edit form: the fields shared by many books, each kept, set or
 //! cleared on all of them.
 
-use exlibrust_core::{Book, BookId, BulkEdit, library::Edit};
+use exlibrust_core::{
+    Book, BookId, BulkEdit,
+    library::{Edit, form::BulkText},
+};
 use ratatui::{
     Frame,
     crossterm::event::{KeyCode, KeyEvent, KeyModifiers},
@@ -13,7 +16,7 @@ use ratatui::{
 
 use crate::{
     fields,
-    form::{LABEL_WIDTH, LIST_SEPARATOR, parse_number, parse_year},
+    form::{LABEL_WIDTH, LIST_SEPARATOR},
     input::Input,
     mouse::Hits,
     theme::Themed,
@@ -161,34 +164,26 @@ impl BulkForm {
     ///
     /// A message for an invalid number or year.
     pub fn edit(&self) -> Result<BulkEdit, String> {
-        let list = |value: &str| -> Vec<String> {
-            value
-                .split(LIST_SEPARATOR)
-                .map(str::trim)
-                .filter(|item| !item.is_empty())
-                .map(str::to_owned)
-                .collect()
-        };
         let text = |field: usize| map(self.field(field), str::to_owned);
-        let year = match self.field(index::YEAR) {
-            Edit::Set(value) => match parse_year(value)? {
-                Some(year) => Edit::Set(year),
-                None => Edit::Clear,
-            },
-            Edit::Clear => Edit::Clear,
-            Edit::Keep => Edit::Keep,
-        };
-        Ok(BulkEdit {
-            authors: map(self.field(index::AUTHORS), list),
+        let raw = |field: usize| self.inputs[field].value().to_owned();
+        BulkText {
+            authors: text(index::AUTHORS),
             series: text(index::SERIES),
-            renumber_from: parse_number(self.inputs[index::NUMBER].value().trim())
-                .map_err(|message| message.replacen("Number", "Number from", 1))?,
+            renumber_from: raw(index::NUMBER),
             language: text(index::LANGUAGE),
             publisher: text(index::PUBLISHER),
-            year,
-            tags: map(self.field(index::TAGS), list),
-            remove_tags: list(self.inputs[index::REMOVE_TAGS].value()),
-            add_tags: list(self.inputs[index::ADD_TAGS].value()),
+            year: text(index::YEAR),
+            tags: text(index::TAGS),
+            add_tags: raw(index::ADD_TAGS),
+            remove_tags: raw(index::REMOVE_TAGS),
+        }
+        .to_edit()
+        .map_err(|errors| {
+            errors
+                .into_iter()
+                .next()
+                .map(|error| error.message)
+                .unwrap_or_default()
         })
     }
 

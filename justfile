@@ -139,9 +139,10 @@ gui-lint: gui-install
     {{ gui_shell }} cargo clippy -p exlibrust-gui --all-targets --all-features -- -D warnings
     cd crates/gui/ui && {{ gui_shell }} npm run check
 
-# Run the GUI tests (Rust commands over the mock runtime), then build the front-end
+# Run the GUI tests (Rust commands over the mock runtime, front-end Vitest), then build the front-end
 gui-test: gui-install
     {{ gui_shell }} cargo nextest run -p exlibrust-gui --all-features
+    cd crates/gui/ui && {{ gui_shell }} npm test
     cd crates/gui/ui && {{ gui_shell }} npm run build
 
 # npm licences (cargo deny covers the Rust side) and known vulnerabilities

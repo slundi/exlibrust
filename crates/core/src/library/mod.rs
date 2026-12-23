@@ -14,6 +14,7 @@ mod duplicates;
 mod edit;
 mod fields;
 mod files;
+pub mod form;
 mod import;
 mod import_check;
 mod layout;

@@ -7,13 +7,13 @@ use std::path::PathBuf;
 use anyhow::Result;
 use exlibrust_core::{BookFormat, BookId, Duplicate, ImportOptions, ImportProgress};
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Runtime, State, ipc::Channel};
+use tauri::{AppHandle, DragDropEvent, Runtime, State, ipc::Channel};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::{
     commands::library::BookPath,
     error::CommandError,
-    state::{AppState, blocking, reporter},
+    state::{AppState, blocking, lock, reporter},
 };
 
 /// A file that could not be imported.
@@ -186,6 +186,80 @@ pub async fn pick_import_paths<R: Runtime>(
     .await
 }
 
+/// Files dragged over the window, as the front-end hears of them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum DropEvent {
+    /// Files are dragged over the window (highlight the drop zone).
+    Enter {
+        /// The dragged files.
+        paths: Vec<PathBuf>,
+    },
+    /// The drag left the window or was cancelled.
+    Leave,
+    /// Files were dropped (offer to import them).
+    Drop {
+        /// The dropped files and folders.
+        paths: Vec<PathBuf>,
+    },
+}
+
+/// Forwards a drag and drop event of the window to the channel of
+/// [`watch_drops`], if any. Paths come from the window, not from the page.
+pub fn forward_drop(state: &AppState, event: &DragDropEvent) {
+    let event = match event {
+        DragDropEvent::Enter { paths, .. } => DropEvent::Enter {
+            paths: paths.clone(),
+        },
+        DragDropEvent::Drop { paths, .. } => DropEvent::Drop {
+            paths: paths.clone(),
+        },
+        DragDropEvent::Leave => DropEvent::Leave,
+        _ => return,
+    };
+    let Ok(drops) = lock(&state.drops) else {
+        return;
+    };
+    if let Some(channel) = drops.as_ref()
+        && let Err(error) = channel.send(event)
+    {
+        log::debug!("drop not delivered: {error}");
+    }
+}
+
+/// Reports the files dragged over and dropped on the window on `on_drop`
+/// (replacing an earlier channel). The webview gets no event permission.
+#[tauri::command]
+pub fn watch_drops(
+    state: State<'_, AppState>,
+    on_drop: Channel<DropEvent>,
+) -> Result<(), CommandError> {
+    *lock(&state.drops)? = Some(on_drop);
+    Ok(())
+}
+
+/// Asks for one folder (`None` when cancelled), e.g. where a rename moves
+/// the files outside the library.
+#[tauri::command]
+pub async fn pick_folder<R: Runtime>(
+    app: AppHandle<R>,
+    title: String,
+) -> Result<Option<PathBuf>, CommandError> {
+    blocking(move || {
+        Ok(app
+            .dialog()
+            .file()
+            .set_title(title)
+            .blocking_pick_folder()
+            .and_then(|path| {
+                path.into_path()
+                    .inspect_err(|error| log::warn!("picked path unusable: {error}"))
+                    .ok()
+            }))
+    })
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use std::{fs, sync::Mutex};
@@ -246,6 +320,37 @@ mod tests {
         let synced = sync(&fixture.state, &|_| {}).unwrap();
         assert!(synced.import.added.is_empty());
         assert!(synced.missing.is_empty());
+    }
+
+    #[test]
+    fn test_drops_reach_the_watching_channel() {
+        let fixture = Fixture::new("import-drops");
+        let event = DragDropEvent::Drop {
+            paths: vec!["/books/a.epub".into()],
+            position: tauri::PhysicalPosition::new(0.0, 0.0),
+        };
+        // Nobody watches yet: dropped silently.
+        forward_drop(&fixture.state, &event);
+        let received = std::sync::Arc::new(Mutex::new(Vec::new()));
+        let sink = std::sync::Arc::clone(&received);
+        *fixture.state.drops.lock().unwrap() = Some(Channel::new(move |body| {
+            if let tauri::ipc::InvokeResponseBody::Json(json) = body {
+                sink.lock().unwrap().push(json);
+            }
+            Ok(())
+        }));
+        forward_drop(&fixture.state, &event);
+        forward_drop(&fixture.state, &DragDropEvent::Leave);
+        forward_drop(
+            &fixture.state,
+            &DragDropEvent::Over {
+                position: tauri::PhysicalPosition::new(1.0, 1.0),
+            },
+        );
+        let received = received.lock().unwrap();
+        assert_eq!(received.len(), 2);
+        assert_eq!(received[0], r#"{"kind":"drop","paths":["/books/a.epub"]}"#);
+        assert_eq!(received[1], r#"{"kind":"leave"}"#);
     }
 
     #[test]

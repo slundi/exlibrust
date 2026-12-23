@@ -86,6 +86,7 @@ metadata matching against online databases, and sending books to e-readers with 
 │   │   │       ├── import.rs # scan (walkdir) → parallel extract (rayon) → save, duplicates
 │   │   │       ├── import_check.rs # check_import: dry run of an import (new, in the library, repeated)
 │   │   │       ├── edit.rs  # set_metadata / merge_metadata / apply_match (+ cover) / set_locked (FieldSet locks)
+│   │   │       ├── form.rs  # edit form text: MetadataText / BulkText → metadata / BulkEdit, FieldError (TUI + GUI)
 │   │   │       ├── bulk.rs  # bulk_edit: BulkEdit (Edit keep/set/clear, tags, renumbering) on many books
 │   │   │       ├── duplicates/ # find_duplicates (hash / ISBN / metadata keys, union-find), dismissed pairs,
 │   │   │       │             # existing_copies; quality.rs (Quality, reasons), merge.rs (plan_merge / merge_books),
@@ -116,12 +117,21 @@ metadata matching against online databases, and sending books to e-readers with 
 │   │   │   │                # Generations / Generated (stale answers), blocking, reporter (Channel progress)
 │   │   │   ├── error.rs     # CommandError { kind, message }: anyhow chain logged, kind from the core error
 │   │   │   ├── protocol.rs  # `exlibrust:` URI scheme: cover, page, epub resource, candidate cover
+│   │   │   ├── theme.rs     # [colours] roles → CSS colours (ANSI names / indexes → #rrggbb)
 │   │   │   ├── commands/    # #[tauri::command]s per area (as the TUI worker/), each over plain testable
-│   │   │   │                # functions: mod.rs (about), library, import (+ pickers), reader (+ open_url),
-│   │   │   │                # metadata, devices, duplicates
+│   │   │   │                # functions: mod.rs (about), library, edit (detail pane, edit / bulk forms,
+│   │   │   │                # remove), import (+ pickers, drops), reader (+ open_url), metadata, devices,
+│   │   │   │                # duplicates
 │   │   │   └── test_support.rs # temporary library with an EPUB and a CBZ built in code, offline client
 │   │   └── ui/              # Svelte 5 + TypeScript front-end (Vite), npm lockfile
-│   │       ├── src/         # main.ts, App.svelte, lib/api.ts (typed invoke wrappers, channels, scheme URLs), app.css
+│   │       ├── src/
+│   │       │   ├── main.ts, App.svelte (theme on :root, library screen), app.css (light / dark variables)
+│   │       │   ├── lib/     # pure TS, Vitest tests in *.test.ts: api.ts (typed invoke wrappers, channels,
+│   │       │   │            # scheme URLs), selection, virtual (grid window), keys (desktop keys), latest
+│   │       │   │            # (generations, debounce), forms, format, theme, document, style (CSSOM vars)
+│   │       │   ├── common/  # Cover (placeholder on 404), Modal (<dialog>), DocumentView (Document as text)
+│   │       │   └── library/ # Library (toolbar, keys, drops, status), CoverGrid, BookTable, DetailPane,
+│   │       │                # ImportDialog, EditForm, BulkForm, RenameDialog, WriteDialog, RemoveDialog
 │   │       └── scripts/check-licences.js # npm licences: permissive, MPL-2.0 for build tools only
 │   └── tui/                 # exlibrust-tui — binary `exlibrust` (ratatui)
 │       └── src/
@@ -229,6 +239,10 @@ metadata matching against online databases, and sending books to e-readers with 
   the `exlibrust:` scheme, never base64 over IPC. No core or plugin permission is granted without
   need: books are untrusted content (the dialog and opener plugins are called from Rust only). npm packages are pinned exactly
   (`--save-exact`) and checked by `npm run licences`; ask before adding one, as for crates.
+- GUI front-end: logic in pure modules of `ui/src/lib` with Vitest tests, components only wire
+  them; no `style="…"` or `style:` (the production CSP has no `'unsafe-inline'`): dynamic values
+  are CSS variables set by `{@attach properties(…)}` (`lib/style.ts`); book text is rendered from
+  core `Document`s, never with `{@html}`.
 - Mouse: `App::view` records what it draws where in `App::hits` (`mouse::Hits`); a click looks
   its target up there and is handled per mode, like a key. A new clickable thing is drawn and
   recorded in the same place (`hits.rows`, `hits.hints`, `hits.add`), never located by
@@ -262,7 +276,7 @@ node, cargo-tauri) on their own.
 | `just gui`              | `cargo tauri dev`: Vite dev server + debug build, live reload  |
 | `just gui-build`        | Release binary with the front-end embedded (no installers yet) |
 | `just gui-lint`         | Clippy on `exlibrust-gui` + `svelte-check`                     |
-| `just gui-test`         | GUI tests (mock runtime) + front-end build                     |
+| `just gui-test`         | GUI tests (mock runtime), front-end Vitest + build             |
 | `just gui-health-check` | npm licences (`scripts/check-licences.js`) + `npm audit`       |
 | `just gui-ci`           | All of the above checks (what CI runs)                         |
 | `just gui-icons`        | Render `icons/icon.png` from `icons/icon.svg`                  |

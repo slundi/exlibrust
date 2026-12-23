@@ -16,15 +16,17 @@ mod protocol;
 mod state;
 #[cfg(test)]
 mod test_support;
+mod theme;
 
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use exlibrust_core::{Config, log_file};
+use tauri::Manager;
 
 use crate::{
     cli::Arguments,
-    commands::{devices, duplicates, import, library, metadata, reader},
+    commands::{devices, duplicates, edit, import, library, metadata, reader},
     state::AppState,
 };
 
@@ -35,6 +37,13 @@ fn app<R: tauri::Runtime>(base: tauri::Builder<R>) -> tauri::Builder<R> {
     protocol::register(base)
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::DragDrop(drop) = event
+                && let Some(state) = window.try_state::<AppState>()
+            {
+                import::forward_drop(&state, drop);
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             commands::about,
             library::library_info,
@@ -49,9 +58,18 @@ fn app<R: tauri::Runtime>(base: tauri::Builder<R>) -> tauri::Builder<R> {
             library::rename_files,
             library::write_metadata,
             library::write_metadata_many,
+            edit::book_detail,
+            edit::check_edit,
+            edit::save_edit,
+            edit::bulk_shared,
+            edit::check_bulk,
+            edit::save_bulk,
+            edit::remove_books,
             import::import_books,
             import::sync_folder,
             import::pick_import_paths,
+            import::pick_folder,
+            import::watch_drops,
             reader::open_book,
             reader::read_chapter,
             reader::search_book,
@@ -177,7 +195,7 @@ mod tests {
             .map(|permission| permission.as_str().unwrap())
             .collect();
         let declared = declared();
-        assert_eq!(declared.len(), 41);
+        assert_eq!(declared.len(), 50);
         let expected: Vec<String> = declared
             .iter()
             .map(|name| format!("allow-{}", name.replace('_', "-")))

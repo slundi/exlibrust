@@ -44,10 +44,11 @@ impl fmt::Display for CommandError {
 impl From<anyhow::Error> for CommandError {
     fn from(error: anyhow::Error) -> Self {
         let kind = kind_of(&error);
-        if kind == ErrorKind::Internal {
-            log::error!("{error:#}");
-        } else {
-            log::warn!("{error:#}");
+        match kind {
+            ErrorKind::Internal => log::error!("{error:#}"),
+            // Expected: a book without a cover, a stale request…
+            ErrorKind::NotFound => log::debug!("{error:#}"),
+            _ => log::warn!("{error:#}"),
         }
         Self {
             kind,

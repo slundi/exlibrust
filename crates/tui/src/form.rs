@@ -1,6 +1,7 @@
 //! Metadata edit form: one text input per field, validation, rendering.
 
-use exlibrust_core::{Book, BookId, BookMetadata, FieldSet, Isbn};
+pub(crate) use exlibrust_core::library::form::{LIST_SEPARATOR, parse_number, parse_year};
+use exlibrust_core::{Book, BookId, BookMetadata, FieldSet, Isbn, library::form::split_list};
 use ratatui::{
     Frame,
     crossterm::event::{KeyCode, KeyEvent},
@@ -40,8 +41,6 @@ const FIELDS: [(&str, FieldSet); 10] = [
     ("Synopsis", FieldSet::SYNOPSIS),
 ];
 pub(crate) const LABEL_WIDTH: u16 = 12;
-/// Separator of list fields (authors, tags): names may contain commas.
-pub(crate) const LIST_SEPARATOR: char = ';';
 
 /// What the form asks the application to do after a key.
 #[derive(Debug, PartialEq)]
@@ -155,14 +154,7 @@ impl EditForm {
             (value != self.initial[position]).then_some(value.trim())
         };
         let text = |value: &str| (!value.is_empty()).then(|| value.to_owned());
-        let list = |value: &str| -> Vec<String> {
-            value
-                .split(LIST_SEPARATOR)
-                .map(str::trim)
-                .filter(|item| !item.is_empty())
-                .map(str::to_owned)
-                .collect()
-        };
+        let list = split_list;
         if let Some(value) = edited(index::TITLE) {
             metadata.title = text(value);
         }
@@ -258,28 +250,6 @@ impl EditForm {
     /// Height of the popup needed to show every field.
     pub fn height(&self) -> u16 {
         u16::try_from(self.inputs.len()).unwrap_or(u16::MAX) + 4
-    }
-}
-
-/// Parses a publication year (`1965`); empty means none.
-pub(crate) fn parse_year(value: &str) -> Result<Option<i32>, String> {
-    if value.is_empty() {
-        return Ok(None);
-    }
-    match value.parse::<i32>() {
-        Ok(year) if (1000..=9999).contains(&year) => Ok(Some(year)),
-        _ => Err(format!("Year: \"{value}\" is not a year (1000 to 9999)")),
-    }
-}
-
-/// Parses a series number (`3`, `1.5`, `1,5`); empty means none.
-pub(crate) fn parse_number(value: &str) -> Result<Option<f32>, String> {
-    if value.is_empty() {
-        return Ok(None);
-    }
-    match value.replace(',', ".").parse::<f32>() {
-        Ok(number) if number.is_finite() && number >= 0.0 => Ok(Some(number)),
-        _ => Err(format!("Number: \"{value}\" is not a positive number")),
     }
 }
 

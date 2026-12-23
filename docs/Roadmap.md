@@ -558,7 +558,7 @@ front-end and EPUB rendering decisions (see open decisions).
       `setup-node`, then the same checks)
 - [ ] Known gaps: no formatter or linter for the TypeScript / Svelte sources yet (dprint formats
       the JSON); the GUI is outside the coverage gate (`just coverage-check` runs the default
-      members); no front-end unit tests until there is logic to test (9.4)
+      members); front-end unit tests: Vitest since 9.4
 
 ### 9.3 Rust back-end: state, commands, events
 
@@ -601,20 +601,39 @@ front-end and EPUB rendering decisions (see open decisions).
 
 ### 9.4 Library screen
 
-- [ ] Cover grid (virtualised: 10,000 books scroll smoothly; thumbnails from the cache, a placeholder
+- [x] Cover grid (virtualised: 10,000 books scroll smoothly; thumbnails from the cache, a placeholder
       for books without), table view with the TUI columns as an alternative; missing files flagged
-- [ ] Sort (title / author / series / date added, reversible) and search as you type (FTS)
-- [ ] Detail pane: cover, metadata, locked fields, files, synopsis (from `Document::from_synopsis`,
-      never raw HTML)
-- [ ] Selection: click, `Ctrl` / `Shift` click, select all shown; actions act on the selection
-- [ ] Import: file and folder pickers, drag and drop onto the window, in-place option, progress, report
-      (imported, duplicates, failures)
-- [ ] Metadata edit form (validation of number, year and ISBN, locks) and bulk edit form (keep / set /
-      clear, tags added / removed, series renumbering)
-- [ ] Rename preview (old → new paths, folder for files outside the library), write back into EPUBs,
-      remove with confirmation (keep or delete files)
-- [ ] Theme: `[colours]` roles as CSS variables, light / dark from the system; keyboard navigation of
-      the grid (whether `[keys.library]` applies to the GUI: decide)
+      (`lib/virtual.ts`: only the rows in view plus a margin are rendered; the cover `<img>` falls
+      back to the title on a 404; `coverUrl` carries a version bumped after imports; the view
+      choice is kept in `localStorage`)
+- [x] Sort (title / author / series / date added, reversible) and search as you type (FTS)
+      (debounced, stale listings dropped by generation on both sides; table headings sort too)
+- [x] Detail pane: cover, metadata, locked fields, files, synopsis (from `Document::from_synopsis`,
+      never raw HTML) (`book_detail`; `DocumentView` renders blocks as text, web links through
+      `open_url`, no `{@html}`)
+- [x] Selection: click, `Ctrl` / `Shift` click, select all shown; actions act on the selection
+      (`lib/selection.ts`, by book id: kept across reloads and searches for the books still
+      shown; bulk edits and renumbering follow the order shown)
+- [x] Import: file and folder pickers, drag and drop onto the window, in-place option, progress, report
+      (imported, duplicates, failures) (drops reach the page through the Rust window event and a
+      channel, `watch_drops`: no core event permission)
+- [x] Metadata edit form (validation of number, year and ISBN, locks) and bulk edit form (keep / set /
+      clear, tags added / removed, series renumbering) (the form logic moved from the TUI to core,
+      `library::form`: `MetadataText`, `BulkText`, field errors; checked by core as you type;
+      changed fields are locked on save, the number shares the series lock)
+- [x] Rename preview (old → new paths, folder for files outside the library), write back into EPUBs,
+      remove with confirmation (keep or delete files) (`pick_folder`; write-back and imports report
+      progress in their dialogs, file checks in the status line)
+- [x] Theme: `[colours]` roles as CSS variables, light / dark from the system; keyboard navigation of
+      the grid (whether `[keys.library]` applies to the GUI: decide) (decided: fixed desktop keys,
+      `[keys.*]` stays TUI-only: arrows / Home / End / PageUp / PageDown, Shift extends, Space
+      toggles, Ctrl+A, F2 edits, Delete removes, Ctrl+F or `/` searches, Ctrl+I imports, Enter
+      reserved for the reader; colours converted in Rust, `theme.rs`, ANSI names and indexes to
+      `#rrggbb`; CSS variables set through the CSSOM, never `style="…"`, as the CSP has no
+      `'unsafe-inline'`)
+- [x] Front-end unit tests: Vitest (exact version, licence-checked) on the pure modules of `ui/src/lib`
+      (selection, virtual window, keys, generations, forms, formatting, theme, documents), run by
+      `just gui-test`
 
 ### 9.5 EPUB reader
 

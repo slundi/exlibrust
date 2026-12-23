@@ -20,13 +20,14 @@ use anyhow::{Context, Result, anyhow};
 use exlibrust_core::{
     ApiKeys, BookId, BookMetadata, ComicRecord, Config, DeviceProfile, EpubRecord, FieldSet,
     HttpClient, ImportOptions, Library, LibraryMode, ReaderOptions,
+    config::Colours,
     http::ResponseCache,
     matching::{MatchTarget, Scored},
 };
 use serde::Serialize;
 use tauri::ipc::{Channel, IpcResponse};
 
-use crate::error::CommandError;
+use crate::{commands::import::DropEvent, error::CommandError};
 
 /// Everything the commands share; cheap to clone.
 #[derive(Clone)]
@@ -65,6 +66,10 @@ pub struct Shared {
     pub candidates: Mutex<Option<Found>>,
     /// Latest generation of each stream of requests.
     pub generations: Generations,
+    /// `[colours]` roles.
+    pub colours: Colours,
+    /// Where files dropped on the window are reported (`watch_drops`).
+    pub drops: Mutex<Option<Channel<DropEvent>>>,
 }
 
 impl AppState {
@@ -102,6 +107,8 @@ impl AppState {
             session: Mutex::default(),
             candidates: Mutex::default(),
             generations: Generations::default(),
+            colours: config.colours,
+            drops: Mutex::default(),
         })))
     }
 

@@ -114,8 +114,31 @@ export interface BookPath {
   path: string;
 }
 
-/** Opaque: bulk edit form values (9.4). */
-export type BulkEdit = Record<string, unknown>;
+/** What a bulk edit does to one field. */
+export type Edit<T> = "keep" | "clear" | { set: T };
+
+/** A partial edit of many books (see `BulkText` for the form). */
+export interface BulkEdit {
+  authors: Edit<string[]>;
+  series: Edit<string>;
+  renumber_from: number | null;
+  language: Edit<string>;
+  publisher: Edit<string>;
+  year: Edit<number>;
+  tags: Edit<string[]>;
+  remove_tags: string[];
+  add_tags: string[];
+}
+
+/** `[colours]` roles as CSS colours; `null` keeps the GUI default. */
+export interface CssColours {
+  accent: string | null;
+  success: string | null;
+  warning: string | null;
+  error: string | null;
+  muted: string | null;
+  selection: string | null;
+}
 
 // --- Library ----------------------------------------------------------------
 
@@ -125,6 +148,7 @@ export interface LibraryInfo {
   sync_on_start: boolean;
   online: boolean;
   reader: { max_width: number; margin: number; page_separator: boolean };
+  colours: CssColours;
 }
 
 export interface BulkEdited {
@@ -172,6 +196,87 @@ export const writeMetadataMany = (
   progress: (count: Count) => void,
 ): Promise<WriteCounts> => invoke("write_metadata_many", { ids, onProgress: new Channel(progress) });
 
+// --- Detail pane and edit forms ---------------------------------------------
+
+/** A field of the edit forms. */
+export type FormField =
+  | "title"
+  | "authors"
+  | "series"
+  | "number"
+  | "language"
+  | "publisher"
+  | "year"
+  | "isbn"
+  | "tags"
+  | "synopsis"
+  | "add_tags"
+  | "remove_tags";
+
+/** An invalid field and why (the message names the field). */
+export interface FieldError {
+  field: FormField;
+  message: string;
+}
+
+/** A book's metadata as the edit form shows it (lists `;`-separated). */
+export interface MetadataText {
+  title: string;
+  authors: string;
+  series: string;
+  number: string;
+  language: string;
+  publisher: string;
+  year: string;
+  isbn: string;
+  tags: string;
+  synopsis: string;
+}
+
+export interface BookDetail {
+  book: Book;
+  /** The synopsis parsed into blocks: render it, never as HTML. */
+  synopsis: Document | null;
+  text: MetadataText;
+}
+
+/** The values every selected book shares (`null`: they differ). */
+export interface SharedText {
+  authors: string | null;
+  series: string | null;
+  language: string | null;
+  publisher: string | null;
+  year: string | null;
+  tags: string | null;
+}
+
+/** A bulk edit form, validated by core. */
+export interface BulkText {
+  authors: Edit<string>;
+  series: Edit<string>;
+  renumber_from: string;
+  language: Edit<string>;
+  publisher: Edit<string>;
+  year: Edit<string>;
+  tags: Edit<string>;
+  add_tags: string;
+  remove_tags: string;
+}
+
+export const bookDetail = (id: BookId): Promise<BookDetail> => invoke("book_detail", { id });
+export const checkEdit = (id: BookId, text: MetadataText): Promise<FieldError[]> =>
+  invoke("check_edit", { id, text });
+/** Saves an edit; the locked fields become `locked` plus the changed ones. */
+export const saveEdit = (id: BookId, text: MetadataText, locked: FieldSet): Promise<Book> =>
+  invoke("save_edit", { id, text, locked });
+export const bulkShared = (ids: BookId[]): Promise<SharedText> => invoke("bulk_shared", { ids });
+export const checkBulk = (text: BulkText): Promise<FieldError[]> => invoke("check_bulk", { text });
+/** Applies the bulk form to `ids`, in this order (the renumbering order). */
+export const saveBulk = (ids: BookId[], text: BulkText): Promise<BulkEdited> =>
+  invoke("save_bulk", { ids, text });
+export const removeBooks = (ids: BookId[], files: "keep" | "delete"): Promise<number> =>
+  invoke("remove_books", { ids, files });
+
 // --- Import -----------------------------------------------------------------
 
 export interface ImportProgress {
@@ -207,6 +312,20 @@ export const syncFolder = (progress: (progress: ImportProgress) => void): Promis
 /** Native picker (empty when cancelled). */
 export const pickImportPaths = (pick: "files" | "folders"): Promise<string[]> =>
   invoke("pick_import_paths", { pick });
+
+/** One folder (`null` when cancelled). */
+export const pickFolder = (title: string): Promise<string | null> =>
+  invoke("pick_folder", { title });
+
+/** Files dragged over or dropped on the window. */
+export type DropEvent =
+  | { kind: "enter"; paths: string[] }
+  | { kind: "leave" }
+  | { kind: "drop"; paths: string[] };
+
+/** Reports drags and drops on the window (one watcher at a time). */
+export const watchDrops = (listener: (event: DropEvent) => void): Promise<void> =>
+  invoke("watch_drops", { onDrop: new Channel(listener) });
 
 // --- Reader -----------------------------------------------------------------
 
@@ -253,8 +372,44 @@ export interface OpenedBook {
   bookmarks: Bookmark[];
 }
 
-/** Opaque: a parsed chapter (blocks of styled inlines), rendered in 9.5. */
-export type Document = Record<string, unknown>;
+export interface TextStyle {
+  bold: boolean;
+  italic: boolean;
+  code: boolean;
+  strike: boolean;
+  underline: boolean;
+  superscript: boolean;
+  subscript: boolean;
+}
+
+export interface Inline {
+  text: string;
+  style: TextStyle;
+  link: string | null;
+}
+
+export type BlockKind =
+  | "paragraph"
+  | "preformatted"
+  | "rule"
+  | { heading: number }
+  | { list_item: { marker: string | null } }
+  | { image: { href: string; alt: string } }
+  | { table: { rows: { header: boolean; cells: string[] }[] } };
+
+export interface Block {
+  kind: BlockKind;
+  content: Inline[];
+  list_depth: number;
+  quote_depth: number;
+}
+
+/** A parsed chapter or synopsis: blocks of styled inlines (never raw HTML). */
+export interface Document {
+  blocks: Block[];
+  anchors: Record<string, number>;
+  truncated: boolean;
+}
 
 export interface SearchHit {
   chapter: number;
@@ -476,8 +631,9 @@ export const dismissDuplicates = (ids: BookId[]): Promise<number> =>
 
 const resource = (path: string): string => convertFileSrc(path, "exlibrust");
 
-/** Cover thumbnail of a book. */
-export const coverUrl = (id: BookId): string => resource(`cover/${id}`);
+/** Cover thumbnail of a book; bump `version` after the cover changed. */
+export const coverUrl = (id: BookId, version = 0): string =>
+  `${resource(`cover/${id}`)}?v=${version}`;
 /** Page `page` of the comic open in the reader. */
 export const pageUrl = (id: BookId, page: number): string => resource(`page/${id}/${page}`);
 /** A resource of the EPUB open in the reader, by the root-relative href of its chapters. */

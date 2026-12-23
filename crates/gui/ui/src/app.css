@@ -1,12 +1,127 @@
-/* Global styles; the colour roles follow the TUI's [colours] (phase 9.4). */
+/* Global styles. The colour roles follow the TUI's [colours] (lib/theme.ts
+   overrides them on :root); light or dark follows the system. */
 :root {
   color-scheme: light dark;
+  --bg: #fbfaf8;
+  --fg: #1f2328;
+  --panel: #f1eee9;
+  --border: #d8d3cb;
   --accent: #b5651d;
+  --success: #2e7d32;
+  --warning: #a66a00;
+  --error: #c0392b;
   --muted: #6b7a85;
+  --selection: #f3dcc4;
+  --cursor: var(--accent);
+  --placeholder: #e4dfd7;
   font-family: system-ui, sans-serif;
-  line-height: 1.5;
+  font-size: 14px;
+  line-height: 1.45;
+  background: var(--bg);
+  color: var(--fg);
 }
 
-body {
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1b1d21;
+    --fg: #e6e3de;
+    --panel: #24272c;
+    --border: #3a3e45;
+    --accent: #e3994f;
+    --success: #81c784;
+    --warning: #e0b050;
+    --error: #ef7a6c;
+    --muted: #949ea6;
+    --selection: #4a3a2a;
+    --placeholder: #30343a;
+  }
+}
+
+html,
+body,
+#app {
+  height: 100%;
   margin: 0;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.25rem 0.7rem;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--bg);
+}
+
+input[type="text"],
+input[type="search"],
+select,
+textarea {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.25rem 0.5rem;
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.error {
+  color: var(--error);
+}
+
+.success {
+  color: var(--success);
+}
+
+.badge {
+  display: inline-block;
+  border-radius: 3px;
+  padding: 0 0.35rem;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  border: 1px solid currentColor;
+}
+
+.badge.missing {
+  color: var(--error);
+}
+
+.badge.locked {
+  color: var(--warning);
+}
+
+progress {
+  accent-color: var(--accent);
 }
