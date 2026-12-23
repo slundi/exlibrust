@@ -11,6 +11,9 @@
   "excludes": [
     "**/.git",
     "**/target",
+    "**/node_modules",
+    "**/package-lock.json",
+    "crates/gui/gen",
     "Cargo.lock"
   ],
   "plugins": [

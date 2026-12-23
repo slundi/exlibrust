@@ -32,7 +32,7 @@ Planned for 1.0:
   Jikan (MyAnimeList)
 - **Send to e-reader** with optional optimisation: greyscale for e-ink, resize to the screen,
   compression / quantisation, image stripping (cover kept)
-- A desktop GUI (Tauri 2) will follow, built on the same core library
+- A desktop GUI (Tauri 2 + Svelte) is in progress, built on the same core library (`just gui`)
 
 ## Installation
 
@@ -77,7 +77,7 @@ file. See [docs/CLI.md](docs/CLI.md) for commands, options, shell completions, f
 | -------------------------------- | ----------------------------------------------------------------------- |
 | `crates/core` (`exlibrust-core`) | Formats, metadata, library, online providers, e-reader transfer. No UI. |
 | `crates/tui` (`exlibrust-tui`)   | Terminal front-end, binary `exlibrust` (ratatui).                       |
-| `crates/gui` (planned)           | Desktop front-end (Tauri 2).                                            |
+| `crates/gui` (`exlibrust-gui`)   | Desktop front-end (Tauri 2 + Svelte), in progress: `just gui`.          |
 
 ## Contributing
 

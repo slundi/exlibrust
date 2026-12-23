@@ -7,7 +7,7 @@ alternative) written in Rust: local library, EPUB reader, comic/manga reader (CB
 metadata matching against online databases, and sending books to e-readers with image optimisation.
 
 - **Primary target**: Linux (x86_64, aarch64); Windows and macOS supported via CI
-- **Type**: Cargo workspace — library (`exlibrust-core`) + TUI binary (`exlibrust`), GUI (Tauri 2) later
+- **Type**: Cargo workspace — library (`exlibrust-core`) + TUI binary (`exlibrust`), GUI binary (`exlibrust-gui`, Tauri 2 + Svelte, phase 9: skeleton only)
 - **Crates.io**: `exlibrust-core` is publishable from 1.0 (`publish = true`, own README); `exlibrust-tui`
   is not (workspace `publish = false`), it ships as release binaries, `.deb` and Nix
 - **Licence**: MIT OR Apache-2.0 — every new dependency must be compatible (no GPL: e.g. use
@@ -103,6 +103,17 @@ metadata matching against online databases, and sending books to e-readers with 
 │   │   ├── benches/         # Criterion: scan, import, 1,000-book listing/search, chapter, duplicates, send, ranking
 │   │   ├── examples/        # inspect (a file), catalogue (import + search), lookup (online metadata)
 │   │   └── README.md        # crates.io page (LICENSE-* are symlinks to the root ones)
+│   ├── gui/                 # exlibrust-gui — binary `exlibrust-gui` (Tauri 2), not in default-members (WebKitGTK)
+│   │   ├── build.rs         # tauri-build: app commands declared (AppManifest), so capabilities grant them by name
+│   │   ├── tauri.conf.json  # window, CSP (+ devCsp for Vite), devUrl / frontendDist, no bundle yet
+│   │   ├── capabilities/    # default.json: the main window may call `allow-<command>` only
+│   │   ├── icons/           # icon.svg (source), icon.png (window icon, `just gui-icons`)
+│   │   ├── src/
+│   │   │   ├── main.rs      # app(builder): commands on the real or the mock runtime; IPC test
+│   │   │   └── commands.rs  # #[tauri::command]s (about)
+│   │   └── ui/              # Svelte 5 + TypeScript front-end (Vite), npm lockfile
+│   │       ├── src/         # main.ts, App.svelte, lib/api.ts (typed invoke wrappers), app.css
+│   │       └── scripts/check-licences.js # npm licences: permissive, MPL-2.0 for build tools only
 │   └── tui/                 # exlibrust-tui — binary `exlibrust` (ratatui)
 │       └── src/
 │           ├── main.rs      # entry point: arguments, config, log, headless command or UI event loop
@@ -181,7 +192,7 @@ metadata matching against online databases, and sending books to e-readers with 
 
 ### Architecture rules
 
-- **All logic lives in `exlibrust-core`.** Front-ends (TUI now, GUI later) only translate user
+- **All logic lives in `exlibrust-core`.** Front-ends (TUI, GUI) only translate user
   input into core calls and render results. If the GUI would need to duplicate it, it belongs in core.
 - Core never prints, never touches the terminal, and logs through the `log` facade only.
 - Format readers implement `BookRecord`; online sources implement `SearchProvider` (+ optionally
@@ -202,6 +213,11 @@ metadata matching against online databases, and sending books to e-readers with 
   connection (SQLite WAL) so browsing continues meanwhile. The reader keeps the open book in a
   worker session; its answers carry the book id (and a generation for comic pages) so stale ones
   are dropped.
+- GUI (Tauri 2): a new `#[tauri::command]` is added to `generate_handler!` in `main.rs`, declared
+  in `build.rs` (`AppManifest::commands`) and granted in `capabilities/default.json`
+  (`allow-<command>`), with a typed wrapper in `ui/src/lib/api.ts`. No core or plugin permission
+  is granted without need: books are untrusted content. npm packages are pinned exactly
+  (`--save-exact`) and checked by `npm run licences`; ask before adding one, as for crates.
 - Mouse: `App::view` records what it draws where in `App::hits` (`mouse::Hits`); a click looks
   its target up there and is handled per mode, like a key. A new clickable thing is drawn and
   recorded in the same place (`hits.rows`, `hits.hints`, `hits.add`), never located by
@@ -223,6 +239,22 @@ Always use `just` recipes rather than raw `cargo` commands.
 | `just lint`       | `cargo clippy --all-targets --all-features -- -D warnings` |
 | `just fmt`        | `cargo fmt --all`                                          |
 | `just watch`      | Rebuild on file changes                                    |
+
+### GUI
+
+The GUI (`crates/gui`) is a workspace member outside `default-members`: the recipes above never
+build it, so they need no WebKitGTK. The `gui*` recipes enter `nix develop .#gui` (WebKitGTK,
+node, cargo-tauri) on their own.
+
+| Command                 | Description                                                    |
+| ----------------------- | -------------------------------------------------------------- |
+| `just gui`              | `cargo tauri dev`: Vite dev server + debug build, live reload  |
+| `just gui-build`        | Release binary with the front-end embedded (no installers yet) |
+| `just gui-lint`         | Clippy on `exlibrust-gui` + `svelte-check`                     |
+| `just gui-test`         | GUI tests (mock runtime) + front-end build                     |
+| `just gui-health-check` | npm licences (`scripts/check-licences.js`) + `npm audit`       |
+| `just gui-ci`           | All of the above checks (what CI runs)                         |
+| `just gui-icons`        | Render `icons/icon.png` from `icons/icon.svg`                  |
 
 ### Quality
 
@@ -268,7 +300,7 @@ Recipes that cross-compile enter the release shell (`nix develop .#release`) on 
 ### Error handling
 
 - **`thiserror`** in `exlibrust-core`: one typed `Error` enum (`#[non_exhaustive]`) in `error.rs`
-- **`anyhow`** in front-ends (`exlibrust-tui`, later `exlibrust-gui`) only
+- **`anyhow`** in front-ends (`exlibrust-tui`, `exlibrust-gui`) only
 - Always use `?` to propagate; never silently discard errors with `let _ =`
 
 ### Dependencies

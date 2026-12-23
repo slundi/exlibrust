@@ -172,6 +172,42 @@
           '';
         });
 
+        # GUI shell (`nix develop .#gui`): the default shell plus what the
+        # Tauri GUI (crates/gui) builds and runs with: WebKitGTK and its GTK
+        # stack (Linux), node for the Svelte front-end, the Tauri CLI. Kept
+        # apart so the default shell and the TUI CI jobs stay light; the
+        # `just gui-*` recipes need it.
+        devShells.gui = self.devShells.${system}.default.overrideAttrs (old: {
+          nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [ pkgs.pkg-config ];
+          buildInputs =
+            old.buildInputs
+            ++ (with pkgs; [
+              nodejs # Svelte + Vite front-end (npm)
+              cargo-tauri # `cargo tauri dev` / `cargo tauri build`
+            ])
+            ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux (
+              with pkgs;
+              [
+                webkitgtk_4_1 # the webview (Tauri 2 needs the 4.1 API, libsoup 3)
+                gtk3
+                libsoup_3
+                glib
+                librsvg # SVG icons in GTK
+                xdotool # libxdo: menu accelerators (muda)
+                gsettings-desktop-schemas # file dialogs read GSettings schemas
+              ]
+            );
+          # Tells the `just gui-*` recipes they are already inside this shell.
+          IN_NIX_GUI_SHELL = "1";
+          shellHook = old.shellHook + ''
+            ${pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
+              # GTK file dialogs abort without their GSettings schemas.
+              export XDG_DATA_DIRS="${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}:${pkgs.gtk3}/share/gsettings-schemas/${pkgs.gtk3.name}''${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
+            ''}
+            echo "GUI Shell Loaded (WebKitGTK, node, cargo-tauri)"
+          '';
+        });
+
         # App definition (allows 'nix run')
         apps.default = flake-utils.lib.mkApp {
           drv = self.packages.${system}.default;

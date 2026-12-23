@@ -1,8 +1,10 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/tui"]
-# "crates/gui" (Tauri 2) joins the workspace in phase 9 — see docs/Roadmap.md.
-# It stays out until then so CI does not need the WebKitGTK system libraries.
+members = ["crates/core", "crates/gui", "crates/tui"]
+# The GUI (Tauri 2) needs the WebKitGTK system libraries: plain `cargo build`,
+# `just build / test / lint` and `nix build` leave it out; `just gui-*` (in
+# `nix develop .#gui`) build it.
+default-members = ["crates/core", "crates/tui"]
 
 [workspace.package]
 version = "1.0.0"
@@ -48,6 +50,9 @@ rusqlite = { version = "0.44.0", features = ["bundled", "collation"] }
 serde = { version = "1.0.230", features = ["derive"] } # provider answers (phase 5)
 serde_json = "1.0.157" # provider answers (phase 5); already pulled in by reqwest's `json`
 sevenz-rust2 = { version = "0.29.0", default-features = false } # CB7 (phase 1)
+# GUI (phase 9): Tauri 2 desktop shell; the web front-end is in crates/gui/ui (Svelte)
+tauri = "2.13.1"
+tauri-build = "2.8.1"
 tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "fs", "sync"] }
 toml-span = "0.7.2" # config file (read only, spans in errors)
 twox-hash = { version = "2.1.5", default-features = false, features = ["std", "xxhash3_128"] } # duplicate detection

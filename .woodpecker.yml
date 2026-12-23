@@ -29,6 +29,14 @@ steps:
     commands:
       - nix develop --command just scan-secrets
       - nix develop --command just health-check
+  # The GUI (crates/gui) needs WebKitGTK and node: its own shell (`.#gui`).
+  # Clippy, svelte-check, tests, front-end build, npm licences and audit.
+  gui:
+    image: nixos/nix:latest
+    environment:
+      NIX_CONFIG: "experimental-features = nix-command flakes"
+    commands:
+      - nix develop .#gui --command just gui-ci
   coverage:
     image: nixos/nix:latest
     environment:

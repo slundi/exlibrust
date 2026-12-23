@@ -20,7 +20,6 @@ conversion zoo, no content server, no plugin system.
 | Phase | Decision                 | Options                                                                                                                    | Leaning                                                                                                                                               |
 | ----- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | later | NFO generation           | for sharing (scene-style text, as on torrent sites) rather than library use; one per book or per folder                    | deferred (not in phase 3)                                                                                                                             |
-| 9     | GUI front-end            | TypeScript (Svelte / vanilla) / Rust WASM (Leptos)                                                                         | —                                                                                                                                                     |
 | 9     | GUI EPUB rendering       | the book's XHTML + CSS in the webview / core `Document` turned into HTML                                                   | — (native keeps the book's look, but reading positions must map to the `Document` blocks the TUI saves; `Document` shares positions and search as is) |
 | later | Format conversion        | general converter (EPUB 2 ↔ 3, MOBI / AZW3, CB* → CBZ…) / only conversions serving the library and sends                   | targeted only: CB* → CBZ, KEPUB when sending to Kobo; no EPUB 2 ↔ 3 (every reader opens both), no native MOBI / AZW3 writer                           |
 | later | CB* → CBZ in the library | replace the original / add the CBZ as a second file of the book; either way asks first in a referenced library (originals) | — (reuses `device/optimise/comic.rs`; CBZ drops the non-free `unrar` dependency and can hold a ComicInfo.xml)                                         |
@@ -42,7 +41,10 @@ name (no reference rewriting), comic pages become `0001.jpg`… in a CBZ; a devi
 `profile:volume name` (phase 6). Core parses `[keys]` and `[colours]` into neutral types (`KeyChord`,
 `Colour`) and keeps each binding's position; the front-end owns the action names and reports unknown
 ones; global options go before the sub-command (phase 7). Provider answers are read with `serde`
-(derive) and `serde_json`, already in the tree through reqwest (phase 5).
+(derive) and `serde_json`, already in the tree through reqwest (phase 5). The GUI front-end is Svelte 5 + TypeScript
+built with Vite (node in the `.#gui` shell; npm packages pinned and licence-checked); the GUI crate is
+outside the workspace default members, so only `just gui-*` needs WebKitGTK; MPL-2.0 is allowed per
+crate for Tauri's dependencies only (phase 9).
 
 ---
 
@@ -524,20 +526,39 @@ front-end and EPUB rendering decisions (see open decisions).
 
 ### 9.2 Crate skeleton and build
 
-- [ ] Resolve the front-end decision (TypeScript with Svelte or vanilla, or Leptos in WASM): it decides
-      the web tool chain (node + bundler, or `trunk` + `wasm32-unknown-unknown`)
-- [ ] `crates/gui` (`exlibrust-gui`, binary `exlibrust-gui`, `publish = false`): Rust in `src/`, web
+- [x] Resolve the front-end decision (TypeScript with Svelte or vanilla, or Leptos in WASM): it decides
+      the web tool chain (node + bundler, or `trunk` + `wasm32-unknown-unknown`) (Svelte 5 +
+      TypeScript, Vite; TypeScript 6, the last JavaScript-based one: svelte-check only has
+      experimental support for TypeScript 7)
+- [x] `crates/gui` (`exlibrust-gui`, binary `exlibrust-gui`, `publish = false`): Rust in `src/`, web
       sources in a folder of the crate; `tauri` + `tauri-build` (and the plugins used) pinned in
-      `[workspace.dependencies]`
-- [ ] `cargo deny check` and `cargo machete` with Tauri's dependency tree: licences (MPL-2.0 crates
+      `[workspace.dependencies]` (Tauri 2.13; `ui/` with a first screen showing the `about`
+      command's answer; commands declared in `build.rs` and granted one by one in
+      `capabilities/default.json`, no core permission; strict CSP, a looser `devCsp` for Vite;
+      window icon rendered from `icons/icon.svg`; tests over Tauri's mock runtime)
+- [x] `cargo deny check` and `cargo machete` with Tauri's dependency tree: licences (MPL-2.0 crates
       such as `cssparser` / `selectors` may come in through `tauri-utils`), duplicate versions,
-      advisories; update `deny.toml` or drop the feature that pulls them in
-- [ ] Keep `just build` / `just test` / `just lint` working without WebKitGTK (workspace
+      advisories; update `deny.toml` or drop the feature that pulls them in (no feature drops
+      them: `cssparser`, `cssparser-macros`, `dtoa-short`, `selectors` only run in tauri-codegen
+      at build time, `option-ext` is linked through `dirs`, a required dependency of tauri and
+      wry; all five allowed by name in `deny.toml`; duplicate versions are warnings, no
+      advisory. npm side: `npm run licences` (permissive for what ships, MPL-2.0 for build
+      tools: Vite's `lightningcss`) and `npm audit`)
+- [x] Keep `just build` / `just test` / `just lint` working without WebKitGTK (workspace
       `default-members` without the GUI, separate `just gui-*` recipes), or require it in every shell:
-      decide
-- [ ] Flake dev shell: WebKitGTK 4.1, libsoup 3, GTK 3, librsvg, `pkg-config`, the web tool chain;
-      `just gui` (dev run with reload) and `just gui-build`
-- [ ] CI: build, clippy and tests of the GUI crate on Linux (Forgejo Actions + Woodpecker)
+      decide (`default-members`; the recipes dropped `--workspace`, which overrides it; `nix
+      build` and the release builds leave the GUI out too)
+- [x] Flake dev shell: WebKitGTK 4.1, libsoup 3, GTK 3, librsvg, `pkg-config`, the web tool chain;
+      `just gui` (dev run with reload) and `just gui-build` (a `.#gui` shell on top of the default
+      one, with node, cargo-tauri, libxdo and the GSettings schemas file dialogs need; the `gui*`
+      recipes enter it on their own; also `gui-lint`, `gui-test`, `gui-health-check`, `gui-ci`,
+      `gui-icons`)
+- [x] CI: build, clippy and tests of the GUI crate on Linux (Forgejo Actions + Woodpecker)
+      (Woodpecker: `just gui-ci` in `.#gui`; Forgejo Actions: WebKitGTK from apt, node from
+      `setup-node`, then the same checks)
+- [ ] Known gaps: no formatter or linter for the TypeScript / Svelte sources yet (dprint formats
+      the JSON); the GUI is outside the coverage gate (`just coverage-check` runs the default
+      members); no front-end unit tests until there is logic to test (9.4)
 
 ### 9.3 Rust back-end: state, commands, events
 

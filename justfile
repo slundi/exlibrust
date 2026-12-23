@@ -48,7 +48,7 @@ docker_platforms := "linux/amd64=x86_64-unknown-linux-musl linux/arm64=aarch64-u
 
 # Build the project in debug mode
 build:
-    cargo build --workspace
+    cargo build
 
 # Run the project
 run *args:
@@ -62,8 +62,8 @@ watch:
 
 # Run all tests
 test:
-    cargo nextest run --workspace --all-features
-    cargo test --workspace --all-features --doc
+    cargo nextest run --all-features
+    cargo test --all-features --doc
 
 # Run a full health check (Vulnerabilities, Unmaintained crates, Licenses, Unused Deps)
 health-check:
@@ -76,7 +76,7 @@ outdated:
 
 # Run clippy with strict warnings
 lint:
-    cargo clippy --workspace --all-targets --all-features -- -D warnings
+    cargo clippy --all-targets --all-features -- -D warnings
 
 # Format all code
 fmt:
@@ -103,14 +103,62 @@ scan-secrets:
 
 # Generate lcov.info for editor coverage display (vscode-coverage-gutters)
 coverage:
-    cargo llvm-cov --workspace --all-features --lcov --output-path lcov.info
+    cargo llvm-cov --all-features --lcov --output-path lcov.info
 
 # Check that overall line coverage meets the 85% threshold
 # BASE is accepted for interface compatibility with CI (e.g.: just coverage-check master)
 [doc("Check that overall line coverage meets the 85% threshold")]
 coverage-check BASE="master":
-    cargo llvm-cov --workspace --all-features --lcov --output-path lcov.info
+    cargo llvm-cov --all-features --lcov --output-path lcov.info
     cargo llvm-cov report --fail-under-lines 85
+
+# --- GUI (crates/gui: Tauri 2 + Svelte) ---
+# The GUI needs WebKitGTK, node and cargo-tauri: these recipes enter
+# `nix develop .#gui` on their own unless already inside it. The recipes above
+# (build, test, lint, coverage) leave the GUI out (workspace default-members).
+
+gui_shell := if env("IN_NIX_GUI_SHELL", "") == "1" { "" } else { "nix develop " + justfile_directory() + "#gui --command" }
+
+# Install the front-end's npm packages exactly as locked
+[working-directory('crates/gui/ui')]
+gui-install:
+    {{ gui_shell }} npm ci
+
+# Run the GUI with live reload (Vite dev server + debug build)
+[working-directory('crates/gui')]
+gui: gui-install
+    {{ gui_shell }} cargo tauri dev
+
+# Build the GUI release binary with the front-end embedded (no installers yet)
+[working-directory('crates/gui')]
+gui-build: gui-install
+    {{ gui_shell }} cargo tauri build --no-bundle
+
+# Clippy on the GUI crate, then type-check the front-end (svelte-check)
+gui-lint: gui-install
+    {{ gui_shell }} cargo clippy -p exlibrust-gui --all-targets --all-features -- -D warnings
+    cd crates/gui/ui && {{ gui_shell }} npm run check
+
+# Run the GUI tests (Rust commands over the mock runtime), then build the front-end
+gui-test: gui-install
+    {{ gui_shell }} cargo nextest run -p exlibrust-gui --all-features
+    cd crates/gui/ui && {{ gui_shell }} npm run build
+
+# npm licences (cargo deny covers the Rust side) and known vulnerabilities
+[working-directory('crates/gui/ui')]
+gui-health-check: gui-install
+    {{ gui_shell }} npm run licences
+    {{ gui_shell }} npm audit
+
+# Render the window icon from its SVG source
+[working-directory('crates/gui')]
+gui-icons:
+    {{ gui_shell }} cargo tauri icon icons/icon.svg --output icons --png 512
+    mv icons/512x512.png icons/icon.png
+
+# Every GUI check CI runs
+gui-ci: gui-lint gui-test gui-health-check
+    @echo "GUI checks passed!"
 
 # --- Cleanup ---
 

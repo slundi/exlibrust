@@ -1,0 +1,24 @@
+{
+  "name": "exlibrust-gui-ui",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Web front-end of exlibrust-gui (Svelte, rendered by the Tauri webview)",
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+    "licences": "node scripts/check-licences.js"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "2.13.0"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "7.4.0",
+    "svelte": "5.63.0",
+    "svelte-check": "4.8.2",
+    "typescript": "6.0.3",
+    "vite": "8.4.5"
+  }
+}

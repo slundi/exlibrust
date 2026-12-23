@@ -1,0 +1,38 @@
+[package]
+name = "exlibrust-gui"
+version.workspace = true
+authors.workspace = true
+categories = ["gui"]
+edition.workspace = true
+homepage.workspace = true
+keywords = ["ebook", "epub", "manga", "gui", "reader"]
+license.workspace = true
+publish.workspace = true
+readme = "../../README.md"
+repository.workspace = true
+rust-version.workspace = true
+description = "Desktop e-book and manga library manager and reader (Tauri)"
+
+[[bin]]
+name = "exlibrust-gui"
+path = "src/main.rs"
+
+[features]
+default = ["cbr"]
+# CBR support (UnRAR, non-free licence); see exlibrust-core.
+cbr = ["exlibrust-core/cbr"]
+
+[dependencies]
+exlibrust-core = { workspace = true, features = ["serde"] }
+serde.workspace = true
+tauri.workspace = true
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+tauri = { workspace = true, features = ["test"] }
+
+[lints]
+workspace = true

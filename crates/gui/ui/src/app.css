@@ -1,0 +1,12 @@
+/* Global styles; the colour roles follow the TUI's [colours] (phase 9.4). */
+:root {
+  color-scheme: light dark;
+  --accent: #b5651d;
+  --muted: #6b7a85;
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+body {
+  margin: 0;
+}

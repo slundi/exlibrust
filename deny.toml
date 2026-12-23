@@ -28,6 +28,17 @@ confidence-threshold = 0.8
 exceptions = [
   # Mozilla root certificates used by rustls (reqwest): a permissive data licence.
   { allow = ["CDLA-Permissive-2.0"], crate = "webpki-root-certs" },
+  # GUI only (crates/gui, Tauri). MPL-2.0 is file-level copyleft: unmodified crates may be
+  # linked into an MIT / Apache-2.0 program. Allowed per crate, not globally, so core and the
+  # TUI stay MPL-free (core uses `etcetera` rather than `directories` for that reason).
+  # - Build time only (tauri-codegen's HTML handling, through dom_query / selectors), never
+  #   linked into the binary on desktop targets:
+  { allow = ["MPL-2.0"], crate = "cssparser" },
+  { allow = ["MPL-2.0"], crate = "cssparser-macros" },
+  { allow = ["MPL-2.0"], crate = "dtoa-short" },
+  { allow = ["MPL-2.0"], crate = "selectors" },
+  # - Linked into exlibrust-gui: `dirs` (a required dependency of tauri and wry) uses it.
+  { allow = ["MPL-2.0"], crate = "option-ext" },
 ]
 
 [bans]

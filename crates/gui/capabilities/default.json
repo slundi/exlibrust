@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The main window: the app's own commands only, no core or plugin permissions (book content is untrusted).",
+  "windows": ["main"],
+  "permissions": ["allow-about"]
+}
