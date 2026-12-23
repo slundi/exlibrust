@@ -5,7 +5,7 @@ members = ["crates/core", "crates/tui"]
 # It stays out until then so CI does not need the WebKitGTK system libraries.
 
 [workspace.package]
-version = "0.1.0"
+version = "1.0.0"
 authors = ["Sébastien LUNDI"]
 edition = "2024" # requires Rust >= 1.85
 homepage = "https://codeberg.org/slundi/exlibrust"
@@ -20,13 +20,13 @@ rust-version = "1.93" # highest MSRV among the selected crates (sevenz-rust2)
 # compiled before it is used. Entries listed but not used by any member are
 # not resolved into Cargo.lock.
 [workspace.dependencies]
-exlibrust-core = { path = "crates/core", version = "0.1.0", default-features = false } # members pick features
+exlibrust-core = { path = "crates/core", version = "1.0.0", default-features = false } # members pick features
 
 # --- In use ---
 anyhow = "1.0"
 bpaf = "0.9.29" # CLI (phase 7); the TUI enables `autocomplete`
 ratatui = "0.30.2"
-thiserror = "2.0.21"
+thiserror = "2.0.22"
 
 # --- Planned (see docs/Roadmap.md for the phase that adds each one) ---
 # Formats
