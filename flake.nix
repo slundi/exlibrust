@@ -45,7 +45,8 @@
             "i686-unknown-linux-musl"
             "armv7-unknown-linux-musleabihf"
             "arm-unknown-linux-musleabihf"
-            "x86_64-pc-windows-gnu"
+            # No Windows: built natively by the manual GitHub release workflow
+            # (unrar_sys cannot be cross-compiled to Windows).
           ];
         };
 
@@ -70,6 +71,10 @@
           src = ./.;
           # Cargo.lock must be committed (true for executables — see .gitignore)
           cargoLock.lockFile = ./Cargo.lock;
+          # The HTTP client (reqwest + rustls) loads the system CA certificates
+          # when it is built, even for the tests against a local server; the
+          # build sandbox has none. cacert's hook sets SSL_CERT_FILE.
+          nativeCheckInputs = [ pkgs.cacert ];
         };
 
         devShells.default = pkgs.mkShell {

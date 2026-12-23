@@ -27,8 +27,10 @@ release_remotes := "origin Github"
 # Targets cross-built locally via `cargo zigbuild` for releases (zig is the C
 # compiler + linker for every target, no containers needed). Each one must also
 # be listed in `releaseToolchain` in flake.nix. Darwin targets can't be
-# cross-built from Linux: run the manual GitHub release workflow.
-release_targets := "x86_64-unknown-linux-musl aarch64-unknown-linux-musl i686-unknown-linux-musl armv7-unknown-linux-musleabihf arm-unknown-linux-musleabihf x86_64-pc-windows-gnu"
+# cross-built from Linux, nor Windows with CBR (unrar_sys's build script tests
+# the host, not the target, and leaves out UnRAR's Windows code): run the manual
+# GitHub release workflow, which builds macOS and x86_64-pc-windows-msvc.
+release_targets := "x86_64-unknown-linux-musl aarch64-unknown-linux-musl i686-unknown-linux-musl armv7-unknown-linux-musleabihf arm-unknown-linux-musleabihf"
 
 # Linux targets also packaged as .deb. ARMv6 (arm-unknown-linux-musleabihf) is
 # left out: its .deb would clash with the armv7 one (both are Debian `armhf`).

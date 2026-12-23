@@ -35,5 +35,39 @@ tokio.workspace = true
 [dev-dependencies]
 zip.workspace = true
 
+# `just deb` / `just package-all`: cargo-deb packages the static musl binary
+# (no shared library dependencies). `target/release/` is rewritten to
+# `target/<triple>/release/` for cross builds; other paths are relative to this
+# file.
+[package.metadata.deb]
+name = "exlibrust"
+maintainer = "Sébastien LUNDI <slundi@ikmail.com>"
+copyright = "2026, Sébastien LUNDI"
+section = "text"
+priority = "optional"
+# Static musl binary: no shared libraries (cargo-deb writes an empty Depends).
+depends = ""
+# Opens web links from the reader; copies to the clipboard (OSC 52 otherwise).
+recommends = "xdg-utils"
+suggests = "wl-clipboard | xclip | xsel"
+extended-description = """\
+A small, fast e-book and manga library manager for the terminal: a local \
+library of EPUB, CBZ, CBR and CB7 files, an EPUB reader and a comic / manga \
+reader (kitty, sixel or iTerm2 graphics), metadata matched against online \
+databases (OpenLibrary, Google Books, Comic Vine, AniList, MangaDex, Jikan), \
+duplicate detection, and sending books to e-readers with image optimisation. \
+Run `exlibrust completions bash|zsh|fish` for shell completions.
+.
+exlibrust is licensed MIT OR Apache-2.0. CBR support includes the UnRAR \
+source code, distributed under the freeware unRAR licence."""
+assets = [
+  ["target/release/exlibrust", "usr/bin/", "755"],
+  ["../../README.md", "usr/share/doc/exlibrust/README.md", "644"],
+  ["../../docs/CLI.md", "usr/share/doc/exlibrust/CLI.md", "644"],
+  ["../../CHANGELOG.md", "usr/share/doc/exlibrust/CHANGELOG.md", "644"],
+  ["../../LICENSE-MIT", "usr/share/doc/exlibrust/LICENSE-MIT", "644"],
+  ["../../LICENSE-Apache-2.0", "usr/share/doc/exlibrust/LICENSE-Apache-2.0", "644"],
+]
+
 [lints]
 workspace = true

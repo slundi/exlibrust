@@ -1,12 +1,14 @@
-# Release (macOS) — run by hand on the GitHub mirror after `just release`.
+# Release (macOS, Windows) — run by hand on the GitHub mirror after `just release`.
 #
-# `just release vX.Y.Z` cross-builds every Linux/Windows target locally and
-# creates the Codeberg + GitHub releases. Darwin can't be cross-built from
-# Linux, so this workflow builds the two macOS targets on a macOS runner and
-# adds them (and their checksums) to the existing GitHub release.
+# `just release vX.Y.Z` cross-builds every Linux target locally and creates the
+# Codeberg + GitHub releases. Darwin can't be cross-built from Linux, and
+# Windows can't be with CBR (unrar_sys's build script tests the host, not the
+# target, so it leaves out UnRAR's Windows code): this workflow builds them on
+# their own runners and adds them (and their checksums) to the existing GitHub
+# release.
 #
-# Usage: GitHub → Actions → Release (macOS) → Run workflow → tag: vX.Y.Z
-name: Release (macOS)
+# Usage: GitHub → Actions → Release (macOS, Windows) → Run workflow → tag: vX.Y.Z
+name: Release (macOS, Windows)
 on:
   workflow_dispatch:
     inputs:
@@ -20,15 +22,22 @@ env:
   BINARIES: exlibrust
   TAG: ${{ inputs.tag }}
 jobs:
-  build-macos:
-    name: macOS ${{ matrix.target }}
-    runs-on: macos-latest
+  build:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        target:
-          - x86_64-apple-darwin
-          - aarch64-apple-darwin
+        include:
+          - target: x86_64-apple-darwin
+            os: macos-latest
+          - target: aarch64-apple-darwin
+            os: macos-latest
+          - target: x86_64-pc-windows-msvc
+            os: windows-latest
+    defaults:
+      run:
+        shell: bash # Git Bash on Windows
     steps:
       - uses: actions/checkout@v4
         with:
@@ -42,24 +51,31 @@ jobs:
           bin_flags=()
           for bin in $BINARIES; do bin_flags+=(--bin "$bin"); done
           cargo build --release --workspace "${bin_flags[@]}" --target ${{ matrix.target }}
-      # Same layout as `just package`: <name>-<tag>-<target>/ with docs inside
+      # Same layout as `just package`: <name>-<tag>-<target>/ with docs inside,
+      # .zip for Windows, .tar.gz otherwise
       - name: Package
         run: |
           shopt -s nullglob
           name="${RELEASE_NAME}-${TAG}-${{ matrix.target }}"
+          ext=""
+          if [[ "${{ matrix.target }}" == *-windows-* ]]; then ext=".exe"; fi
           mkdir "$name"
           for doc in README* LICEN[CS]E* COPYING* CHANGELOG*; do
             if [[ -f "$doc" ]]; then cp "$doc" "$name/"; fi
           done
-          for bin in $BINARIES; do cp "target/${{ matrix.target }}/release/$bin" "$name/"; done
-          tar czf "$name.tar.gz" "$name"
+          for bin in $BINARIES; do cp "target/${{ matrix.target }}/release/$bin$ext" "$name/"; done
+          if [[ -n "$ext" ]]; then
+            7z a -tzip "$name.zip" "$name" > /dev/null
+          else
+            tar czf "$name.tar.gz" "$name"
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.target }}
-          path: ${{ env.RELEASE_NAME }}-${{ inputs.tag }}-${{ matrix.target }}.tar.gz
+          path: ${{ env.RELEASE_NAME }}-${{ inputs.tag }}-${{ matrix.target }}.*
   upload:
     name: Upload to release
-    needs: build-macos
+    needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -70,10 +86,10 @@ jobs:
         with:
           path: artifacts
           merge-multiple: true
-      # Append the macOS archives to the SHA256SUMS created by `just release`
+      # Append the macOS and Windows archives to the SHA256SUMS created by `just release`
       - name: Upload archives and updated checksums
         run: |
           sums="${RELEASE_NAME}-${TAG}-SHA256SUMS"
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$sums"
-          (cd artifacts && sha256sum *.tar.gz) >> "$sums"
-          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber artifacts/*.tar.gz "$sums"
+          (cd artifacts && sha256sum *.tar.gz *.zip) >> "$sums"
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber artifacts/*.tar.gz artifacts/*.zip "$sums"

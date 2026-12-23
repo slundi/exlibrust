@@ -453,11 +453,33 @@ ones; global options go before the sub-command (phase 7). Provider answers are r
 
 ## 8 Release 1.0
 
-- [ ] Check cross builds with C/C++ code (`rusqlite` bundled SQLite, UnRAR) under `cargo zigbuild`
-- [ ] `.deb` metadata (`[package.metadata.deb]` in `crates/tui`)
-- [ ] Verify `nix build`
+- [x] Check cross builds with C/C++ code (`rusqlite` bundled SQLite, UnRAR) under `cargo zigbuild`
+  - [x] Linux musl (x86_64, aarch64, i686, armv7, armv6): build, fully static, x86_64 / i686 run
+  - [x] Windows moved to the manual GitHub release workflow (`x86_64-pc-windows-msvc`, native,
+        with macOS): `unrar_sys`'s build script tests `cfg!(windows)` (the host), so a cross build
+        leaves out UnRAR's Windows source and libraries; zig 0.16 also lacks the `synchronization`
+        import library Rust's std needs on `windows-gnu`
+  - [ ] Report the `unrar_sys` host / target confusion upstream (`CARGO_CFG_TARGET_OS`); the
+        workflow's Windows job runs for the first time at the next release
+- [x] `.deb` metadata (`[package.metadata.deb]` in `crates/tui`): package `exlibrust`, section
+      `text`, no dependencies (static musl binary), recommends `xdg-utils`, suggests a clipboard
+      program; README, `docs/CLI.md`, changelog and both licences in `/usr/share/doc/exlibrust`; the
+      description mentions the bundled UnRAR source and its licence
+- [x] Verify `nix build`: the check phase needs `cacert` (reqwest + rustls loads the system CA
+      certificates when the client is built, even for the tests against a local server)
 - [ ] Publish `exlibrust-core` on crates.io + docs.rs
-- [ ] Replace the placeholder example and benchmarks with real-world ones
+  - [x] Ready: `publish = true` (the TUI stays unpublished), own README (its example is a doctest),
+        licences symlinked into the crate, docs.rs target, `cargo publish --dry-run` and
+        `RUSTDOCFLAGS=-D warnings cargo doc` clean
+  - [ ] `cargo publish -p exlibrust-core`, then uncomment the crates.io / docs.rs badges of the README
+- [x] Real-world examples and benchmarks
+  - [x] Examples: `inspect` (metadata, cover, ToC or pages of files), `catalogue` (open or create a
+        library, import, list by series, `--search`), `lookup` (online candidates with scores, the
+        certain match)
+  - [x] Benchmarks: scan per format, import of 100 books (managed), listing and full-text search in
+        1,000 books, opening an EPUB, reading a 25,000-word chapter, searching a 500,000-word book,
+        duplicates among 300 books, estimate and send of a scanned comic to a Kobo, ranking 50
+        candidates
 
 ## 9 GUI (`crates/gui`, Tauri 2)
 

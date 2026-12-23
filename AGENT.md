@@ -8,7 +8,8 @@ metadata matching against online databases, and sending books to e-readers with 
 
 - **Primary target**: Linux (x86_64, aarch64); Windows and macOS supported via CI
 - **Type**: Cargo workspace — library (`exlibrust-core`) + TUI binary (`exlibrust`), GUI (Tauri 2) later
-- **Crates.io**: internal for now; `exlibrust-core` may be published at 1.0
+- **Crates.io**: `exlibrust-core` is publishable from 1.0 (`publish = true`, own README); `exlibrust-tui`
+  is not (workspace `publish = false`), it ships as release binaries, `.deb` and Nix
 - **Licence**: MIT OR Apache-2.0 — every new dependency must be compatible (no GPL: e.g. use
   `quantette`/`color_quant`, never `imagequant`)
 - **Roadmap**: `docs/Roadmap.md` (phases, open decisions)
@@ -96,8 +97,9 @@ metadata matching against online databases, and sending books to e-readers with 
 │   │   │       ├── text.rs  # FTS query building, title/author normalisation
 │   │   │       └── thumbnail.rs # cover thumbnails (image crate, JPEG), Library::set_cover
 │   │   ├── tests/           # Integration tests (public API only); tests/common builds fixtures
-│   │   ├── benches/         # Criterion benchmarks
-│   │   └── examples/        # `cargo run -p exlibrust-core --example basic`
+│   │   ├── benches/         # Criterion: scan, import, 1,000-book listing/search, chapter, duplicates, send, ranking
+│   │   ├── examples/        # inspect (a file), catalogue (import + search), lookup (online metadata)
+│   │   └── README.md        # crates.io page (LICENSE-* are symlinks to the root ones)
 │   └── tui/                 # exlibrust-tui — binary `exlibrust` (ratatui)
 │       └── src/
 │           ├── main.rs      # entry point: arguments, config, log, headless command or UI event loop
@@ -162,7 +164,7 @@ metadata matching against online databases, and sending books to e-readers with 
 ├── docs/                    # Roadmap.md, CLI.md, Nix.md
 ├── .cargo/config.toml       # Cargo aliases
 ├── .forgejo/                # Issue/PR templates for Codeberg
-├── .github/workflows/       # Forgejo Actions: CI (rust.yaml), audit; manual macOS release (release.yaml)
+├── .github/workflows/       # Forgejo Actions: CI (rust.yaml), audit; manual macOS + Windows release (release.yaml)
 ├── .woodpecker.yml          # Woodpecker CI (mirrors Forgejo Actions CI jobs)
 ├── Cargo.toml               # Workspace: members, [workspace.dependencies], lints, profiles
 ├── deny.toml                # cargo-deny: licence, advisory, and ban rules
@@ -366,9 +368,10 @@ git commit -m "chore(release): prepare for vX.Y.Z"
 just release vX.Y.Z       # build, tag, publish (Codeberg, GitHub)
 ```
 
-`just release` cross-compiles Linux (static musl) and Windows locally with
-`cargo zigbuild`. macOS binaries are added afterwards by running the manual
-`Release (macOS)` workflow (`.github/workflows/release.yaml`) on the GitHub mirror.
+`just release` cross-compiles Linux (static musl) locally with `cargo zigbuild`. macOS and
+Windows (MSVC) binaries are added afterwards by running the manual `Release (macOS, Windows)`
+workflow (`.github/workflows/release.yaml`) on the GitHub mirror: Windows cannot be
+cross-built with CBR (`unrar_sys`'s build script tests the host OS, not the target).
 
 ---
 

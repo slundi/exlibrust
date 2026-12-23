@@ -80,3 +80,9 @@ pub use provider::{
 };
 pub use record::{AnyRecord, BookRecord, open, open_with_limits};
 pub use sort::natural_cmp;
+
+/// The example of the crate's README (its crates.io page), compiled by
+/// `cargo test --doc`.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;
