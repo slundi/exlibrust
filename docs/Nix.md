@@ -140,7 +140,59 @@ exlibrust = rustPlatform.buildRustPackage {
 
 3. **Submit a Pull Request**: Follow the Nixpkgs Contributing Guide. Once merged, your project will be searchable at search.nixos.org/packages.
 
-## 6. Troubleshooting
+## 6. NixOS module
+
+The flake exports `nixosModules.default`. It installs exlibrust and writes
+`programs.exlibrust.settings` to `/etc/exlibrust/config.toml`. The installed `exlibrust`
+passes `--config /etc/exlibrust/config.toml` unless the command line already names a file
+(`-c` / `--config`), so `~/.config/exlibrust/config.toml` is no longer read by default.
+
+```nix
+{
+  inputs.exlibrust.url = "git+https://codeberg.org/slundi/exlibrust.git";
+
+  outputs = { nixpkgs, exlibrust, ... }: {
+    nixosConfigurations.reader = nixpkgs.lib.nixosSystem {
+      modules = [
+        exlibrust.nixosModules.default
+        {
+          programs.exlibrust = {
+            enable = true;
+            settings = {
+              library = { path = "~/Books"; mode = "referenced"; };
+              reader.max_width = 100;
+              online.offline = true;
+              devices.kobo = { width = 1264; height = 1680; };
+              keys.library.down = [ "j" "Down" ];
+            };
+          };
+        }
+      ];
+    };
+  };
+}
+```
+
+The settings use the keys of the configuration template (written by exlibrust the first time
+it runs, or `TEMPLATE` in `crates/core/src/config/mod.rs`). Unset keys keep exlibrust's
+defaults and `~` is the home folder of the user running it. The module checks the section names and
+`library.path`, `library.mode`, `library.pattern`, `reader.max_width` and `online.offline` when
+the system is evaluated; exlibrust checks the other keys when it starts. The file lives in the
+world-readable Nix store: setting `online.google_books_key` or `online.comic_vine_key` raises a
+warning.
+
+The module is tested by evaluation (a stub replaces the binary, nothing is compiled):
+
+```bash
+just test-nix
+# or
+nix eval .#checks.x86_64-linux.nixos-module.summary    # "all NixOS module tests passed"
+nix eval .#checks.x86_64-linux.nixos-module.failures --json   # [] or the failed tests
+```
+
+New files must be tracked by git (`git add`) before the flake sees them.
+
+## 7. Troubleshooting
 
 #### "Command not found: nix"
 

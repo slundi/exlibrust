@@ -176,6 +176,24 @@
         apps.default = flake-utils.lib.mkApp {
           drv = self.packages.${system}.default;
         };
+
+        # Evaluation tests of the NixOS module (NixOS evaluates on Linux only):
+        # nix eval .#checks.x86_64-linux.nixos-module.summary
+        checks = nixpkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+          nixos-module = import ./nix/module-tests.nix {
+            inherit nixpkgs system;
+            module = self.nixosModules.default;
+          };
+        };
       }
-    );
+    )
+    // {
+      # NixOS module: `programs.exlibrust` (package + /etc/exlibrust/config.toml)
+      nixosModules.default =
+        { lib, pkgs, ... }:
+        {
+          imports = [ ./nix/module.nix ];
+          programs.exlibrust.package = lib.mkDefault self.packages.${pkgs.stdenv.hostPlatform.system}.default;
+        };
+    };
 }

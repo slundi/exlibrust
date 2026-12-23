@@ -85,6 +85,10 @@ fmt:
     find . -name '*.nix' -not -path './target/*' | xargs --no-run-if-empty nixfmt
     yamlfmt -exclude "target/**" .
 
+# Evaluate the NixOS module tests (nix/module-tests.nix); fails on any failed test
+test-nix:
+    nix eval ".#checks.$(nix eval --impure --raw --expr builtins.currentSystem).nixos-module.summary"
+
 # Run all pre-commit hooks manually on all files
 check:
     prek run --all-files
