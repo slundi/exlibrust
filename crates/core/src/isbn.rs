@@ -112,6 +112,28 @@ impl fmt::Display for Isbn {
     }
 }
 
+/// Written as the 13 digits ([`Isbn::as_isbn13`]).
+#[cfg(feature = "serde")]
+impl serde::Serialize for Isbn {
+    fn serialize<S: serde::Serializer>(
+        &self,
+        serializer: S,
+    ) -> std::result::Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.0)
+    }
+}
+
+/// Read with [`Isbn::parse`]: ISBN-10 or ISBN-13, check digit verified.
+#[cfg(feature = "serde")]
+impl<'de> serde::Deserialize<'de> for Isbn {
+    fn deserialize<D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> std::result::Result<Self, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        Self::parse(&text).map_err(serde::de::Error::custom)
+    }
+}
+
 fn strip_prefix(input: &str) -> &str {
     let trimmed = input.trim();
     // ASCII lowercasing keeps byte offsets identical, so slicing `trimmed`

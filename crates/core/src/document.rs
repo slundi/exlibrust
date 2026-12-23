@@ -15,6 +15,7 @@ const SNIPPET_AFTER: usize = 70;
 /// Inline text style.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[allow(clippy::struct_excessive_bools)] // independent flags, as in HTML
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct TextStyle {
     /// `<b>`, `<strong>`.
     pub bold: bool,
@@ -34,6 +35,7 @@ pub struct TextStyle {
 
 /// A run of text with one style.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Inline {
     /// Text; whitespace already collapsed outside preformatted blocks. A
     /// `"\n"` is a forced line break (`<br>`).
@@ -46,6 +48,7 @@ pub struct Inline {
 
 /// One row of a [`BlockKind::Table`].
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct TableRow {
     /// Made of `<th>` cells.
     pub header: bool,
@@ -55,6 +58,11 @@ pub struct TableRow {
 
 /// What a block is.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
 pub enum BlockKind {
     /// `<h1>`–`<h6>`, level 1–6.
     Heading(u8),
@@ -86,6 +94,7 @@ pub enum BlockKind {
 
 /// One block of a [`Document`].
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Block {
     /// What the block is.
     pub kind: BlockKind,
@@ -129,6 +138,7 @@ pub struct DocumentMatch {
 
 /// A chapter as blocks.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Document {
     /// Blocks in reading order.
     pub blocks: Vec<Block>,

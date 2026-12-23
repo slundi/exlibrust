@@ -98,6 +98,84 @@ impl FieldSet {
     }
 }
 
+impl FieldSet {
+    /// Every field with its name, the [`BookMetadata`] field it stands for
+    /// (`series` covers `series_index` too), in display order.
+    pub const NAMED: [(Self, &'static str); 9] = [
+        (Self::TITLE, "title"),
+        (Self::AUTHORS, "authors"),
+        (Self::SERIES, "series"),
+        (Self::LANGUAGE, "language"),
+        (Self::PUBLISHER, "publisher"),
+        (Self::YEAR, "year"),
+        (Self::ISBN, "isbn"),
+        (Self::TAGS, "tags"),
+        (Self::SYNOPSIS, "synopsis"),
+    ];
+
+    /// Names of the fields in the set, in [`FieldSet::NAMED`] order.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use exlibrust_core::FieldSet;
+    ///
+    /// let set = FieldSet::TAGS | FieldSet::TITLE;
+    /// assert_eq!(set.names().collect::<Vec<_>>(), ["title", "tags"]);
+    /// ```
+    pub fn names(self) -> impl Iterator<Item = &'static str> {
+        Self::NAMED
+            .into_iter()
+            .filter(move |(field, _)| self.contains(*field))
+            .map(|(_, name)| name)
+    }
+
+    /// The field named `name` ([`FieldSet::NAMED`]), if any.
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::NAMED
+            .into_iter()
+            .find(|(_, known)| *known == name)
+            .map(|(field, _)| field)
+    }
+}
+
+/// Written as the list of [field names](FieldSet::names).
+#[cfg(feature = "serde")]
+impl serde::Serialize for FieldSet {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_seq(self.names())
+    }
+}
+
+/// Read from a list of [field names](FieldSet::names); an unknown name is
+/// an error.
+#[cfg(feature = "serde")]
+impl<'de> serde::Deserialize<'de> for FieldSet {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let names = Vec::<String>::deserialize(deserializer)?;
+        names.iter().try_fold(Self::EMPTY, |set, name| {
+            Self::from_name(name)
+                .map(|field| set | field)
+                .ok_or_else(|| serde::de::Error::unknown_variant(name, &FIELD_NAMES))
+        })
+    }
+}
+
+/// Names of [`FieldSet::NAMED`], for error messages.
+#[cfg(feature = "serde")]
+const FIELD_NAMES: [&str; 9] = [
+    "title",
+    "authors",
+    "series",
+    "language",
+    "publisher",
+    "year",
+    "isbn",
+    "tags",
+    "synopsis",
+];
+
 impl BitOr for FieldSet {
     type Output = Self;
 
@@ -115,6 +193,27 @@ impl BitOrAssign for FieldSet {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_names_cover_every_field_once() {
+        let all: Vec<&str> = FieldSet::ALL.names().collect();
+        assert_eq!(all.len(), 9);
+        let mut union = FieldSet::EMPTY;
+        for name in all {
+            let field = FieldSet::from_name(name).unwrap();
+            assert!(!union.contains(field), "{name} named twice");
+            union |= field;
+        }
+        assert_eq!(union, FieldSet::ALL);
+        assert_eq!(FieldSet::EMPTY.names().count(), 0);
+    }
+
+    #[test]
+    fn test_from_name_rejects_unknown_names() {
+        assert_eq!(FieldSet::from_name("isbn"), Some(FieldSet::ISBN));
+        assert_eq!(FieldSet::from_name("ISBN"), None);
+        assert_eq!(FieldSet::from_name("series_index"), None);
+    }
 
     #[test]
     fn test_set_operations() {

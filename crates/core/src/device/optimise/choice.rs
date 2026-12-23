@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 
 /// An image of an EPUB, as listed to choose which ones to send.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct BookImage {
     /// Entry name in the EPUB; identifies the image in [`ImageChoice::Only`].
     pub name: String,
@@ -18,6 +19,11 @@ pub struct BookImage {
 
 /// Which images of an EPUB go to the device. Comic pages are always sent.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
 pub enum ImageChoice {
     /// Every image.
     #[default]

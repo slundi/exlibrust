@@ -23,6 +23,7 @@ pub(crate) const PATTERN_KEY: &str = "pattern";
 
 /// One file moved (or to be moved) by a rename. Paths are absolute.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct FileRename {
     /// Book the file belongs to.
     pub book: BookId,

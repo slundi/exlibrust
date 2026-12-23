@@ -36,6 +36,7 @@ metadata matching against online databases, and sending books to e-readers with 
 │   │   │   ├── comic.rs     # ComicRecord: pages (natural order), cover, ComicInfo
 │   │   │   ├── comic_info.rs # (internal) ComicInfo.xml parsing, ReadingDirection
 │   │   │   ├── sort.rs      # natural_cmp ("page2" < "page10")
+│   │   │   ├── spread.rs    # Spreads: double-page pairs, page turns, landscape pages alone (shown_count), is_right_to_left
 │   │   │   ├── isbn.rs      # Isbn: ISBN-10/13 parsing, check digits, conversion
 │   │   │   ├── link.rs      # resolve_link: chapter + fragment, safe web schemes, or nowhere
 │   │   │   ├── metadata.rs  # BookMetadata, Cover, MediaKind
@@ -47,6 +48,7 @@ metadata matching against online databases, and sending books to e-readers with 
 │   │   │   │   ├── score.rs # Score, rank, auto_pick (AUTO_APPLY), agree; score_tests.rs
 │   │   │   │   ├── merge.rs # combine: chosen + agreeing candidates in priority order
 │   │   │   │   ├── lookup.rs # lookup: providers asked concurrently (JoinSet), ranked, failures kept
+│   │   │   │   ├── fetch.rs # BookFetch: certain-match decision (apply / unsure / not found / failed), cover only when missing
 │   │   │   │   └── synopsis.rs # plain_synopsis: HTML / markdown synopses → plain text
 │   │   │   ├── provider/    # online metadata sources (async, through http::HttpClient)
 │   │   │   │   ├── mod.rs   # SearchQuery, Candidate, Search/Comment/CoverProvider traits, ApiKeys
@@ -82,15 +84,16 @@ metadata matching against online databases, and sending books to e-readers with 
 │   │   │       ├── store.rs # row ↔ Book mapping, metadata writes, FTS sync
 │   │   │       ├── import.rs # scan (walkdir) → parallel extract (rayon) → save, duplicates
 │   │   │       ├── import_check.rs # check_import: dry run of an import (new, in the library, repeated)
-│   │   │       ├── edit.rs  # set_metadata / merge_metadata / set_locked (FieldSet locks)
+│   │   │       ├── edit.rs  # set_metadata / merge_metadata / apply_match (+ cover) / set_locked (FieldSet locks)
 │   │   │       ├── bulk.rs  # bulk_edit: BulkEdit (Edit keep/set/clear, tags, renumbering) on many books
 │   │   │       ├── duplicates/ # find_duplicates (hash / ISBN / metadata keys, union-find), dismissed pairs,
-│   │   │       │             # existing_copies; quality.rs (Quality, reasons), merge.rs (plan_merge / merge_books)
+│   │   │       │             # existing_copies; quality.rs (Quality, reasons), merge.rs (plan_merge / merge_books),
+│   │   │       │             # scan.rs (scan_duplicates: signatures, then groups; ScanStage)
 │   │   │       ├── files.rs # renames on metadata edits, undo, pruning, check_files, relocate_missing
 │   │   │       ├── pattern.rs # rename Pattern (`<field>`, `[…]` optional groups, `/`), Placeholder
 │   │   │       ├── rename.rs # plan_renames (dry run) / rename_files, numbered suffixes, set_pattern
 │   │   │       ├── layout.rs # sanitising of file and folder names (Windows / FAT safe)
-│   │   │       ├── fields.rs # FieldSet bit set
+│   │   │       ├── fields.rs # FieldSet bit set, field names (NAMED)
 │   │   │       ├── reading.rs # reading progress (Position, Progress) and bookmarks
 │   │   │       ├── devices.rs # send_to_device, estimate_send, device_copies (migration 3)
 │   │   │       ├── write_back.rs # write_metadata_to_file (EPUB OPF, new size + hash)
@@ -185,6 +188,9 @@ metadata matching against online databases, and sending books to e-readers with 
   `CommentProvider` / `CoverProvider`). The provider traits use native `async fn` in traits and are
   not object-safe: built-in providers are dispatched with an enum, not `Box<dyn …>`.
 - Merge metadata with `BookMetadata::fill_missing_from`, highest-priority source first.
+- Public data types derive `Serialize` / `Deserialize` behind core's `serde` feature
+  (`#[cfg_attr(feature = "serde", derive(…))]`, enums `snake_case`), for the GUI's IPC; a new
+  public data type does too. `serde` itself is always linked: the feature adds no dependency.
 - Files are untrusted input: bound archive entry counts/sizes, never use archive entry names as
   filesystem paths. All archive access goes through `archive::Archive`, which enforces `Limits`.
 - Test fixtures are generated in code (`crates/core/tests/common`), never committed as binaries.

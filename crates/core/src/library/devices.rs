@@ -22,6 +22,7 @@ use crate::{
 
 /// A book copied to a device.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct DeviceCopy {
     /// Book in the library.
     pub book_id: BookId,

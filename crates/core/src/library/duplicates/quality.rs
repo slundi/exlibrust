@@ -13,6 +13,11 @@ const SAMPLED_PAGES: usize = 5;
 
 /// Something that makes a copy better or worse than another.
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(tag = "reason", rename_all = "snake_case")
+)]
 pub enum QualityReason {
     /// Metadata fields filled (of title, authors, synopsis, ISBN, language,
     /// publisher, series, tags and year), and how many of them are locked
@@ -131,6 +136,7 @@ impl QualityReason {
 
 /// A copy's score and what it is made of.
 #[derive(Debug, Clone, PartialEq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Quality {
     /// Sum of the [points](QualityReason::points) of the reasons; higher is
     /// better.

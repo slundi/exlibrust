@@ -13,6 +13,11 @@ use crate::{BookMetadata, Result};
 
 /// What a [`BulkEdit`] does to one field.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
 pub enum Edit<T> {
     /// Leave the field as it is (the default).
     #[default]
@@ -48,6 +53,7 @@ impl<T> Edit<T> {
 /// assert_eq!(edit.fields(), FieldSet::SERIES | FieldSet::TAGS);
 /// ```
 #[derive(Debug, Clone, PartialEq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct BulkEdit {
     /// Authors, in order.
     pub authors: Edit<Vec<String>>,

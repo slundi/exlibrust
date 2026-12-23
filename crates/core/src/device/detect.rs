@@ -16,6 +16,7 @@ const MOUNT_PREFIXES: [&str; 3] = ["/media/", "/run/media/", "/mnt/"];
 
 /// A connected (or configured) reader.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Device {
     /// Stable identifier used to remember what was sent: `profile:label`.
     pub key: String,

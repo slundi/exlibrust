@@ -17,6 +17,9 @@ description = "Core library of exlibrust: e-book/comic formats, metadata, librar
 default = ["cbr"]
 # CBR support links the UnRAR C++ library (non-free unRAR licence, needs a C++ compiler).
 cbr = ["dep:unrar"]
+# `Serialize` / `Deserialize` on the public data types, for front-ends that send them over IPC
+# (the GUI). `serde` itself is always linked (provider answers).
+serde = []
 
 [dependencies]
 etcetera.workspace = true

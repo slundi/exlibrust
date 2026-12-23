@@ -293,14 +293,8 @@ pub struct FetchCounts {
     pub failed: usize,
 }
 
-/// Stage of a duplicate scan.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ScanStage {
-    /// Content signatures of books imported before they existed.
-    Signatures,
-    /// Opening the files of grouped books to rate each copy.
-    Rating,
-}
+/// Stage of a duplicate scan (from core, shared with the GUI).
+pub use exlibrust_core::ScanStage;
 
 /// An image encoded for the terminal, ready to draw at a fixed size.
 pub struct Picture(pub Protocol);

@@ -12,8 +12,8 @@ use std::{
 
 use anyhow::{Context, Result, anyhow, bail};
 use exlibrust_core::{
-    AnyRecord, BlockKind, BookId, ComicRecord, Document, EpubRecord, Library, Limits, MediaKind,
-    ReadingDirection,
+    AnyRecord, BlockKind, BookId, ComicRecord, Document, EpubRecord, Library, Limits,
+    is_right_to_left,
 };
 use image::{DynamicImage, ImageReader, imageops::FilterType};
 use ratatui::layout::Size;
@@ -234,8 +234,7 @@ fn open(context: &Resources<'_>, id: BookId) -> Result<OpenedBook> {
             if pages == 0 {
                 bail!("this comic has no pages");
             }
-            let right_to_left = book.media_kind == MediaKind::Manga
-                || record.reading_direction() == ReadingDirection::RightToLeft;
+            let right_to_left = is_right_to_left(book.media_kind, record.reading_direction());
             (
                 Content::Comic(Arc::new(Comic {
                     record,

@@ -8,7 +8,7 @@ use anyhow::{Context, Result};
 use exlibrust_core::{Library, Limits, MergeOthers, RemoveFiles};
 use tokio::sync::mpsc::UnboundedSender;
 
-use super::{Message, Request, Response, ScanStage, send};
+use super::{Message, Request, Response, send};
 
 /// Computes the content signatures the library lacks, then finds the
 /// groups of duplicates, reporting the progress of both stages.
@@ -19,19 +19,10 @@ pub(super) fn scan(
 ) -> Result<Response> {
     let mut library = Library::open(root)
         .with_context(|| format!("cannot open the library {}", root.display()))?;
-    let progress = |stage| {
-        move |done, total| {
-            send(messages, Response::ScanProgress { stage, done, total });
-        }
-    };
-    let signed = library
-        .update_signatures(limits, &progress(ScanStage::Signatures))
-        .context("cannot compute the content signatures")?;
-    if signed > 0 {
-        log::info!("content signatures computed for {signed} books");
-    }
     let groups = library
-        .find_duplicates(limits, &progress(ScanStage::Rating))
+        .scan_duplicates(limits, &|stage, done, total| {
+            send(messages, Response::ScanProgress { stage, done, total });
+        })
         .context("cannot look for duplicates")?;
     Ok(Response::Duplicates(groups))
 }

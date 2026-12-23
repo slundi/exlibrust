@@ -3,7 +3,9 @@
 
 use std::collections::HashMap;
 
-use exlibrust_core::Position;
+#[cfg(test)]
+pub(super) use exlibrust_core::spread_start;
+use exlibrust_core::{Position, Spreads};
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
 use super::{Common, Outcome, Overlay, close};
@@ -116,13 +118,17 @@ impl ComicReader {
         self.request_thumbnails();
     }
 
+    /// How pages are paired (core rules, shared with the GUI).
+    fn spreads(&self) -> Spreads {
+        Spreads {
+            page_count: self.pages,
+            double: self.spread,
+        }
+    }
+
     /// Pages to show from `self.page`.
     fn requested_pages(&self) -> Vec<usize> {
-        if self.spread && self.page > 0 && self.page + 1 < self.pages {
-            vec![self.page, self.page + 1]
-        } else {
-            vec![self.page]
-        }
+        self.spreads().pages(self.page)
     }
 
     fn request_view(&mut self) {
@@ -172,11 +178,7 @@ impl ComicReader {
 
     /// Shows `page` (aligned to its spread) from the top-left corner.
     fn show(&mut self, page: usize) {
-        self.go_to(if self.spread {
-            spread_start(page)
-        } else {
-            page
-        });
+        self.go_to(self.spreads().align(page));
     }
 
     /// Shows the pages from `page` from the top-left corner.
@@ -189,31 +191,17 @@ impl ComicReader {
     }
 
     fn next_page(&mut self) {
-        let next = self
-            .shown
-            .last()
-            .copied()
-            .unwrap_or(self.page)
-            .max(self.page)
-            + 1;
-        if next < self.pages {
-            // No re-alignment: after a landscape page, pairs start anew.
-            self.go_to(next);
-        } else {
-            self.common.info("Last page");
+        let last_shown = self.shown.last().copied().unwrap_or(self.page);
+        match self.spreads().next(self.page, last_shown) {
+            Some(next) => self.go_to(next),
+            None => self.common.info("Last page"),
         }
     }
 
     fn previous_page(&mut self) {
-        if self.page == 0 {
-            self.common.info("First page");
-        } else {
-            let previous = if self.spread && self.page > 1 {
-                self.page.saturating_sub(2).max(1)
-            } else {
-                self.page - 1
-            };
-            self.go_to(previous);
+        match self.spreads().previous(self.page) {
+            Some(previous) => self.go_to(previous),
+            None => self.common.info("First page"),
         }
     }
 
@@ -414,10 +402,4 @@ impl ComicReader {
             }
         }
     }
-}
-
-/// First page of the spread holding `page`: the cover is alone, then pages
-/// go by pairs (1-2, 3-4, …).
-pub(super) fn spread_start(page: usize) -> usize {
-    if page == 0 { 0 } else { page - (page - 1) % 2 }
 }

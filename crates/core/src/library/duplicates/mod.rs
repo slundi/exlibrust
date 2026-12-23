@@ -4,6 +4,7 @@
 
 mod merge;
 mod quality;
+mod scan;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -16,6 +17,7 @@ pub use merge::{MergeOthers, MergePlan};
 pub use quality::{Quality, QualityReason};
 use rayon::prelude::*;
 use rusqlite::{Connection, OptionalExtension, params};
+pub use scan::ScanStage;
 
 use super::{
     Book, BookId, Library,
@@ -28,6 +30,11 @@ use crate::{BookFormat, Error, Limits, Result};
 /// How sure the finder is that the books of a group are the same; ordered
 /// from the weakest to the strongest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
 pub enum Confidence {
     /// Books sharing an ISBN disagree on their volume number or page count:
     /// the ISBN is probably reused or wrong.
@@ -46,6 +53,7 @@ pub enum Confidence {
 
 /// One book of a [`DuplicateGroup`].
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct DuplicateCopy {
     /// The book.
     pub book: Book,
@@ -57,6 +65,7 @@ pub struct DuplicateCopy {
 
 /// Books that are probably the same.
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct DuplicateGroup {
     /// How sure the grouping is.
     pub confidence: Confidence,

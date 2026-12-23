@@ -6,6 +6,7 @@
 
 use std::{collections::VecDeque, sync::Arc};
 
+use exlibrust_core::shown_count;
 use image::{DynamicImage, GenericImageView, Rgba, RgbaImage, imageops::FilterType};
 use ratatui_image::FontSize;
 
@@ -106,14 +107,10 @@ impl PageCache {
 }
 
 /// Pages actually shown for a requested spread: a landscape page (already a
-/// double spread in the scan) is shown alone.
+/// double spread in the scan) is shown alone ([`shown_count`]).
 pub fn shown_pages(pages: &[(usize, Arc<DynamicImage>)]) -> usize {
-    let landscape = |image: &DynamicImage| image.width() > image.height();
-    if pages.len() > 1 && pages.iter().any(|(_, image)| landscape(image)) {
-        1
-    } else {
-        pages.len()
-    }
+    let sizes: Vec<(u32, u32)> = pages.iter().map(|(_, image)| image.dimensions()).collect();
+    shown_count(&sizes)
 }
 
 /// Cuts and scales the visible window of `pages` (in display order, left to

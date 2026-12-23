@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use anyhow::Result;
 use exlibrust_core::{
     BookFormat, BookId, Confidence, DuplicateCopy, DuplicateGroup, ImportCheck, ImportOptions,
-    ImportProgress, ImportStage, Library, Limits, QualityReason,
+    ImportProgress, ImportStage, Library, Limits, QualityReason, ScanStage,
 };
 
 use super::{
@@ -33,18 +33,15 @@ pub fn report(
     output: &mut Output<'_>,
 ) -> Result<Status> {
     let show = output.progress;
-    let progress = |stage: &'static str| {
-        move |done: usize, total: usize| {
-            if show && total > 0 {
-                show_progress(&format!("{stage} {done}/{total}"));
-            }
+    let groups = library.scan_duplicates(limits, &|stage, done, total| {
+        if show && total > 0 {
+            let stage = match stage {
+                ScanStage::Signatures => "Computing signatures",
+                ScanStage::Rating => "Rating copies",
+            };
+            show_progress(&format!("{stage} {done}/{total}"));
         }
-    };
-    let signed = library.update_signatures(limits, &progress("Computing signatures"))?;
-    if signed > 0 {
-        log::info!("content signatures computed for {signed} books");
-    }
-    let groups = library.find_duplicates(limits, &progress("Rating copies"))?;
+    })?;
     output.end_progress()?;
     if json {
         writeln!(

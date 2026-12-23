@@ -51,6 +51,11 @@ impl Default for ImportOptions {
 
 /// Phase of an import, reported through [`ImportProgress`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
 pub enum ImportStage {
     /// Walking folders; `total` is not known yet.
     Scanning,
@@ -62,6 +67,7 @@ pub enum ImportStage {
 
 /// Progress callback payload.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ImportProgress {
     /// Current phase.
     pub stage: ImportStage,

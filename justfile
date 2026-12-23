@@ -62,8 +62,8 @@ watch:
 
 # Run all tests
 test:
-    cargo nextest run --workspace
-    cargo test --workspace --doc
+    cargo nextest run --workspace --all-features
+    cargo test --workspace --all-features --doc
 
 # Run a full health check (Vulnerabilities, Unmaintained crates, Licenses, Unused Deps)
 health-check:
@@ -103,13 +103,13 @@ scan-secrets:
 
 # Generate lcov.info for editor coverage display (vscode-coverage-gutters)
 coverage:
-    cargo llvm-cov --workspace --lcov --output-path lcov.info
+    cargo llvm-cov --workspace --all-features --lcov --output-path lcov.info
 
 # Check that overall line coverage meets the 85% threshold
 # BASE is accepted for interface compatibility with CI (e.g.: just coverage-check master)
 [doc("Check that overall line coverage meets the 85% threshold")]
 coverage-check BASE="master":
-    cargo llvm-cov --workspace --lcov --output-path lcov.info
+    cargo llvm-cov --workspace --all-features --lcov --output-path lcov.info
     cargo llvm-cov report --fail-under-lines 85
 
 # --- Cleanup ---

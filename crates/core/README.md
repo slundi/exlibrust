@@ -46,6 +46,9 @@ More in [`examples/`](https://codeberg.org/slundi/exlibrust/src/branch/master/cr
 
 - `cbr` (default): CBR support through the `unrar` crate, which bundles the UnRAR C++ source under
   the freeware unRAR licence and needs a C++ compiler. Disable default features to leave it out.
+- `serde`: `Serialize` / `Deserialize` on the data types (books, metadata, candidates, duplicate
+  groups, devices, reading positions, chapter documents…), enums written as `snake_case` slugs,
+  ISBNs as their 13 digits, field sets as lists of field names. No extra dependency.
 
 The online providers need a [tokio](https://tokio.rs) runtime.
 

@@ -13,6 +13,11 @@ pub const PRESETS: [&str; 5] = ["kobo", "kindle", "pocketbook", "boox", "generic
 
 /// Encoding of optimised comic pages.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "lowercase")
+)]
 pub enum ImageFormat {
     /// Lossy, small for scans and photos.
     Jpeg,
@@ -42,6 +47,7 @@ impl ImageFormat {
 
 /// What a reader accepts and how books are prepared for it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct DeviceProfile {
     /// Profile name (preset name or configuration table name).
     pub name: String,

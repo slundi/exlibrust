@@ -28,6 +28,7 @@ const ESTIMATE_SAMPLES: usize = 6;
 
 /// Per-send choices.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SendOptions {
     /// Resize, grey and re-encode images for the device.
     pub optimise: bool,
@@ -49,6 +50,7 @@ impl Default for SendOptions {
 
 /// Size of a book before and after preparation, in bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SizeEstimate {
     /// Size of the library file.
     pub original: u64,

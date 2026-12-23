@@ -4,6 +4,11 @@ use crate::Isbn;
 
 /// What a book is, used to pick suitable online providers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
 pub enum MediaKind {
     /// Prose e-book (novel, essay…).
     #[default]
@@ -17,6 +22,7 @@ pub enum MediaKind {
 /// Descriptive metadata of a book. Every field is optional: sources (OPF,
 /// `ComicInfo.xml`, online databases) rarely provide all of them.
 #[derive(Debug, Clone, PartialEq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct BookMetadata {
     /// Title of the book.
     pub title: Option<String>,

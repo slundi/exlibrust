@@ -7,6 +7,7 @@ use crate::{Document, EpubRecord, Error, Result, xhtml};
 
 /// One document of the reading order (a spine item).
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Chapter {
     /// Root-relative location inside the EPUB (e.g. `/OEBPS/c1.xhtml`).
     pub href: String,
@@ -18,6 +19,7 @@ pub struct Chapter {
 
 /// One entry of the table of contents (EPUB 3 `nav`, else EPUB 2 NCX).
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct TocEntry {
     /// Text shown in the table of contents.
     pub label: String,
@@ -32,6 +34,7 @@ pub struct TocEntry {
 
 /// A match of [`EpubRecord::search`].
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SearchHit {
     /// Index in [`EpubRecord::chapters`].
     pub chapter: usize,

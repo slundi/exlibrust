@@ -18,6 +18,11 @@ use crate::{
 
 /// What happens to the other books of a merge.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
 pub enum MergeOthers {
     /// Remove them, keeping or deleting their files.
     Remove(RemoveFiles),
@@ -28,6 +33,7 @@ pub enum MergeOthers {
 
 /// What [`Library::merge_books`] does, or did.
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct MergePlan {
     /// The book kept.
     pub keep: BookId,

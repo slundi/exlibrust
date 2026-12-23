@@ -26,6 +26,7 @@ const OTHER_VOLUME: f32 = 0.5;
 
 /// How well a candidate matches the target, and why.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct Score {
     /// Overall score from 0 to 1: 1 for the same ISBN, otherwise the
     /// weighted title (0.6), authors (0.3) and year (0.1) similarities of
@@ -61,6 +62,7 @@ impl Score {
 
 /// A candidate with its score.
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct Scored {
     /// The candidate.
     pub candidate: Candidate,

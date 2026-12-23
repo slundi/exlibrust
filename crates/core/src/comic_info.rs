@@ -16,6 +16,11 @@ use crate::{BookMetadata, Isbn, MediaKind, metadata::parse_year};
 
 /// Page turning direction of a comic.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
 pub enum ReadingDirection {
     /// Western comics: next page is on the right.
     #[default]

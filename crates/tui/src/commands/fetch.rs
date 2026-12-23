@@ -12,7 +12,7 @@ use exlibrust_core::{
     Limits, Provider,
     http::ResponseCache,
     library::merge_incoming,
-    matching::{CertainMatch, Lookup, MatchTarget, Scored, lookup},
+    matching::{BookFetch, CertainMatch, FetchDecision, Lookup, MatchTarget, Scored, lookup},
 };
 use tokio::runtime::Runtime;
 
@@ -233,30 +233,30 @@ fn fetch_one(
         outcome,
         warnings,
     };
-    let target = MatchTarget::from_book(&book);
-    if target.search_query().is_none() {
+    let fetch = BookFetch::new(&book);
+    if !fetch.can_search() {
         return report(Outcome::NothingToSearch, Vec::new());
     }
-    let found = sources.lookup(&target);
+    let found = sources.lookup(&fetch.target);
     let mut warnings: Vec<String> = found.failures.iter().map(ToString::to_string).collect();
-    if let Some(certain) = found.certain(&target) {
-        let outcome = apply(library, &book, &certain, options, sources, &mut warnings);
-        return report(outcome, warnings);
+    match fetch.decide(&found) {
+        FetchDecision::Apply(certain) => {
+            let outcome = apply(library, &book, &certain, options, sources, &mut warnings);
+            report(outcome, warnings)
+        }
+        FetchDecision::Unsure(ranked) => {
+            let best = ranked.iter().take(SHOWN).cloned().collect();
+            report(Outcome::Unsure(best), warnings)
+        }
+        FetchDecision::NotFound => report(Outcome::NotFound, warnings),
+        FetchDecision::Failed(_) => report(Outcome::Failed(warnings.join("; ")), Vec::new()),
     }
-    if found.ranked.is_empty() {
-        return if warnings.is_empty() {
-            report(Outcome::NotFound, warnings)
-        } else {
-            report(Outcome::Failed(warnings.join("; ")), Vec::new())
-        };
-    }
-    let best = found.ranked.into_iter().take(SHOWN).collect();
-    report(Outcome::Unsure(best), warnings)
 }
 
 /// Merges the match into the book (locked fields kept), with its cover when
-/// the book has none, or only compares with `--dry-run`; writes the EPUB
-/// with `--write`. A cover that cannot be added is a warning.
+/// the book has none ([`Library::apply_match`]), or only compares with
+/// `--dry-run`; writes the EPUB with `--write`. A cover that cannot be added
+/// is a warning.
 fn apply(
     library: &mut Library,
     book: &Book,
@@ -266,20 +266,32 @@ fn apply(
     warnings: &mut Vec<String>,
 ) -> Outcome {
     let provider = certain.chosen.candidate.provider;
-    let changed = if options.dry_run {
-        merge_incoming(&book.metadata, &certain.metadata, book.locked).1
+    let (changed, cover) = if options.dry_run {
+        let changed = merge_incoming(&book.metadata, &certain.metadata, book.locked).1;
+        (changed, certain.cover.is_some())
     } else {
-        match library.merge_metadata(book.id, &certain.metadata) {
-            Ok(changed) => changed,
-            Err(error) => return Outcome::Failed(error.to_string()),
+        let mut cover_warning = |candidate: &Candidate, error: &exlibrust_core::Error| {
+            warnings.push(format!("cover from {}: {error}", candidate.provider));
+        };
+        let image = certain
+            .cover
+            .and_then(|candidate| match download_cover(candidate, sources) {
+                Ok(cover) => Some(cover),
+                Err(error) => {
+                    cover_warning(candidate, &error);
+                    None
+                }
+            });
+        let data = image.as_ref().map(|cover| cover.data.as_slice());
+        let applied =
+            match library.apply_match(book.id, &certain.metadata, data, options.thumbnail_height) {
+                Ok(applied) => applied,
+                Err(error) => return Outcome::Failed(error.to_string()),
+            };
+        if let (Some(candidate), Some(Err(error))) = (certain.cover, &applied.cover) {
+            cover_warning(candidate, error);
         }
-    };
-    let cover = match certain.cover.filter(|_| !book.has_cover) {
-        Some(_) if options.dry_run => true,
-        Some(candidate) => add_cover(library, book.id, candidate, options, sources)
-            .map_err(|error| warnings.push(format!("cover from {}: {error}", candidate.provider)))
-            .is_ok(),
-        None => false,
+        (applied.changed, applied.cover_added())
     };
     if changed.is_empty() && !cover {
         return Outcome::Unchanged { provider };
@@ -302,21 +314,17 @@ fn apply(
     }
 }
 
-/// Downloads the cover of `candidate` and makes it the book's thumbnail.
-fn add_cover(
-    library: &mut Library,
-    id: BookId,
+/// Downloads the cover of `candidate`.
+fn download_cover(
     candidate: &Candidate,
-    options: FetchOptions,
     sources: &mut dyn Sources,
-) -> exlibrust_core::Result<()> {
-    match sources.cover(candidate)? {
-        Some(cover) => library.set_cover(id, &cover.data, options.thumbnail_height),
-        None => Err(exlibrust_core::Error::Provider {
+) -> exlibrust_core::Result<Cover> {
+    sources
+        .cover(candidate)?
+        .ok_or_else(|| exlibrust_core::Error::Provider {
             provider: candidate.provider,
             message: "no cover".to_owned(),
-        }),
-    }
+        })
 }
 
 /// Names of `fields`, then `cover` when one is added.

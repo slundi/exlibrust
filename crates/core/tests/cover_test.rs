@@ -5,7 +5,9 @@ mod common;
 use std::fs;
 
 use common::{TempDir, image, png, write_simple_epub, write_zip};
-use exlibrust_core::{BookId, BookQuery, Error, ImportOptions, Library, LibraryMode};
+use exlibrust_core::{
+    BookId, BookMetadata, BookQuery, Error, FieldSet, ImportOptions, Library, LibraryMode,
+};
 
 /// A library with an EPUB (with a cover) and a comic whose page cannot be
 /// decoded (no cover).
@@ -85,4 +87,63 @@ fn test_set_cover_refuses_unknown_books_and_non_images() {
     assert_eq!(before, after, "the old thumbnail is kept");
     assert!(library.set_cover(asterix, b"", 100).is_err());
     assert!(!library.book(asterix).unwrap().has_cover);
+}
+
+#[test]
+fn test_apply_match_merges_metadata_then_adds_the_cover() {
+    let dir = TempDir::new();
+    let (mut library, _, asterix) = library(&dir);
+    let incoming = BookMetadata {
+        publisher: Some("Dargaud".into()),
+        year: Some(1961),
+        ..Default::default()
+    };
+    let applied = library
+        .apply_match(asterix, &incoming, Some(&png(20, 30)), 100)
+        .unwrap();
+    assert_eq!(applied.changed, FieldSet::PUBLISHER | FieldSet::YEAR);
+    assert!(applied.cover_added());
+    assert!(!applied.is_unchanged());
+    let book = library.book(asterix).unwrap();
+    assert_eq!(book.metadata.publisher.as_deref(), Some("Dargaud"));
+    assert!(book.has_cover);
+
+    // Applied again: nothing new, no cover given.
+    let again = library.apply_match(asterix, &incoming, None, 100).unwrap();
+    assert!(again.cover.is_none());
+    assert!(again.is_unchanged());
+}
+
+#[test]
+fn test_apply_match_keeps_the_metadata_when_the_cover_fails() {
+    let dir = TempDir::new();
+    let (mut library, dune, asterix) = library(&dir);
+    library.set_locked(dune, FieldSet::PUBLISHER).unwrap();
+    let incoming = BookMetadata {
+        publisher: Some("Ace".into()),
+        language: Some("fr".into()),
+        ..Default::default()
+    };
+    let applied = library
+        .apply_match(dune, &incoming, Some(b"<html>"), 100)
+        .unwrap();
+    assert_eq!(applied.changed, FieldSet::LANGUAGE, "locked fields kept");
+    assert!(matches!(applied.cover, Some(Err(Error::Image(_)))));
+    assert!(!applied.cover_added());
+    assert_eq!(
+        library.book(dune).unwrap().metadata.language.as_deref(),
+        Some("fr")
+    );
+
+    // A cover that fails changes nothing on a book without one.
+    let failed = library
+        .apply_match(asterix, &BookMetadata::default(), Some(b""), 100)
+        .unwrap();
+    assert!(failed.is_unchanged());
+    assert!(!library.book(asterix).unwrap().has_cover);
+
+    assert!(matches!(
+        library.apply_match(BookId(999), &incoming, None, 100),
+        Err(Error::BookNotFound(999))
+    ));
 }

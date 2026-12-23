@@ -11,8 +11,9 @@ use std::sync::{
 
 use anyhow::{Context, Result, anyhow};
 use exlibrust_core::{
-    ApiKeys, BookId, BookMetadata, Candidate, FieldSet, HttpClient, Library, Provider,
-    matching::{Lookup, MatchTarget, lookup},
+    ApiKeys, AppliedMatch, BookId, BookMetadata, Candidate, Cover, FieldSet, HttpClient, Library,
+    Provider,
+    matching::{BookFetch, FetchDecision, Lookup, MatchTarget, lookup},
 };
 use ratatui_image::picker::Picker;
 use tokio::sync::mpsc::UnboundedSender;
@@ -158,20 +159,26 @@ struct Searched {
 async fn search(resources: &Resources, id: BookId) -> Result<Searched> {
     let book = with_library(&resources.library, move |library| library.book(id)).await?;
     let target = MatchTarget::from_book(&book);
-    let online = &resources.online;
-    let providers = Provider::for_kind(target.kind, &online.client, &online.keys);
-    let found = lookup(&target, &providers).await;
-    log::info!(
-        "book {id}: {} candidates, {} providers failed",
-        found.ranked.len(),
-        found.failures.len()
-    );
+    let found = ask_providers(resources, id, &target).await;
     Ok(Searched {
         locked: book.locked,
         has_cover: book.has_cover,
         target,
         found,
     })
+}
+
+/// Asks the providers suited to `target`, all at once.
+async fn ask_providers(resources: &Resources, id: BookId, target: &MatchTarget) -> Lookup {
+    let online = &resources.online;
+    let providers = Provider::for_kind(target.kind, &online.client, &online.keys);
+    let found = lookup(target, &providers).await;
+    log::info!(
+        "book {id}: {} candidates, {} providers failed",
+        found.ranked.len(),
+        found.failures.len()
+    );
+    found
 }
 
 /// The ranked candidates of the book, for the picker.
@@ -210,15 +217,36 @@ async fn cover(
     Ok(Some(picture))
 }
 
+/// Downloads the cover of `candidate`.
+async fn download_cover(resources: &Resources, candidate: &Candidate) -> Result<Cover> {
+    let online = &resources.online;
+    Provider::cover_of(candidate, &online.client, &online.keys)
+        .await?
+        .with_context(|| format!("{} has no cover for it", candidate.provider))
+}
+
 /// Downloads the cover of `candidate` and makes it the book's thumbnail.
 async fn apply_cover(resources: &Resources, id: BookId, candidate: &Candidate) -> Result<()> {
-    let online = &resources.online;
-    let cover = Provider::cover_of(candidate, &online.client, &online.keys)
-        .await?
-        .with_context(|| format!("{} has no cover for it", candidate.provider))?;
+    let cover = download_cover(resources, candidate).await?;
     let height = resources.thumbnail_height;
     with_library(&resources.library, move |library| {
         library.set_cover(id, &cover.data, height)
+    })
+    .await
+}
+
+/// Applies `metadata` and the downloaded `cover`, if any, to the book
+/// ([`Library::apply_match`]).
+async fn apply_with_cover(
+    resources: &Resources,
+    id: BookId,
+    metadata: BookMetadata,
+    cover: Option<Cover>,
+) -> Result<AppliedMatch> {
+    let height = resources.thumbnail_height;
+    with_library(&resources.library, move |library| {
+        let image = cover.as_ref().map(|cover| cover.data.as_slice());
+        library.apply_match(id, &metadata, image, height)
     })
     .await
 }
@@ -231,14 +259,16 @@ async fn apply_match(
     metadata: BookMetadata,
     candidate: &Candidate,
 ) -> Result<Response> {
-    let changed = with_library(&resources.library, move |library| {
-        library.merge_metadata(id, &metadata)
-    })
-    .await?;
-    let cover = apply_cover(resources, id, candidate)
+    let downloaded = download_cover(resources, candidate)
         .await
-        .inspect_err(|error| log::warn!("book {id}: {error:#}"))
-        .map_err(|error| format!("{error:#}"));
+        .inspect_err(|error| log::warn!("book {id}: {error:#}"));
+    let image = downloaded.as_ref().ok().cloned();
+    let AppliedMatch { changed, cover } = apply_with_cover(resources, id, metadata, image).await?;
+    let cover = match (downloaded, cover) {
+        (Err(error), _) => Err(format!("{error:#}")),
+        (Ok(_), Some(Err(error))) => Err(error.to_string()),
+        (Ok(_), _) => Ok(()),
+    };
     log::info!(
         "book {id}: match applied, {} changed, cover {}",
         changed.bits().count_ones(),
@@ -290,37 +320,33 @@ enum Outcome {
 }
 
 /// Applies the certain match of one book, and its cover when the book has
-/// none (a failed cover is logged, not fatal).
+/// none (a failed cover is logged, not fatal); the decision is core's
+/// ([`BookFetch::decide`]).
 async fn fetch_one(resources: &Resources, id: BookId) -> Result<Outcome> {
-    let Searched {
-        has_cover,
-        target,
-        found,
-        ..
-    } = search(resources, id).await?;
-    let Some(certain) = found.certain(&target) else {
-        if found.ranked.is_empty() && !found.failures.is_empty() {
-            let failures: Vec<String> = found.failures.iter().map(ToString::to_string).collect();
+    let book = with_library(&resources.library, move |library| library.book(id)).await?;
+    let fetch = BookFetch::new(&book);
+    let found = ask_providers(resources, id, &fetch.target).await;
+    let certain = match fetch.decide(&found) {
+        FetchDecision::Apply(certain) => certain,
+        FetchDecision::Unsure(_) | FetchDecision::NotFound => return Ok(Outcome::Unsure),
+        FetchDecision::Failed(errors) => {
+            let failures: Vec<String> = errors.iter().map(ToString::to_string).collect();
             return Err(anyhow!("{}", failures.join("; ")));
         }
-        return Ok(Outcome::Unsure);
     };
-    let cover_source = certain.cover.filter(|_| !has_cover).cloned();
-    let metadata = certain.metadata;
-    let changed = with_library(&resources.library, move |library| {
-        library.merge_metadata(id, &metadata)
-    })
-    .await?;
-    let cover = match cover_source {
-        Some(candidate) => apply_cover(resources, id, &candidate)
+    let cover = match certain.cover {
+        Some(candidate) => download_cover(resources, candidate)
             .await
             .inspect_err(|error| log::warn!("book {id}: {error:#}"))
-            .is_ok(),
-        None => false,
+            .ok(),
+        None => None,
     };
-    Ok(if changed.is_empty() && !cover {
+    let applied = apply_with_cover(resources, id, certain.metadata, cover).await?;
+    Ok(if applied.is_unchanged() {
         Outcome::Unchanged
     } else {
-        Outcome::Updated { cover }
+        Outcome::Updated {
+            cover: applied.cover_added(),
+        }
     })
 }

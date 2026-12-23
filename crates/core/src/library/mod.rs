@@ -38,9 +38,9 @@ pub use bulk::{BulkEdit, BulkEditReport, Edit};
 pub use devices::{DeviceCopy, SendOutcome};
 pub use duplicates::{
     Confidence, CopyCheck, DuplicateCopy, DuplicateGroup, MergeOthers, MergePlan, Quality,
-    QualityReason,
+    QualityReason, ScanStage,
 };
-pub use edit::merge_incoming;
+pub use edit::{AppliedMatch, merge_incoming};
 pub use fields::FieldSet;
 use files::{remove_empty_parents, remove_if_exists};
 pub use import::{
@@ -65,6 +65,11 @@ const MODE_KEY: &str = "mode";
 
 /// Identifier of a book in a [`Library`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(transparent)
+)]
 pub struct BookId(pub i64);
 
 impl fmt::Display for BookId {
@@ -105,6 +110,7 @@ impl LibraryMode {
 
 /// A file of a book.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct BookFile {
     /// Absolute path.
     pub path: PathBuf,
@@ -122,6 +128,7 @@ pub struct BookFile {
 
 /// Everything the library knows about a book.
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Book {
     /// Identifier.
     pub id: BookId,
@@ -143,6 +150,7 @@ pub struct Book {
 
 /// One row of a book listing.
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct BookSummary {
     /// Identifier.
     pub id: BookId,
@@ -166,6 +174,11 @@ pub struct BookSummary {
 
 /// Sort order of [`Library::books`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
 pub enum SortKey {
     /// Title, natural order (`Vol 2` before `Vol 10`).
     #[default]
@@ -180,6 +193,7 @@ pub enum SortKey {
 
 /// Filter and order for [`Library::books`].
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct BookQuery {
     /// Full-text search over title, authors, series, tags and synopsis;
     /// every word must match as a prefix, accents ignored.
@@ -192,6 +206,11 @@ pub struct BookQuery {
 
 /// What [`Library::remove`] does with the files.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
 pub enum RemoveFiles {
     /// Only forget the book; files stay on disk.
     Keep,

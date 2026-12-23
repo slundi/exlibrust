@@ -87,6 +87,7 @@ impl SearchQuery {
 
 /// One search result from a provider.
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct Candidate {
     /// Name of the provider that produced it.
     pub provider: &'static str,

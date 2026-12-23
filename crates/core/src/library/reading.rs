@@ -12,6 +12,7 @@ use crate::{Error, Result};
 /// index inside the chapter document; for comics `chapter` is 0 and `offset`
 /// the page index.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Position {
     /// Chapter index (reading order).
     pub chapter: u32,
@@ -21,6 +22,7 @@ pub struct Position {
 
 /// Last reading position of a book.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Progress {
     /// Where the reader was.
     pub position: Position,
@@ -32,10 +34,16 @@ pub struct Progress {
 
 /// Identifier of a [`Bookmark`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(transparent)
+)]
 pub struct BookmarkId(pub i64);
 
 /// A user bookmark.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Bookmark {
     /// Bookmark identifier.
     pub id: BookmarkId,

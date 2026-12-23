@@ -491,22 +491,36 @@ front-end and EPUB rendering decisions (see open decisions).
 
 ### 9.1 Groundwork in core (before any GUI code)
 
-- [ ] Optional `serde` feature on `exlibrust-core`: `Serialize` on what the GUI displays (`Book`,
+- [x] Optional `serde` feature on `exlibrust-core`: `Serialize` on what the GUI displays (`Book`,
       `BookMetadata`, `FieldSet`, `Candidate` + score reasons, `DuplicateGroup` + `QualityReason`,
       `Device`, `DeviceProfile`, `Progress` / `Position`, bookmarks, ToC entries, `Document`),
       `Deserialize` on what it sends back (`BookQuery`, `BulkEdit`, `SendOptions` / `ImageChoice`,
-      edited `BookMetadata`); enums as the stable slugs the CLI JSON already uses
-- [ ] Move into core the logic the TUI worker holds and the GUI would duplicate
-  - [ ] Fetch one book: search → certain match → `merge_metadata` → cover only when the book has
+      edited `BookMetadata`); enums as the stable slugs the CLI JSON already uses (`cfg_attr`
+      derives, no new dependency: `serde` was linked already; plain data types get both traits,
+      `Candidate` / `Scored` / `Score` only `Serialize` (`&'static str` provider names); enums
+      `snake_case` (formats `epub`, `cb7`), quality reasons tagged `reason` like the CLI; `Isbn`
+      as its 13 digits, read with `Isbn::parse`; `FieldSet` as a list of names
+      (`FieldSet::NAMED`: `isbn` lower case, unlike the CLI's `locked` display names);
+      `just test` and coverage run with `--all-features`)
+- [x] Move into core the logic the TUI worker holds and the GUI would duplicate
+  - [x] Fetch one book: search → certain match → `merge_metadata` → cover only when the book has
         none (TUI `worker::metadata::fetch_one` and `commands::fetch` do the same steps)
-  - [ ] Comic spreads: which pages make the next / previous spread, a landscape page shown alone
+        (`matching::BookFetch`: `can_search`, `decide` → `FetchDecision` apply / unsure / not
+        found / failed, the cover dropped when the book has one; `Library::apply_match`: merge,
+        then the downloaded cover, a bad cover reported in `AppliedMatch` without undoing the
+        metadata; each front-end keeps its threading: the CLI is sync, the worker async)
+  - [x] Comic spreads: which pages make the next / previous spread, a landscape page shown alone
         (`shown_pages`), right-to-left order; fit, zoom and pan stay in each front-end (the webview
-        scales with CSS)
-  - [ ] Duplicate scan: missing signatures first (`update_signatures`), then `find_duplicates`, one
-        call reporting the progress of both stages
-- [ ] Every long job reports progress through a callback the front-end forwards: import, folder sync,
+        scales with CSS) (`spread` module: `Spreads` `pages` / `align` / `next` / `previous`,
+        `spread_start`, `shown_count` from page sizes, `is_right_to_left`)
+  - [x] Duplicate scan: missing signatures first (`update_signatures`), then `find_duplicates`, one
+        call reporting the progress of both stages (`Library::scan_duplicates`, `ScanStage` moved
+        to core)
+- [x] Every long job reports progress through a callback the front-end forwards: import, folder sync,
       signatures and send already do; check fetch on many books and write-back into many EPUBs
-- [ ] TUI and CLI switched to the moved code, behaviour unchanged (existing tests stay green)
+      (both are front-end loops over one-book core calls, the library locked one book at a time so
+      browsing goes on: the loop reports the progress, no core callback needed)
+- [x] TUI and CLI switched to the moved code, behaviour unchanged (existing tests stay green)
 
 ### 9.2 Crate skeleton and build
 

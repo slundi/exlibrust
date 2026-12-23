@@ -10,6 +10,30 @@ use super::{
 };
 use crate::{BookMetadata, Error, Result};
 
+/// What [`Library::apply_match`] did.
+#[derive(Debug)]
+pub struct AppliedMatch {
+    /// Fields whose value changed.
+    pub changed: FieldSet,
+    /// The cover given: whether it became the thumbnail (`None` when none
+    /// was given).
+    pub cover: Option<Result<()>>,
+}
+
+impl AppliedMatch {
+    /// A cover was given and it is now the book's thumbnail.
+    #[must_use]
+    pub fn cover_added(&self) -> bool {
+        matches!(self.cover, Some(Ok(())))
+    }
+
+    /// Nothing changed: no field, no cover.
+    #[must_use]
+    pub fn is_unchanged(&self) -> bool {
+        self.changed.is_empty() && !self.cover_added()
+    }
+}
+
 impl Library {
     /// Replaces the metadata of a book (user edit) and adds `lock` to its
     /// locked fields. In managed mode the files are renamed to match.
@@ -51,6 +75,44 @@ impl Library {
             commit_or_undo(transaction, &[self.root.as_path()], &moves)?;
         }
         Ok(changed)
+    }
+
+    /// Applies an online match: its metadata with
+    /// [`Library::merge_metadata`] (locked fields kept), then `cover` (the
+    /// downloaded image of the match, if any) as the book's thumbnail with
+    /// [`Library::set_cover`], `height` pixels high at most. A cover that
+    /// cannot be used does not undo the metadata: it is reported in
+    /// [`AppliedMatch::cover`].
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use exlibrust_core::{BookId, BookMetadata, Library};
+    ///
+    /// let mut library = Library::open("/srv/books".as_ref())?;
+    /// let incoming = BookMetadata { publisher: Some("Ace".into()), ..Default::default() };
+    /// let applied = library.apply_match(BookId(1), &incoming, None, 300)?;
+    /// println!("{} fields changed", applied.changed.bits().count_ones());
+    /// # Ok::<(), exlibrust_core::Error>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// [`Error::BookNotFound`], database or I/O errors of the metadata
+    /// (nothing is changed then).
+    pub fn apply_match(
+        &mut self,
+        id: BookId,
+        incoming: &BookMetadata,
+        cover: Option<&[u8]>,
+        height: u32,
+    ) -> Result<AppliedMatch> {
+        let changed = self.merge_metadata(id, incoming)?;
+        let cover = cover.map(|image| {
+            self.set_cover(id, image, height)
+                .inspect_err(|error| log::warn!("book {id}: cover not applied: {error}"))
+        });
+        Ok(AppliedMatch { changed, cover })
     }
 
     /// Replaces the set of locked fields.

@@ -7,6 +7,11 @@ use crate::{Error, Result};
 /// A book container format handled by exlibrust.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "lowercase")
+)]
 pub enum BookFormat {
     /// EPUB 2/3 e-book (zip container with OPF metadata).
     Epub,

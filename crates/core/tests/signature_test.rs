@@ -7,7 +7,7 @@ use std::{fs, io::Cursor, path::Path};
 
 use common::{CONTAINER_XML, TempDir, write_zip};
 use exlibrust_core::{
-    BookId, Confidence, DuplicateGroup, ImportOptions, Library, LibraryMode, Limits,
+    BookId, Confidence, DuplicateGroup, ImportOptions, Library, LibraryMode, Limits, ScanStage,
 };
 
 const VOCABULARY: [&str; 24] = [
@@ -275,4 +275,51 @@ fn test_update_signatures_fills_in_books_imported_without_them() {
             .unwrap(),
         0
     );
+}
+
+#[test]
+fn test_scan_duplicates_signs_older_books_before_grouping() {
+    let dir = TempDir::new();
+    let (mut library, ids) = text_library(&dir);
+    let database =
+        rusqlite::Connection::open(library.root().join(".exlibrust/library.db")).unwrap();
+    database.execute("DELETE FROM signatures", []).unwrap();
+
+    let stages = std::sync::Mutex::new(Vec::new());
+    let found = library
+        .scan_duplicates(Limits::DEFAULT, &|stage, _, total| {
+            stages.lock().unwrap().push((stage, total));
+        })
+        .unwrap();
+    assert_eq!(
+        members(&found[0]),
+        ids[..3],
+        "content links need signatures"
+    );
+    let stages = stages.into_inner().unwrap();
+    assert_eq!(stages.first(), Some(&(ScanStage::Signatures, 4)));
+    let rating = stages
+        .iter()
+        .position(|(stage, _)| *stage == ScanStage::Rating)
+        .unwrap();
+    assert!(
+        stages[..rating]
+            .iter()
+            .all(|(stage, _)| *stage == ScanStage::Signatures),
+        "signatures first, then rating: {stages:?}"
+    );
+    assert!(
+        stages[rating..]
+            .iter()
+            .all(|(stage, total)| *stage == ScanStage::Rating && *total == 3)
+    );
+
+    // Signed once: the next scan only rates.
+    let again = std::sync::Mutex::new(Vec::new());
+    library
+        .scan_duplicates(Limits::DEFAULT, &|stage, _, total| {
+            again.lock().unwrap().push((stage, total));
+        })
+        .unwrap();
+    assert_eq!(again.into_inner().unwrap()[0], (ScanStage::Signatures, 0));
 }

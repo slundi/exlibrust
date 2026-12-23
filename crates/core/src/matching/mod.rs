@@ -17,7 +17,13 @@
 //!    ones, in provider priority order, and
 //!    [`Library::merge_metadata`](crate::Library::merge_metadata) applies
 //!    the result, leaving the locked fields alone.
+//!
+//! [`BookFetch`] runs this flow for certain matches only (fetch on many
+//! books, the `fetch-metadata` command): [`BookFetch::decide`] tells what to
+//! do with the answers, [`Library::apply_match`](crate::Library::apply_match)
+//! applies a match and its cover.
 
+mod fetch;
 mod lookup;
 mod merge;
 mod normalise;
@@ -27,6 +33,7 @@ mod volume;
 
 use std::path::Path;
 
+pub use fetch::{BookFetch, FetchDecision};
 pub use lookup::{CertainMatch, Lookup, lookup};
 pub use merge::{combine, cover_source};
 pub use normalise::{normalise_author, normalise_title};

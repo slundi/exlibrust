@@ -8,6 +8,10 @@
 //!
 //! - `cbr` (default): CBR support through the `unrar` crate, which bundles
 //!   the UnRAR C++ source under the non-free unRAR licence.
+//! - `serde`: `Serialize` / `Deserialize` on the data types front-ends send
+//!   over IPC (books, metadata, candidates, duplicate groups, devices,
+//!   reading positions, chapter documents…); enums are `snake_case` slugs,
+//!   [`Isbn`] its 13 digits, [`FieldSet`] a list of field names.
 //!
 //! # Overview
 //!
@@ -20,7 +24,9 @@
 //! - [`Provider`] searches online databases (OpenLibrary, Google Books, Comic
 //!   Vine, AniList, MangaDex, Jikan) for the metadata and cover of a book;
 //! - [`matching`] scores their candidates against a book, picks one when the
-//!   match is certain and merges the agreeing ones;
+//!   match is certain and merges the agreeing ones
+//!   ([`matching::BookFetch`] decides, [`Library::apply_match`] applies);
+//! - [`spread`] pairs comic pages into double-page spreads;
 //! - [`http`] is the HTTP client of the online metadata providers (retries,
 //!   rate limits, on-disk cache);
 //! - [`Config`] loads the user configuration.
@@ -47,6 +53,7 @@ pub mod metadata;
 pub mod provider;
 pub mod record;
 pub mod sort;
+pub mod spread;
 mod xhtml;
 
 pub use comic::{ComicRecord, Page};
@@ -65,12 +72,12 @@ pub use format::BookFormat;
 pub use http::{HttpClient, HttpOptions};
 pub use isbn::Isbn;
 pub use library::{
-    Book, BookFile, BookId, BookQuery, BookSummary, Bookmark, BookmarkId, BulkEdit, BulkEditReport,
-    Confidence, CopyCheck, DeviceCopy, Duplicate, DuplicateCopy, DuplicateGroup, DuplicateReason,
-    FieldSet, FileCheck, FileRename, ImportCheck, ImportFailure, ImportOptions, ImportProgress,
-    ImportReport, ImportStage, Library, LibraryMode, MergeOthers, MergePlan, Pattern, Placeholder,
-    Position, Progress, Quality, QualityReason, RemoveFiles, RenameOptions, Repeated, SendOutcome,
-    SortKey, SyncReport,
+    AppliedMatch, Book, BookFile, BookId, BookQuery, BookSummary, Bookmark, BookmarkId, BulkEdit,
+    BulkEditReport, Confidence, CopyCheck, DeviceCopy, Duplicate, DuplicateCopy, DuplicateGroup,
+    DuplicateReason, FieldSet, FileCheck, FileRename, ImportCheck, ImportFailure, ImportOptions,
+    ImportProgress, ImportReport, ImportStage, Library, LibraryMode, MergeOthers, MergePlan,
+    Pattern, Placeholder, Position, Progress, Quality, QualityReason, RemoveFiles, RenameOptions,
+    Repeated, ScanStage, SendOutcome, SortKey, SyncReport,
 };
 pub use limits::Limits;
 pub use link::{LinkTarget, resolve_link};
@@ -80,6 +87,7 @@ pub use provider::{
 };
 pub use record::{AnyRecord, BookRecord, open, open_with_limits};
 pub use sort::natural_cmp;
+pub use spread::{Spreads, is_right_to_left, shown_count, spread_start};
 
 /// The example of the crate's README (its crates.io page), compiled by
 /// `cargo test --doc`.

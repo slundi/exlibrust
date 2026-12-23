@@ -27,6 +27,11 @@ const CHUNK: usize = 1 << 20;
 
 /// Stage of a send.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
 pub enum SendStage {
     /// Rebuilding the book (`done` / `total` are entries).
     Preparing,
@@ -36,6 +41,7 @@ pub enum SendStage {
 
 /// Progress of a send.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SendProgress {
     /// Current stage.
     pub stage: SendStage,
