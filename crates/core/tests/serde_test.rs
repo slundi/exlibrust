@@ -9,8 +9,8 @@ use std::{collections::BTreeSet, fs};
 use common::{TempDir, write_simple_epub};
 use exlibrust_core::{
     BookFormat, BookId, BookMetadata, BookQuery, Candidate, Confidence, DeviceProfile, Document,
-    FieldSet, ImageChoice, ImportOptions, Isbn, Library, LibraryMode, MediaKind, Position,
-    QualityReason, ScanStage, SendOptions, SortKey, Spreads,
+    Duplicate, DuplicateReason, FieldSet, ImageChoice, ImportOptions, Isbn, Library, LibraryMode,
+    MediaKind, Position, QualityReason, ScanStage, SendOptions, SortKey, Spreads,
     library::{BulkEdit, Edit},
     matching::{MatchTarget, rank},
 };
@@ -175,4 +175,18 @@ fn test_candidates_and_scores_are_written() {
     assert_eq!(written["candidate"]["provider"], json!("openlibrary"));
     assert_eq!(written["score"]["title"], json!(1.0));
     assert_eq!(written["score"]["isbn"], Value::Null);
+}
+
+#[test]
+fn test_library_mode_and_import_duplicates_use_the_cli_slugs() {
+    assert_eq!(round_trip(&LibraryMode::Referenced), json!("referenced"));
+    let duplicate = Duplicate {
+        path: "/books/dune.epub".into(),
+        existing: BookId(3),
+        reason: DuplicateReason::SameTitleAndAuthor,
+    };
+    assert_eq!(
+        round_trip(&duplicate),
+        json!({ "path": "/books/dune.epub", "existing": 3, "reason": "same_title_and_author" })
+    );
 }

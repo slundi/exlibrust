@@ -1,5 +1,7 @@
-//! Log file: the terminal belongs to the UI, so log records go to a file
-//! (level from the `EXLIBRUST_LOG` environment variable, `info` by default).
+//! Log file of the front-ends: the terminal belongs to the TUI and the GUI
+//! has none, so log records go to a file (level from the `EXLIBRUST_LOG`
+//! environment variable, `info` by default). The library itself only logs
+//! through the `log` facade; a front-end installs this backend with [`init`].
 
 use std::{
     fs::{self, File, OpenOptions},
@@ -9,8 +11,9 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use anyhow::{Context, Result, anyhow};
 use log::{LevelFilter, Log, Metadata, Record};
+
+use crate::Result;
 
 /// Environment variable selecting the log level (`error` … `trace`, `off`).
 pub const LEVEL_VARIABLE: &str = "EXLIBRUST_LOG";
@@ -22,7 +25,12 @@ pub struct FileLogger {
 }
 
 impl FileLogger {
-    /// Opens (or creates) `path` for appending, creating its folder.
+    /// Opens (or creates) `path` for appending, creating its folder; records
+    /// above `level` are dropped.
+    ///
+    /// # Errors
+    ///
+    /// I/O errors creating the folder or opening the file.
     pub fn open(path: &Path, level: LevelFilter) -> io::Result<Self> {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
@@ -69,12 +77,17 @@ impl Log for FileLogger {
     }
 }
 
-/// Installs the file logger as the global `log` backend.
+/// Installs a [`FileLogger`] on `path` as the global `log` backend, at the
+/// level named by [`LEVEL_VARIABLE`].
+///
+/// # Errors
+///
+/// [`Error::Io`](crate::Error::Io) when the file cannot be opened or a
+/// logger is already installed.
 pub fn init(path: &Path) -> Result<()> {
     let level = level_from(std::env::var(LEVEL_VARIABLE).ok().as_deref());
-    let logger = FileLogger::open(path, level)
-        .with_context(|| format!("cannot open the log file {}", path.display()))?;
-    log::set_boxed_logger(Box::new(logger)).map_err(|error| anyhow!("{error}"))?;
+    let logger = FileLogger::open(path, level)?;
+    log::set_boxed_logger(Box::new(logger)).map_err(io::Error::other)?;
     log::set_max_level(level);
     Ok(())
 }
@@ -87,7 +100,16 @@ fn level_from(value: Option<&str>) -> LevelFilter {
 }
 
 /// `YYYY-MM-DDTHH:MM:SSZ` for seconds since the Unix epoch.
-pub(crate) fn utc_timestamp(seconds: u64) -> String {
+///
+/// # Examples
+///
+/// ```
+/// use exlibrust_core::log_file::utc_timestamp;
+///
+/// assert_eq!(utc_timestamp(951_782_400), "2000-02-29T00:00:00Z");
+/// ```
+#[must_use]
+pub fn utc_timestamp(seconds: u64) -> String {
     let days = seconds / 86_400;
     let time = seconds % 86_400;
     // Civil-from-days (Howard Hinnant), with unsigned arithmetic for dates
@@ -136,7 +158,7 @@ mod tests {
 
     #[test]
     fn test_file_logger_appends_enabled_records() {
-        let dir = std::env::temp_dir().join(format!("exlibrust-tui-log-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("exlibrust-core-log-{}", std::process::id()));
         let path = dir.join("nested").join("exlibrust.log");
         let logger = FileLogger::open(&path, LevelFilter::Info).unwrap();
         for (level, text) in [(log::Level::Info, "kept"), (log::Level::Debug, "dropped")] {

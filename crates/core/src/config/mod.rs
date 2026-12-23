@@ -207,9 +207,17 @@ impl Config {
     ///
     /// [`Error::Config`] when the home folder cannot be determined.
     pub fn log_path() -> Result<PathBuf> {
-        let strategy = strategy()?;
-        let folder = strategy.state_dir().unwrap_or_else(|| strategy.cache_dir());
-        Ok(folder.join("exlibrust.log"))
+        Ok(state_dir()?.join("exlibrust.log"))
+    }
+
+    /// Default location of the GUI's log file, next to the TUI's
+    /// ([`Config::log_path`]): `exlibrust-gui.log`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Config`] when the home folder cannot be determined.
+    pub fn gui_log_path() -> Result<PathBuf> {
+        Ok(state_dir()?.join("exlibrust-gui.log"))
     }
 
     /// Default folder of the metadata providers' answers
@@ -398,6 +406,13 @@ impl Default for ReaderOptions {
             mouse: true,
         }
     }
+}
+
+/// The state folder where the platform has one, the cache folder otherwise
+/// (log files).
+fn state_dir() -> Result<PathBuf> {
+    let strategy = strategy()?;
+    Ok(strategy.state_dir().unwrap_or_else(|| strategy.cache_dir()))
 }
 
 fn strategy() -> Result<impl AppStrategy> {

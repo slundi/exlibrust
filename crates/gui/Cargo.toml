@@ -23,9 +23,15 @@ default = ["cbr"]
 cbr = ["exlibrust-core/cbr"]
 
 [dependencies]
+anyhow.workspace = true
+bpaf.workspace = true
 exlibrust-core = { workspace = true, features = ["serde"] }
+image.workspace = true
+log.workspace = true
 serde.workspace = true
 tauri.workspace = true
+tauri-plugin-dialog.workspace = true
+tauri-plugin-opener.workspace = true
 
 [build-dependencies]
 tauri-build.workspace = true
@@ -33,6 +39,7 @@ tauri-build.workspace = true
 [dev-dependencies]
 serde_json.workspace = true
 tauri = { workspace = true, features = ["test"] }
+zip.workspace = true
 
 [lints]
 workspace = true

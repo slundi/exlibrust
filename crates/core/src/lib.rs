@@ -48,6 +48,7 @@ pub mod isbn;
 pub mod library;
 pub mod limits;
 pub mod link;
+pub mod log_file;
 pub mod matching;
 pub mod metadata;
 pub mod provider;

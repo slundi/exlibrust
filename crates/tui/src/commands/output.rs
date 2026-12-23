@@ -2,13 +2,11 @@
 
 use exlibrust_core::{
     Book, BookSummary, Device, Document, DuplicateReason, ImportReport, MediaKind, Progress,
+    log_file::utc_timestamp,
 };
 
 use super::json::Json;
-use crate::{
-    app::view::{FIELD_NAMES, human_size, media_kind_name},
-    logger::utc_timestamp,
-};
+use crate::app::view::{FIELD_NAMES, human_size, media_kind_name};
 
 /// Widest column of the book table, in characters.
 const MAX_COLUMN: usize = 40;

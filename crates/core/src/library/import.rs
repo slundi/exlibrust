@@ -79,6 +79,11 @@ pub struct ImportProgress {
 
 /// Why a file was not imported as a new book.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
 pub enum DuplicateReason {
     /// Same content as a file already in the library.
     SameFile,
@@ -90,6 +95,7 @@ pub enum DuplicateReason {
 
 /// A skipped duplicate.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Duplicate {
     /// File that was not imported.
     pub path: PathBuf,

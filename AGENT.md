@@ -39,6 +39,7 @@ metadata matching against online databases, and sending books to e-readers with 
 │   │   │   ├── spread.rs    # Spreads: double-page pairs, page turns, landscape pages alone (shown_count), is_right_to_left
 │   │   │   ├── isbn.rs      # Isbn: ISBN-10/13 parsing, check digits, conversion
 │   │   │   ├── link.rs      # resolve_link: chapter + fragment, safe web schemes, or nowhere
+│   │   │   ├── log_file.rs  # FileLogger for the front-ends (EXLIBRUST_LOG level), utc_timestamp
 │   │   │   ├── metadata.rs  # BookMetadata, Cover, MediaKind
 │   │   │   ├── record.rs    # BookRecord trait, AnyRecord, open() / open_with_limits()
 │   │   │   ├── matching/    # candidates against a book (pure, except lookup)
@@ -109,10 +110,18 @@ metadata matching against online databases, and sending books to e-readers with 
 │   │   ├── capabilities/    # default.json: the main window may call `allow-<command>` only
 │   │   ├── icons/           # icon.svg (source), icon.png (window icon, `just gui-icons`)
 │   │   ├── src/
-│   │   │   ├── main.rs      # app(builder): commands on the real or the mock runtime; IPC test
-│   │   │   └── commands.rs  # #[tauri::command]s (about)
+│   │   │   ├── main.rs      # startup (config, log, AppState), app(builder): plugins, scheme, commands; IPC tests
+│   │   │   ├── cli.rs       # bpaf: --config, --library (as the TUI)
+│   │   │   ├── state.rs     # AppState (library mutex, own connections, online, reader session, candidates),
+│   │   │   │                # Generations / Generated (stale answers), blocking, reporter (Channel progress)
+│   │   │   ├── error.rs     # CommandError { kind, message }: anyhow chain logged, kind from the core error
+│   │   │   ├── protocol.rs  # `exlibrust:` URI scheme: cover, page, epub resource, candidate cover
+│   │   │   ├── commands/    # #[tauri::command]s per area (as the TUI worker/), each over plain testable
+│   │   │   │                # functions: mod.rs (about), library, import (+ pickers), reader (+ open_url),
+│   │   │   │                # metadata, devices, duplicates
+│   │   │   └── test_support.rs # temporary library with an EPUB and a CBZ built in code, offline client
 │   │   └── ui/              # Svelte 5 + TypeScript front-end (Vite), npm lockfile
-│   │       ├── src/         # main.ts, App.svelte, lib/api.ts (typed invoke wrappers), app.css
+│   │       ├── src/         # main.ts, App.svelte, lib/api.ts (typed invoke wrappers, channels, scheme URLs), app.css
 │   │       └── scripts/check-licences.js # npm licences: permissive, MPL-2.0 for build tools only
 │   └── tui/                 # exlibrust-tui — binary `exlibrust` (ratatui)
 │       └── src/
@@ -150,7 +159,6 @@ metadata matching against online databases, and sending books to e-readers with 
 │           │   ├── view.rs  # reader rendering and popups
 │           │   └── tests/   # reader state and TestBackend rendering tests
 │           ├── desktop.rs   # open URLs (xdg-open…), clipboard programs + OSC 52, mouse reporting
-│           ├── logger.rs    # file logger (the terminal belongs to the UI)
 │           ├── input.rs     # single-line text input (readline keys, horizontal scroll, click to place the cursor)
 │           ├── completion.rs # path Tab completion for the import dialog (and a clicked candidate)
 │           ├── bulk_form.rs # bulk edit form: shared values pre-filled, keep / set / clear (Ctrl-d), renumbering
@@ -215,8 +223,11 @@ metadata matching against online databases, and sending books to e-readers with 
   are dropped.
 - GUI (Tauri 2): a new `#[tauri::command]` is added to `generate_handler!` in `main.rs`, declared
   in `build.rs` (`AppManifest::commands`) and granted in `capabilities/default.json`
-  (`allow-<command>`), with a typed wrapper in `ui/src/lib/api.ts`. No core or plugin permission
-  is granted without need: books are untrusted content. npm packages are pinned exactly
+  (`allow-<command>`, `_` written `-`), with a typed wrapper in `ui/src/lib/api.ts` (tests check
+  all four). Commands are thin: they clone `AppState` into a blocking task and call a plain
+  function the tests call directly; long jobs report over a `Channel`, binary content goes through
+  the `exlibrust:` scheme, never base64 over IPC. No core or plugin permission is granted without
+  need: books are untrusted content (the dialog and opener plugins are called from Rust only). npm packages are pinned exactly
   (`--save-exact`) and checked by `npm run licences`; ask before adding one, as for crates.
 - Mouse: `App::view` records what it draws where in `App::hits` (`mouse::Hits`); a click looks
   its target up there and is handled per mode, like a key. A new clickable thing is drawn and

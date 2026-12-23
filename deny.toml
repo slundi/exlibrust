@@ -7,7 +7,15 @@ db-urls = ["https://github.com/rustsec/advisory-db"]
 # flag crates we depend on directly.
 unmaintained = "all"
 yanked = "warn"
-ignore = []
+ignore = [
+  # zbus 5's `zbus_names`, `zvariant` and `zvariant_derive`, merged into zbus 6
+  # (unmaintained, no vulnerability): a required dependency of
+  # tauri-plugin-opener 2 (reveal in the file manager over D-Bus) until it
+  # moves to zbus 6.
+  { id = "RUSTSEC-2026-0370", reason = "zvariant via tauri-plugin-opener's zbus 5" },
+  { id = "RUSTSEC-2026-0371", reason = "zbus 5 crate via tauri-plugin-opener" },
+  { id = "RUSTSEC-2026-0372", reason = "zbus 5 crate via tauri-plugin-opener" },
+]
 
 [licenses]
 # `unlicensed` was removed in cargo-deny 0.16: a crate whose license is not in

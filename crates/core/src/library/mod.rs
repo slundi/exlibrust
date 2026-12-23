@@ -80,6 +80,11 @@ impl fmt::Display for BookId {
 
 /// Where the library keeps book files. Chosen when the library is created.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
 pub enum LibraryMode {
     /// Imported books are copied into the library folder and renamed when
     /// their metadata changes. Originals are never touched.

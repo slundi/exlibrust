@@ -10,7 +10,6 @@ mod fields;
 mod form;
 mod input;
 mod keymap;
-mod logger;
 mod mouse;
 mod reader;
 mod theme;
@@ -25,7 +24,7 @@ use std::{
 };
 
 use anyhow::{Context, Result, anyhow};
-use exlibrust_core::{Config, HttpClient, Library, http::ResponseCache};
+use exlibrust_core::{Config, HttpClient, Library, http::ResponseCache, log_file};
 use ratatui::{DefaultTerminal, crossterm::event};
 use ratatui_image::picker::Picker;
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
@@ -100,7 +99,9 @@ fn load_config((config, library): (Option<&Path>, Option<&Path>)) -> Result<(Con
     if let Some(library) = library {
         config.library_path = library.to_path_buf();
     }
-    logger::init(&Config::log_path()?)?;
+    let log_path = Config::log_path()?;
+    log_file::init(&log_path)
+        .with_context(|| format!("cannot open the log file {}", log_path.display()))?;
     Ok((config, config_path))
 }
 

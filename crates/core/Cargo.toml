@@ -25,7 +25,7 @@ serde = []
 etcetera.workspace = true
 fs4.workspace = true
 image.workspace = true
-log.workspace = true
+log = { workspace = true, features = ["std"] } # `log_file` installs a boxed logger
 quick-xml.workspace = true
 rayon.workspace = true
 rbook.workspace = true

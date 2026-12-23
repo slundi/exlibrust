@@ -233,6 +233,13 @@ fn test_log_path_is_exlibrust_log() {
 }
 
 #[test]
+fn test_gui_log_path_is_next_to_the_tui_log() {
+    let gui = Config::gui_log_path().unwrap();
+    assert!(gui.ends_with("exlibrust-gui.log"));
+    assert_eq!(gui.parent(), Config::log_path().unwrap().parent());
+}
+
+#[test]
 fn test_expand_home_handles_bare_tilde_and_other_paths() {
     if let Some(home) = std::env::home_dir() {
         assert_eq!(expand_home("~"), home);

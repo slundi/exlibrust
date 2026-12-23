@@ -1,5 +1,15 @@
-//! Commands the web front-end invokes. Each one is declared in `build.rs`
-//! and granted in `capabilities/` (`allow-<command>`).
+//! Commands the web front-end invokes, one module per area (as the TUI's
+//! `worker/`). Each one is listed in `main.rs` (`generate_handler!`),
+//! declared in `build.rs` and granted in `capabilities/`
+//! (`allow-<command>`, `_` written `-`), with a typed wrapper in
+//! `ui/src/lib/api.ts`.
+
+pub mod devices;
+pub mod duplicates;
+pub mod import;
+pub mod library;
+pub mod metadata;
+pub mod reader;
 
 use exlibrust_core::BookFormat;
 use serde::Serialize;

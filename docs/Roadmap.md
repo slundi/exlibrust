@@ -562,28 +562,42 @@ front-end and EPUB rendering decisions (see open decisions).
 
 ### 9.3 Rust back-end: state, commands, events
 
-- [ ] Startup like the TUI: same `--config` / `--library` options, same configuration and data
+- [x] Startup like the TUI: same `--config` / `--library` options, same configuration and data
       directories, default configuration written on first run, folder sync at start
       (`[library] sync_on_start`), log file next to the TUI's (`exlibrust-gui.log`, `EXLIBRUST_LOG`)
-- [ ] State: `Library` behind a `Mutex` in Tauri's managed state, catalogue calls on
+      (the TUI's file logger moved to core: `log_file`, `Config::gui_log_path`; the front-end starts
+      the sync when `library_info` says so, with its progress over a channel)
+- [x] State: `Library` behind a `Mutex` in Tauri's managed state, catalogue calls on
       `spawn_blocking`; imports, sync, duplicate scans and sends on their own connection (WAL), like the
       TUI worker; one `HttpClient` + `ApiKeys` for the providers (Tauri's tokio runtime runs them)
-- [ ] Command errors: `anyhow` turned into a serialisable `{ kind, message }` (full chain logged, short
-      message shown)
-- [ ] Commands, one module per area (mirroring the TUI `worker/`): library (list, search, sort, book,
+      (`AppState`, one `Arc`; also the reader session and the last metadata candidates)
+- [x] Command errors: `anyhow` turned into a serialisable `{ kind, message }` (full chain logged, short
+      message shown) (kinds `not_found`, `invalid`, `online`, `device_full`, `unavailable`,
+      `internal`, from the core error in the chain)
+- [x] Commands, one module per area (mirroring the TUI `worker/`): library (list, search, sort, book,
       edit, bulk edit, lock, remove, plan / apply renames, write-back), import, reader session, online
-      metadata, devices, duplicates
-- [ ] Progress and long jobs over Tauri `Channel`s (import, sync, fetch on many, write-back, scans,
+      metadata, devices, duplicates (41 commands; reader requests carry the book id and are refused
+      for a book that is not open; spreads from core with page sizes read from the image headers;
+      links through `resolve_link`)
+- [x] Progress and long jobs over Tauri `Channel`s (import, sync, fetch on many, write-back, scans,
       sends); stale answers dropped by generation number (search as you type, comic pages)
-- [ ] Binary content through a custom URI scheme instead of base64 over IPC: `…/cover/<id>`
+      (`Generated { generation, value }`: a request overtaken before it runs is skipped, one
+      overtaken while running answers `value: null`; also searches in a book)
+- [x] Binary content through a custom URI scheme instead of base64 over IPC: `…/cover/<id>`
       (thumbnail cache), `…/page/<book>/<n>` (comic pages), `…/epub/<book>/<path>` (chapter
       resources), `…/candidate-cover/<n>`; only catalogued books served, entry names only used as
-      lookup keys (as everywhere in core)
-- [ ] Security: capabilities granting only the app's own commands; no `fs` / `shell` plugins;
+      lookup keys (as everywhere in core) (`exlibrust:`, asynchronous handler; pages and
+      resources of the open book only; `epub/<book>` followed by the root-relative href of the
+      chapters; every response with a `sandbox` CSP and `nosniff`; `coverUrl`… in `api.ts`)
+- [x] Security: capabilities granting only the app's own commands; no `fs` / `shell` plugins;
       `dialog` for file and folder pickers, `opener` for web links (`http`, `https`, `mailto` only, as
-      `resolve_link`); strict CSP, no remote content (book content is untrusted)
-- [ ] Tests: commands as plain functions over temporary libraries (fixtures built in code, as in the
-      TUI worker tests); IPC wiring with Tauri's mock runtime
+      `resolve_link`); strict CSP, no remote content (book content is untrusted) (both plugins
+      called from Rust commands only, `pick_import_paths` and `open_url`: no plugin permission and
+      no npm package; the scheme added to `img-src`; zbus 5's unmaintained crates, required by the
+      opener, ignored by name in `deny.toml` until it moves to zbus 6)
+- [x] Tests: commands as plain functions over temporary libraries (fixtures built in code, as in the
+      TUI worker tests); IPC wiring with Tauri's mock runtime (plus checks that every command of
+      `build.rs` is granted, registered and wrapped in `api.ts`)
 
 ### 9.4 Library screen
 
