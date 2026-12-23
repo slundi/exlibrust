@@ -17,14 +17,15 @@ conversion zoo, no content server, no plugin system.
 
 **Open decisions** (resolve before starting the phase that needs them)
 
-| Phase | Decision                 | Options                                                                                                                    | Leaning                                                                                                                                              |
-| ----- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| later | NFO generation           | for sharing (scene-style text, as on torrent sites) rather than library use; one per book or per folder                    | deferred (not in phase 3)                                                                                                                            |
-| 9     | GUI front-end            | TypeScript (Svelte / vanilla) / Rust WASM (Leptos)                                                                         | —                                                                                                                                                    |
-| later | Format conversion        | general converter (EPUB 2 ↔ 3, MOBI / AZW3, CB* → CBZ…) / only conversions serving the library and sends                   | targeted only: CB* → CBZ, KEPUB when sending to Kobo; no EPUB 2 ↔ 3 (every reader opens both), no native MOBI / AZW3 writer                          |
-| later | CB* → CBZ in the library | replace the original / add the CBZ as a second file of the book; either way asks first in a referenced library (originals) | — (reuses `device/optimise/comic.rs`; CBZ drops the non-free `unrar` dependency and can hold a ComicInfo.xml)                                        |
-| later | Kindle formats           | Send-to-Kindle by e-mail (EPUB accepted) / external `ebook-convert` subprocess for USB Kindles (AZW3) / native writer      | e-mail first, then the optional external tool (a subprocess keeps calibre's GPL out); no native writer (complex format, no known MIT / Apache crate) |
-| later | MOBI import              | read old MOBI collections (parser + reader view) / not supported                                                           | deferred                                                                                                                                             |
+| Phase | Decision                 | Options                                                                                                                    | Leaning                                                                                                                                               |
+| ----- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| later | NFO generation           | for sharing (scene-style text, as on torrent sites) rather than library use; one per book or per folder                    | deferred (not in phase 3)                                                                                                                             |
+| 9     | GUI front-end            | TypeScript (Svelte / vanilla) / Rust WASM (Leptos)                                                                         | —                                                                                                                                                     |
+| 9     | GUI EPUB rendering       | the book's XHTML + CSS in the webview / core `Document` turned into HTML                                                   | — (native keeps the book's look, but reading positions must map to the `Document` blocks the TUI saves; `Document` shares positions and search as is) |
+| later | Format conversion        | general converter (EPUB 2 ↔ 3, MOBI / AZW3, CB* → CBZ…) / only conversions serving the library and sends                   | targeted only: CB* → CBZ, KEPUB when sending to Kobo; no EPUB 2 ↔ 3 (every reader opens both), no native MOBI / AZW3 writer                           |
+| later | CB* → CBZ in the library | replace the original / add the CBZ as a second file of the book; either way asks first in a referenced library (originals) | — (reuses `device/optimise/comic.rs`; CBZ drops the non-free `unrar` dependency and can hold a ComicInfo.xml)                                         |
+| later | Kindle formats           | Send-to-Kindle by e-mail (EPUB accepted) / external `ebook-convert` subprocess for USB Kindles (AZW3) / native writer      | e-mail first, then the optional external tool (a subprocess keeps calibre's GPL out); no native writer (complex format, no known MIT / Apache crate)  |
+| later | MOBI import              | read old MOBI collections (parser + reader view) / not supported                                                           | deferred                                                                                                                                              |
 
 Decided: providers use native `async fn` in traits with enum dispatch (no `async-trait`); errors use
 `thiserror` in `exlibrust-core` and `anyhow` in front-ends; library code logs through `log`. CBR uses the
@@ -483,8 +484,136 @@ ones; global options go before the sub-command (phase 7). Provider answers are r
 
 ## 9 GUI (`crates/gui`, Tauri 2)
 
-- [ ] Add `crates/gui` to the workspace; WebKitGTK & co in the flake dev shell and CI
-- [ ] Library grid with covers, detail view, search
-- [ ] EPUB reader rendered by the webview (native XHTML/CSS)
-- [ ] Comic/manga reader
-- [ ] Metadata matching and send-to-device screens reusing `exlibrust-core`
+The GUI is a second front-end over `exlibrust-core`, built like the TUI: the Rust side only turns
+UI events into core calls (on the blocking pool, own connections for long jobs) and sends the results
+back; the web side only renders. Steps 9.1–9.3 need no front-end decision; 9.4 onwards need the
+front-end and EPUB rendering decisions (see open decisions).
+
+### 9.1 Groundwork in core (before any GUI code)
+
+- [ ] Optional `serde` feature on `exlibrust-core`: `Serialize` on what the GUI displays (`Book`,
+      `BookMetadata`, `FieldSet`, `Candidate` + score reasons, `DuplicateGroup` + `QualityReason`,
+      `Device`, `DeviceProfile`, `Progress` / `Position`, bookmarks, ToC entries, `Document`),
+      `Deserialize` on what it sends back (`BookQuery`, `BulkEdit`, `SendOptions` / `ImageChoice`,
+      edited `BookMetadata`); enums as the stable slugs the CLI JSON already uses
+- [ ] Move into core the logic the TUI worker holds and the GUI would duplicate
+  - [ ] Fetch one book: search → certain match → `merge_metadata` → cover only when the book has
+        none (TUI `worker::metadata::fetch_one` and `commands::fetch` do the same steps)
+  - [ ] Comic spreads: which pages make the next / previous spread, a landscape page shown alone
+        (`shown_pages`), right-to-left order; fit, zoom and pan stay in each front-end (the webview
+        scales with CSS)
+  - [ ] Duplicate scan: missing signatures first (`update_signatures`), then `find_duplicates`, one
+        call reporting the progress of both stages
+- [ ] Every long job reports progress through a callback the front-end forwards: import, folder sync,
+      signatures and send already do; check fetch on many books and write-back into many EPUBs
+- [ ] TUI and CLI switched to the moved code, behaviour unchanged (existing tests stay green)
+
+### 9.2 Crate skeleton and build
+
+- [ ] Resolve the front-end decision (TypeScript with Svelte or vanilla, or Leptos in WASM): it decides
+      the web tool chain (node + bundler, or `trunk` + `wasm32-unknown-unknown`)
+- [ ] `crates/gui` (`exlibrust-gui`, binary `exlibrust-gui`, `publish = false`): Rust in `src/`, web
+      sources in a folder of the crate; `tauri` + `tauri-build` (and the plugins used) pinned in
+      `[workspace.dependencies]`
+- [ ] `cargo deny check` and `cargo machete` with Tauri's dependency tree: licences (MPL-2.0 crates
+      such as `cssparser` / `selectors` may come in through `tauri-utils`), duplicate versions,
+      advisories; update `deny.toml` or drop the feature that pulls them in
+- [ ] Keep `just build` / `just test` / `just lint` working without WebKitGTK (workspace
+      `default-members` without the GUI, separate `just gui-*` recipes), or require it in every shell:
+      decide
+- [ ] Flake dev shell: WebKitGTK 4.1, libsoup 3, GTK 3, librsvg, `pkg-config`, the web tool chain;
+      `just gui` (dev run with reload) and `just gui-build`
+- [ ] CI: build, clippy and tests of the GUI crate on Linux (Forgejo Actions + Woodpecker)
+
+### 9.3 Rust back-end: state, commands, events
+
+- [ ] Startup like the TUI: same `--config` / `--library` options, same configuration and data
+      directories, default configuration written on first run, folder sync at start
+      (`[library] sync_on_start`), log file next to the TUI's (`exlibrust-gui.log`, `EXLIBRUST_LOG`)
+- [ ] State: `Library` behind a `Mutex` in Tauri's managed state, catalogue calls on
+      `spawn_blocking`; imports, sync, duplicate scans and sends on their own connection (WAL), like the
+      TUI worker; one `HttpClient` + `ApiKeys` for the providers (Tauri's tokio runtime runs them)
+- [ ] Command errors: `anyhow` turned into a serialisable `{ kind, message }` (full chain logged, short
+      message shown)
+- [ ] Commands, one module per area (mirroring the TUI `worker/`): library (list, search, sort, book,
+      edit, bulk edit, lock, remove, plan / apply renames, write-back), import, reader session, online
+      metadata, devices, duplicates
+- [ ] Progress and long jobs over Tauri `Channel`s (import, sync, fetch on many, write-back, scans,
+      sends); stale answers dropped by generation number (search as you type, comic pages)
+- [ ] Binary content through a custom URI scheme instead of base64 over IPC: `…/cover/<id>`
+      (thumbnail cache), `…/page/<book>/<n>` (comic pages), `…/epub/<book>/<path>` (chapter
+      resources), `…/candidate-cover/<n>`; only catalogued books served, entry names only used as
+      lookup keys (as everywhere in core)
+- [ ] Security: capabilities granting only the app's own commands; no `fs` / `shell` plugins;
+      `dialog` for file and folder pickers, `opener` for web links (`http`, `https`, `mailto` only, as
+      `resolve_link`); strict CSP, no remote content (book content is untrusted)
+- [ ] Tests: commands as plain functions over temporary libraries (fixtures built in code, as in the
+      TUI worker tests); IPC wiring with Tauri's mock runtime
+
+### 9.4 Library screen
+
+- [ ] Cover grid (virtualised: 10,000 books scroll smoothly; thumbnails from the cache, a placeholder
+      for books without), table view with the TUI columns as an alternative; missing files flagged
+- [ ] Sort (title / author / series / date added, reversible) and search as you type (FTS)
+- [ ] Detail pane: cover, metadata, locked fields, files, synopsis (from `Document::from_synopsis`,
+      never raw HTML)
+- [ ] Selection: click, `Ctrl` / `Shift` click, select all shown; actions act on the selection
+- [ ] Import: file and folder pickers, drag and drop onto the window, in-place option, progress, report
+      (imported, duplicates, failures)
+- [ ] Metadata edit form (validation of number, year and ISBN, locks) and bulk edit form (keep / set /
+      clear, tags added / removed, series renumbering)
+- [ ] Rename preview (old → new paths, folder for files outside the library), write back into EPUBs,
+      remove with confirmation (keep or delete files)
+- [ ] Theme: `[colours]` roles as CSS variables, light / dark from the system; keyboard navigation of
+      the grid (whether `[keys.library]` applies to the GUI: decide)
+
+### 9.5 EPUB reader
+
+- [ ] Resolve the EPUB rendering decision (book XHTML + CSS in the webview, or `Document` → HTML)
+- [ ] Chapters in a sandboxed frame without scripts: `<script>`, event handlers, forms, frames and
+      remote URLs removed or blocked by the CSP; resources only from the book, through the URI scheme
+- [ ] Pagination (CSS columns) or scrolling; font size, width and margins from `[reader]`, changed in
+      the reader
+- [ ] Reading progress in the library's `Position` (chapter + block), so the TUI and the GUI resume
+      at the same place; bookmarks (add, list, remove, jump)
+- [ ] Table of contents (with in-chapter anchors), search in the book (core search, matches
+      highlighted), links (inside the book through `resolve_link` with back history, web links through
+      `opener`)
+
+### 9.6 Comic/manga reader
+
+- [ ] Pages through the URI scheme; formats the webview cannot show re-encoded on the Rust side;
+      neighbouring pages prefetched
+- [ ] Spreads and manga order from core (9.1); fit page / width / height, zoom (wheel, pinch, keys),
+      pan (drag)
+- [ ] Go to page, thumbnail strip, reading progress saved and restored
+
+### 9.7 Online metadata
+
+- [ ] Fetch for one book: ranked candidates (certain one marked), cover of the highlighted one, score
+      reasons, resulting fields (changed and locked ones shown); apply, apply cover, search again
+- [ ] Fetch for the selection: confirmation, progress, summary (updated, up to date, unsure, failed),
+      offer to write the updated EPUBs
+- [ ] Provider failures shown (missing API key, quota used up), offline mode respected
+
+### 9.8 Devices and duplicates
+
+- [ ] Device panel: detected readers and fixed-path profiles (refreshed on demand), free space, books
+      on the device
+- [ ] Send dialog: per-send options, image checklist with thumbnails (all / none / cover only), size
+      estimate following the choice, "does not fit" warning, progress
+- [ ] Duplicates screen: scan with progress, groups with confidence and similarity, copies with quality
+      reasons, copy to keep chosen; merge after the dry run (keep / delete files / attach as formats),
+      keep both, dismiss
+
+### 9.9 Settings, packaging, documentation
+
+- [ ] Settings: show the configuration file and open it in the editor, reload after a change (editing
+      it from the GUI needs a TOML writer keeping the template's comments: decide)
+- [ ] Packages: Tauri bundler `.deb` and AppImage on Linux (WebKitGTK is linked dynamically: no static
+      musl build), `.msi` and `.dmg` in the manual release workflow; Nix package (`packages.gui`,
+      wrapped for GTK); added to `just package-all`
+- [ ] Desktop entry, icons, file associations (`.epub`, `.cbz`, `.cbr`, `.cb7` open in the reader)
+- [ ] End-to-end smoke test (WebDriver with `tauri-driver` on Linux): open a library, search, open a
+      book
+- [ ] Documentation: `docs/GUI.md`, README, `AGENT.md` project structure
