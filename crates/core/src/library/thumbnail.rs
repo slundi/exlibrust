@@ -49,6 +49,31 @@ impl Library {
     }
 }
 
+/// A JPEG thumbnail of `image` (any format the `image` crate decodes) at
+/// most `height` pixels high, never upscaled: the shrinking used for cover
+/// thumbnails, for front-ends that show small pictures (comic page strips).
+///
+/// # Errors
+///
+/// [`Error::Image`] when `image` cannot be decoded or the JPEG encoded.
+///
+/// # Examples
+///
+/// ```
+/// use std::io::Cursor;
+///
+/// let mut png = Vec::new();
+/// image::RgbImage::new(40, 80)
+///     .write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png)
+///     .unwrap();
+/// let jpeg = exlibrust_core::thumbnail_jpeg(&png, 20).unwrap();
+/// let small = image::load_from_memory(&jpeg).unwrap();
+/// assert_eq!((small.width(), small.height()), (10, 20));
+/// ```
+pub fn thumbnail_jpeg(image: &[u8], height: u32) -> Result<Vec<u8>> {
+    make(image, height).map_err(|error| Error::Image(error.to_string()))
+}
+
 /// Builds a JPEG thumbnail at most `height` pixels high (never upscaled).
 pub(crate) fn make(cover: &[u8], height: u32) -> std::result::Result<Vec<u8>, image::ImageError> {
     let mut picture = image::load_from_memory(cover)?;
@@ -98,6 +123,16 @@ mod tests {
     fn test_make_never_upscales() {
         let decoded = image::load_from_memory(&make(&png(30, 40), 100).unwrap()).unwrap();
         assert_eq!((decoded.width(), decoded.height()), (30, 40));
+    }
+
+    #[test]
+    fn test_thumbnail_jpeg_shrinks_and_reports_bad_images() {
+        let decoded = image::load_from_memory(&thumbnail_jpeg(&png(60, 90), 30).unwrap()).unwrap();
+        assert_eq!((decoded.width(), decoded.height()), (20, 30));
+        assert!(matches!(
+            thumbnail_jpeg(b"not an image", 30),
+            Err(Error::Image(_))
+        ));
     }
 
     #[test]

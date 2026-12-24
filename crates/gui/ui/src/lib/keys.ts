@@ -178,3 +178,94 @@ export function readerKey(press: KeyPress, mode: "pages" | "scroll"): ReaderActi
       return null;
   }
 }
+
+/** What a key press asks the comic reader for. */
+export type ComicAction =
+  | { kind: "turn"; step: 1 | -1 }
+  | { kind: "scroll"; step: 1 | -1 }
+  | { kind: "edge"; at: "first" | "last" }
+  | { kind: "go_to" }
+  | { kind: "fit" }
+  | { kind: "zoom"; steps: number }
+  | { kind: "double" }
+  | { kind: "direction" }
+  | { kind: "strip" }
+  | { kind: "bookmark" }
+  | { kind: "bookmarks" }
+  | { kind: "close" };
+
+/**
+ * The comic reader's action of a key press, as the TUI's comic keys:
+ * Right / Left turn by the side they point to (the page on the left comes
+ * next in manga order), Space / PageDown next, Shift+Space / PageUp /
+ * Backspace previous, Down / Up scroll (turning at the edge), Home / End,
+ * Ctrl+G go to page, F fit, + / - / 0 zoom (with or without Ctrl), D double
+ * pages, R direction, T page strip, Ctrl+D bookmark, Ctrl+B bookmarks,
+ * Escape closes.
+ */
+export function comicKey(press: KeyPress, rightToLeft: boolean): ComicAction | null {
+  if (press.altKey) {
+    return null;
+  }
+  const command = press.ctrlKey || press.metaKey;
+  switch (press.key) {
+    case "+":
+    case "=":
+      return { kind: "zoom", steps: 1 };
+    case "-":
+      return { kind: "zoom", steps: -1 };
+    case "0":
+      return { kind: "zoom", steps: 0 };
+    default:
+      break;
+  }
+  if (command) {
+    switch (press.key.toLowerCase()) {
+      case "g":
+        return { kind: "go_to" };
+      case "d":
+        return { kind: "bookmark" };
+      case "b":
+        return { kind: "bookmarks" };
+      default:
+        return null;
+    }
+  }
+  switch (press.key) {
+    case "ArrowRight":
+      return { kind: "turn", step: rightToLeft ? -1 : 1 };
+    case "ArrowLeft":
+      return { kind: "turn", step: rightToLeft ? 1 : -1 };
+    case "PageDown":
+      return { kind: "turn", step: 1 };
+    case "PageUp":
+    case "Backspace":
+      return { kind: "turn", step: -1 };
+    case " ":
+      return { kind: "turn", step: press.shiftKey ? -1 : 1 };
+    case "ArrowDown":
+      return { kind: "scroll", step: 1 };
+    case "ArrowUp":
+      return { kind: "scroll", step: -1 };
+    case "Home":
+      return { kind: "edge", at: "first" };
+    case "End":
+      return { kind: "edge", at: "last" };
+    case "Escape":
+      return { kind: "close" };
+    default:
+      break;
+  }
+  switch (press.key.toLowerCase()) {
+    case "f":
+      return { kind: "fit" };
+    case "d":
+      return { kind: "double" };
+    case "r":
+      return { kind: "direction" };
+    case "t":
+      return { kind: "strip" };
+    default:
+      return null;
+  }
+}

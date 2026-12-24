@@ -172,12 +172,15 @@ pub enum Content {
     Comic(Arc<Comic>),
 }
 
-/// An opened comic and the page sizes read so far (for spreads).
+/// An opened comic, the page sizes read so far (for spreads) and the page
+/// thumbnails made so far (for the page strip).
 pub struct Comic {
     /// The archive.
     pub record: ComicRecord,
     /// Pixel sizes by page index.
     pub sizes: Mutex<HashMap<usize, (u32, u32)>>,
+    /// JPEG thumbnails by page index.
+    pub thumbnails: Mutex<HashMap<usize, Arc<[u8]>>>,
 }
 
 /// The candidates of the last metadata search, for previews, applying one

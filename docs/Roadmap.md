@@ -664,11 +664,25 @@ front-end and EPUB rendering decisions (see open decisions).
 
 ### 9.6 Comic/manga reader
 
-- [ ] Pages through the URI scheme; formats the webview cannot show re-encoded on the Rust side;
-      neighbouring pages prefetched
-- [ ] Spreads and manga order from core (9.1); fit page / width / height, zoom (wheel, pinch, keys),
-      pan (drag)
-- [ ] Go to page, thumbnail strip, reading progress saved and restored
+- [x] Pages through the URI scheme; formats the webview cannot show re-encoded on the Rust side;
+      neighbouring pages prefetched (pages are typed by their bytes, not their entry names;
+      formats outside JPEG / PNG / GIF / WebP / BMP become PNG when the `image` crate decodes
+      them; AVIF is sent as it is: WebKitGTK shows it when built with libavif, and decoding it
+      would need dav1d (C); a page that cannot be shown says so; the next and previous spreads
+      stay loaded in the page, hidden, so a turn shows them at once; a page whose size cannot be
+      read counts as portrait instead of failing the spread)
+- [x] Spreads and manga order from core (9.1); fit page / width / height, zoom (wheel, pinch, keys),
+      pan (drag) (`comic_spread`; pages of a spread drawn right to left in manga order, the
+      direction switched in the reader as in the TUI; zoom 100–400 % around the centre of the view
+      with + / - / 0, Ctrl+wheel, two-finger pinch; pan by dragging and Down / Up, turning at the
+      edges; clicks on the left or right third turn by that side; double pages, fit and the strip
+      kept in `localStorage`)
+- [x] Go to page, thumbnail strip, reading progress saved and restored (Ctrl+G or the toolbar field;
+      the strip is virtualised, its thumbnails made by core's `thumbnail_jpeg` and kept in the
+      session, `…/page-thumbnail/<book>/<n>`; progress as the TUI's `Position` (offset = first page
+      shown), bookmarks labelled "Page N"; Enter or a double click opens a comic from the library;
+      keys as the TUI's comic keys: arrows by side, Space / PageDown / PageUp / Backspace, Home /
+      End, F, D, R, T, Ctrl+D, Ctrl+B, Escape)
 
 ### 9.7 Online metadata
 

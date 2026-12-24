@@ -3,7 +3,9 @@
 //! `http://exlibrust.localhost/…` on Windows:
 //!
 //! - `cover/<book>`: the cover thumbnail of a catalogued book;
-//! - `page/<book>/<n>`: page `n` of the comic open in the reader;
+//! - `page/<book>/<n>`: page `n` of the comic open in the reader (typed by
+//!   its bytes, converted to PNG when the webviews cannot show its format);
+//! - `page-thumbnail/<book>/<n>`: a small JPEG of that page (page strip);
 //! - `epub/<book><href>`: a resource (image, style sheet, font) of the EPUB
 //!   open in the reader, by the root-relative href its chapters use
 //!   (`/OEBPS/images/a.png`);
@@ -25,6 +27,7 @@ use tauri::{
 use crate::{
     commands::{metadata, reader},
     error::{CommandError, ErrorKind, reject},
+    pages,
     state::{AppState, blocking},
 };
 
@@ -114,14 +117,12 @@ pub async fn serve(state: &AppState, path: &str) -> Result<Content, CommandError
         ["page", id, page] => {
             let (id, page) = (book(id)?, number(page)?);
             let state = state.clone();
-            blocking(move || {
-                let page = reader::comic(&state, id)?.record.read_page(page)?;
-                Ok(Content {
-                    media_type: Cow::Borrowed(page.media_type),
-                    data: page.data,
-                })
-            })
-            .await
+            blocking(move || pages::page(&state, id, page)).await
+        }
+        ["page-thumbnail", id, page] => {
+            let (id, page) = (book(id)?, number(page)?);
+            let state = state.clone();
+            blocking(move || pages::thumbnail(&state, id, page)).await
         }
         ["epub", id, rest @ ..] if !rest.is_empty() => {
             let id = book(id)?;
@@ -314,7 +315,7 @@ mod tests {
         assert_eq!(percent_decode("a%20b%2Fc"), "a b/c");
         assert_eq!(percent_decode("100%"), "100%");
         assert_eq!(percent_decode("%zz"), "%zz");
-        assert_eq!(percent_decode("caf%C3%A9"), "café");
+        assert_eq!(percent_decode("calf%C3%A9"), "café");
         assert_eq!(media_type("Images/Cover.JPG"), "image/jpeg");
         assert_eq!(media_type("text/one.xhtml"), "application/xhtml+xml");
         assert_eq!(media_type("README"), "application/octet-stream");

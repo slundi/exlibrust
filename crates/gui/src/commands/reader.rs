@@ -131,6 +131,7 @@ pub fn open(state: &AppState, id: BookId) -> Result<OpenedBook> {
                 Content::Comic(Arc::new(Comic {
                     record,
                     sizes: std::sync::Mutex::default(),
+                    thumbnails: std::sync::Mutex::default(),
                 })),
                 OpenedContent::Comic {
                     pages,
@@ -240,8 +241,15 @@ pub fn spread(
         let mut pages = spreads.pages(first);
         let sizes = pages
             .iter()
-            .map(|page| page_size(&comic, *page))
-            .collect::<Result<Vec<_>>>()?;
+            .map(|page| {
+                // A page whose size cannot be read (AVIF, a damaged file)
+                // counts as portrait: the spread is still shown.
+                page_size(&comic, *page).unwrap_or_else(|error| {
+                    log::debug!("book {id}: {error:#}");
+                    UNKNOWN_SIZE
+                })
+            })
+            .collect::<Vec<_>>();
         pages.truncate(shown_count(&sizes));
         let last = pages.last().copied().unwrap_or(first);
         Ok(Spread {
@@ -251,6 +259,9 @@ pub fn spread(
         })
     })
 }
+
+/// Size assumed for a page whose header cannot be read (portrait).
+const UNKNOWN_SIZE: (u32, u32) = (2, 3);
 
 /// Pixel size of a page, read from its header once.
 fn page_size(comic: &Comic, page: usize) -> Result<(u32, u32)> {

@@ -135,7 +135,8 @@ fn write_cbz(path: &Path) {
     );
 }
 
-fn write_zip(path: &Path, entries: &[(&str, &[u8])]) {
+/// A stored zip archive of `entries` at `path`.
+pub fn write_zip(path: &Path, entries: &[(&str, &[u8])]) {
     let mut zip = ZipWriter::new(fs::File::create(path).unwrap());
     let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
     for (name, content) in entries {

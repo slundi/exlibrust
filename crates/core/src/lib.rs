@@ -80,7 +80,7 @@ pub use library::{
     DuplicateReason, FieldSet, FileCheck, FileRename, ImportCheck, ImportFailure, ImportOptions,
     ImportProgress, ImportReport, ImportStage, Library, LibraryMode, MergeOthers, MergePlan,
     Pattern, Placeholder, Position, Progress, Quality, QualityReason, RemoveFiles, RenameOptions,
-    Repeated, ScanStage, SendOutcome, SortKey, SyncReport,
+    Repeated, ScanStage, SendOutcome, SortKey, SyncReport, thumbnail_jpeg,
 };
 pub use limits::Limits;
 pub use link::{LinkTarget, resolve_link};

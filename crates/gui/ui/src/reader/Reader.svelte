@@ -363,7 +363,7 @@
         {:else if panel === "bookmarks"}
           <BookmarksPanel
             {bookmarks}
-            {titleOf}
+            where={(position) => titleOf(position.chapter)}
             onadd={bookmark}
             onpick={(mark) => go(mark.position.chapter, { block: mark.position.offset })}
             onremove={(mark) => removeBookmark(id, mark.id).then((left) => (bookmarks = left)).catch(failed)}

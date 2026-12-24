@@ -647,6 +647,8 @@ export const coverUrl = (id: BookId, version = 0): string =>
   `${resource(`cover/${id}`)}?v=${version}`;
 /** Page `page` of the comic open in the reader. */
 export const pageUrl = (id: BookId, page: number): string => resource(`page/${id}/${page}`);
+/** A small JPEG of page `page` of the comic open in the reader (page strip). */
+export const pageThumbnailUrl = (id: BookId, page: number): string => resource(`page-thumbnail/${id}/${page}`);
 /** A resource of the EPUB open in the reader, by the root-relative href of its chapters. */
 export const epubUrl = (id: BookId, href: string): string => resource(`epub/${id}${href}`);
 /** Cover of candidate `index` of the last metadata search. */

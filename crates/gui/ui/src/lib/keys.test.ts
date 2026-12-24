@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { type KeyPress, type Layout, libraryKey, readerKey } from "./keys";
+import { type KeyPress, type Layout, comicKey, libraryKey, readerKey } from "./keys";
 
 const press = (key: string, modifiers: Partial<KeyPress> = {}): KeyPress => ({
   key,
@@ -91,5 +91,44 @@ describe("reader keys", () => {
     expect(readerKey(press("Escape"), "pages")).toEqual({ kind: "close" });
     expect(readerKey(press("q", { ctrlKey: true }), "pages")).toBeNull();
     expect(readerKey(press("q"), "pages")).toBeNull();
+  });
+});
+
+describe("comic keys", () => {
+  it("turns by the side pointed to, reversed in manga order", () => {
+    expect(comicKey(press("ArrowRight"), false)).toEqual({ kind: "turn", step: 1 });
+    expect(comicKey(press("ArrowRight"), true)).toEqual({ kind: "turn", step: -1 });
+    expect(comicKey(press("ArrowLeft"), false)).toEqual({ kind: "turn", step: -1 });
+    expect(comicKey(press("ArrowLeft"), true)).toEqual({ kind: "turn", step: 1 });
+    expect(comicKey(press("PageDown"), true)).toEqual({ kind: "turn", step: 1 });
+    expect(comicKey(press(" "), true)).toEqual({ kind: "turn", step: 1 });
+    expect(comicKey(press(" ", { shiftKey: true }), false)).toEqual({ kind: "turn", step: -1 });
+    expect(comicKey(press("Backspace"), false)).toEqual({ kind: "turn", step: -1 });
+    expect(comicKey(press("PageUp"), false)).toEqual({ kind: "turn", step: -1 });
+  });
+
+  it("scrolls, jumps and changes the view", () => {
+    expect(comicKey(press("ArrowDown"), false)).toEqual({ kind: "scroll", step: 1 });
+    expect(comicKey(press("ArrowUp"), false)).toEqual({ kind: "scroll", step: -1 });
+    expect(comicKey(press("Home"), false)).toEqual({ kind: "edge", at: "first" });
+    expect(comicKey(press("End"), false)).toEqual({ kind: "edge", at: "last" });
+    expect(comicKey(press("g", { ctrlKey: true }), false)).toEqual({ kind: "go_to" });
+    expect(comicKey(press("F"), false)).toEqual({ kind: "fit" });
+    expect(comicKey(press("+"), false)).toEqual({ kind: "zoom", steps: 1 });
+    expect(comicKey(press("=", { ctrlKey: true }), false)).toEqual({ kind: "zoom", steps: 1 });
+    expect(comicKey(press("-", { metaKey: true }), false)).toEqual({ kind: "zoom", steps: -1 });
+    expect(comicKey(press("0"), false)).toEqual({ kind: "zoom", steps: 0 });
+    expect(comicKey(press("d"), false)).toEqual({ kind: "double" });
+    expect(comicKey(press("r"), false)).toEqual({ kind: "direction" });
+    expect(comicKey(press("t"), false)).toEqual({ kind: "strip" });
+    expect(comicKey(press("d", { ctrlKey: true }), false)).toEqual({ kind: "bookmark" });
+    expect(comicKey(press("b", { ctrlKey: true }), false)).toEqual({ kind: "bookmarks" });
+    expect(comicKey(press("Escape"), false)).toEqual({ kind: "close" });
+  });
+
+  it("leaves other keys alone", () => {
+    expect(comicKey(press("x"), false)).toBeNull();
+    expect(comicKey(press("x", { ctrlKey: true }), false)).toBeNull();
+    expect(comicKey(press("ArrowRight", { altKey: true }), false)).toBeNull();
   });
 });

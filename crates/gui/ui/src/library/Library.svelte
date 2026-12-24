@@ -207,16 +207,11 @@
     });
   }
 
-  /** Opens the book at `index` in the reader (EPUB books for now). */
+  /** Opens the book at `index` in the reader. */
   function open(index: number) {
     const book = list[index];
-    if (!book) {
-      return;
-    }
-    if (book.format === "epub") {
+    if (book) {
       onopen(book);
-    } else {
-      report("Only EPUB books open in this reader so far; the comic reader comes next.");
     }
   }
 

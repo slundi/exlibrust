@@ -1,17 +1,18 @@
 <!-- Bookmarks of the book in reading order: jump, remove, add one here. -->
 <script lang="ts">
-  import type { Bookmark } from "../lib/api";
+  import type { Bookmark, Position } from "../lib/api";
   import { formatDate } from "../lib/format";
 
   let {
     bookmarks,
-    titleOf,
+    where = () => "",
     onadd,
     onpick,
     onremove,
   }: {
     bookmarks: Bookmark[];
-    titleOf: (chapter: number) => string;
+    /** Where a bookmark is, beside its label (a chapter title; none for comics). */
+    where?: (position: Position) => string;
     onadd: () => void;
     onpick: (bookmark: Bookmark) => void;
     onremove: (bookmark: Bookmark) => void;
@@ -27,7 +28,7 @@
       <li>
         <button type="button" class="jump" onclick={() => onpick(bookmark)}>
           <span>{bookmark.label}</span>
-          <span class="muted small">{titleOf(bookmark.position.chapter)} · {formatDate(bookmark.created_at)}</span>
+          <span class="muted small">{[where(bookmark.position), formatDate(bookmark.created_at)].filter(Boolean).join(" · ")}</span>
         </button>
         <button type="button" class="remove" aria-label="Remove the bookmark {bookmark.label}" onclick={() => onremove(bookmark)}
           >×</button

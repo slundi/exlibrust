@@ -7,7 +7,7 @@ alternative) written in Rust: local library, EPUB reader, comic/manga reader (CB
 metadata matching against online databases, and sending books to e-readers with image optimisation.
 
 - **Primary target**: Linux (x86_64, aarch64); Windows and macOS supported via CI
-- **Type**: Cargo workspace — library (`exlibrust-core`) + TUI binary (`exlibrust`), GUI binary (`exlibrust-gui`, Tauri 2 + Svelte, phase 9: library screen and EPUB reader so far)
+- **Type**: Cargo workspace — library (`exlibrust-core`) + TUI binary (`exlibrust`), GUI binary (`exlibrust-gui`, Tauri 2 + Svelte, phase 9: library screen and readers so far)
 - **Crates.io**: `exlibrust-core` is publishable from 1.0 (`publish = true`, own README); `exlibrust-tui`
   is not (workspace `publish = false`), it ships as release binaries, `.deb` and Nix
 - **Licence**: MIT OR Apache-2.0 — every new dependency must be compatible (no GPL: e.g. use
@@ -101,7 +101,7 @@ metadata matching against online databases, and sending books to e-readers with 
 │   │   │       ├── devices.rs # send_to_device, estimate_send, device_copies (migration 3)
 │   │   │       ├── write_back.rs # write_metadata_to_file (EPUB OPF, new size + hash)
 │   │   │       ├── text.rs  # FTS query building, title/author normalisation
-│   │   │       └── thumbnail.rs # cover thumbnails (image crate, JPEG), Library::set_cover
+│   │   │       └── thumbnail.rs # cover thumbnails (image crate, JPEG), Library::set_cover, thumbnail_jpeg
 │   │   ├── tests/           # Integration tests (public API only); tests/common builds fixtures
 │   │   ├── benches/         # Criterion: scan, import, 1,000-book listing/search, chapter, duplicates, send, ranking
 │   │   ├── examples/        # inspect (a file), catalogue (import + search), lookup (online metadata)
@@ -117,7 +117,8 @@ metadata matching against online databases, and sending books to e-readers with 
 │   │   │   ├── state.rs     # AppState (library mutex, own connections, online, reader session, candidates),
 │   │   │   │                # Generations / Generated (stale answers), blocking, reporter (Channel progress)
 │   │   │   ├── error.rs     # CommandError { kind, message }: anyhow chain logged, kind from the core error
-│   │   │   ├── protocol.rs  # `exlibrust:` URI scheme: cover, page, epub resource, candidate cover
+│   │   │   ├── protocol.rs  # `exlibrust:` URI scheme: cover, page (+ thumbnail), epub resource, candidate cover
+│   │   │   ├── pages.rs     # comic pages: typed by their bytes, PNG when no webview shows them, thumbnails
 │   │   │   ├── theme.rs     # [colours] roles → CSS colours (ANSI names / indexes → #rrggbb)
 │   │   │   ├── commands/    # #[tauri::command]s per area (as the TUI worker/), each over plain testable
 │   │   │   │                # functions: mod.rs (about), library, edit (detail pane, edit / bulk forms,
@@ -130,12 +131,14 @@ metadata matching against online databases, and sending books to e-readers with 
 │   │       │   ├── lib/     # pure TS, Vitest tests in *.test.ts: api.ts (typed invoke wrappers, channels,
 │   │       │   │            # scheme URLs), selection, virtual (grid window), keys (desktop keys), latest
 │   │       │   │            # (generations, debounce), forms, format, theme, document, style (CSSOM vars),
-│   │       │   │            # reader (settings, turns, history, labels), pages (geometry), highlight
+│   │       │   │            # reader (settings, turns, history, labels), pages (geometry), highlight,
+│   │       │   │            # comic (settings, spread size, prefetch, zoom)
 │   │       │   ├── common/  # Cover (placeholder on 404), Modal (<dialog>), DocumentView (Document as text)
 │   │       │   ├── library/ # Library (toolbar, keys, drops, status), CoverGrid, BookTable, DetailPane,
 │   │       │   │            # ImportDialog, EditForm, BulkForm, RenameDialog, WriteDialog, RemoveDialog
 │   │       │   └── reader/  # Reader (EPUB: toolbar, keys, links + back, progress), ChapterView (pages /
-│   │       │                # scrolling, measuring), Contents, Search, Bookmarks and Display panels
+│   │       │                # scrolling, measuring), Contents, Search, Bookmarks and Display panels;
+│   │       │                # ComicReader (spreads, fit, zoom, pan, go to page), PageStrip (thumbnails)
 │   │       └── scripts/check-licences.js # npm licences: permissive, MPL-2.0 for build tools only
 │   └── tui/                 # exlibrust-tui — binary `exlibrust` (ratatui)
 │       └── src/

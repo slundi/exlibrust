@@ -12,6 +12,7 @@
 mod cli;
 mod commands;
 mod error;
+mod pages;
 mod protocol;
 mod state;
 #[cfg(test)]
