@@ -45,6 +45,8 @@ pub struct Worker {
     resize: UnboundedSender<ResizeRequest>,
     messages: UnboundedSender<Message>,
     session: session::Shared,
+    /// Keeps the reading progress of the latest request.
+    progress: Arc<session::ProgressOrder>,
     /// Online providers, when the HTTP client could be built.
     online: Option<Arc<metadata::Online>>,
     /// Device profiles from the configuration.
@@ -70,6 +72,7 @@ impl Worker {
             resize,
             messages,
             session: session::Shared::default(),
+            progress: Arc::default(),
             profiles: Arc::from([]),
             online: None,
         }
@@ -200,12 +203,16 @@ impl Worker {
         if session::is_reader_request(&request) {
             let library = Arc::clone(&self.library);
             let shared = Arc::clone(&self.session);
+            let progress = Arc::clone(&self.progress);
+            let ticket = progress.ticket();
             let picker = Arc::clone(&self.picker);
             let limits = self.options.limits;
             tokio::task::spawn_blocking(move || {
                 let resources = session::Resources {
                     library: &library,
                     session: &shared,
+                    progress: &progress,
+                    ticket,
                     picker: &picker,
                     limits,
                     messages: &messages,

@@ -427,3 +427,39 @@ fn test_reader_requests_are_routed_to_the_session() {
         "Picture(2x2)"
     );
 }
+
+#[test]
+fn test_progress_order_drops_writes_older_than_the_last_one() {
+    let order = session::ProgressOrder::default();
+    let (older, newer) = (order.ticket(), order.ticket());
+    assert!(newer > older);
+    let mut written = Vec::new();
+    // The newer request (the close) runs first: the older save is dropped.
+    assert!(
+        order
+            .write(BookId(1), newer, || {
+                written.push(newer);
+                Ok(())
+            })
+            .unwrap()
+    );
+    assert!(
+        !order
+            .write(BookId(1), older, || {
+                written.push(older);
+                Ok(())
+            })
+            .unwrap()
+    );
+    // Another book keeps its own order.
+    assert!(order.write(BookId(2), older, || Ok(())).unwrap());
+    // A failed write leaves the last ticket as it was.
+    let later = order.ticket();
+    assert!(
+        order
+            .write(BookId(1), later, || Err(anyhow!("disk full")))
+            .is_err()
+    );
+    assert!(order.write(BookId(1), newer, || Ok(())).unwrap());
+    assert_eq!(written, [newer]);
+}

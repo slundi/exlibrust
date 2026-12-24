@@ -7,7 +7,10 @@
 use std::{
     collections::HashMap,
     io::Cursor,
-    sync::{Arc, Mutex, MutexGuard},
+    sync::{
+        Arc, Mutex, MutexGuard,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
 use anyhow::{Context, Result, anyhow, bail};
@@ -49,10 +52,50 @@ struct Comic {
     cache: Mutex<PageCache>,
 }
 
+/// Orders the progress writes of the reader. Requests run concurrently on
+/// the blocking pool, so an older save could land after a newer one (a
+/// periodic save after the close, the place read lost): each request takes
+/// a ticket when it is dispatched, and a write older than the last one
+/// written for its book is dropped.
+#[derive(Debug, Default)]
+pub struct ProgressOrder {
+    next: AtomicU64,
+    written: Mutex<HashMap<BookId, u64>>,
+}
+
+impl ProgressOrder {
+    /// A ticket for the request being dispatched, newer than every earlier
+    /// one.
+    pub fn ticket(&self) -> u64 {
+        self.next.fetch_add(1, Ordering::Relaxed) + 1
+    }
+
+    /// Runs `write` for book `id` unless a newer ticket was written for it;
+    /// whether it ran. Writes are serialised.
+    pub fn write(
+        &self,
+        id: BookId,
+        ticket: u64,
+        write: impl FnOnce() -> Result<()>,
+    ) -> Result<bool> {
+        let mut written = lock(&self.written)?;
+        if written.get(&id).is_some_and(|last| *last > ticket) {
+            log::debug!("book {id}: progress of an older request dropped");
+            return Ok(false);
+        }
+        write()?;
+        written.insert(id, ticket);
+        Ok(true)
+    }
+}
+
 /// What reader requests work with.
 pub struct Resources<'context> {
     pub library: &'context Mutex<Library>,
     pub session: &'context Mutex<Option<Session>>,
+    pub progress: &'context ProgressOrder,
+    /// Ticket of the request, taken when it was dispatched.
+    pub ticket: u64,
     pub picker: &'context Picker,
     pub limits: Limits,
     pub messages: &'context UnboundedSender<Message>,
@@ -158,7 +201,11 @@ pub fn handle(context: &Resources<'_>, request: Request) -> Result<()> {
             id,
             position,
             fraction,
-        } => lock(context.library)?.set_progress(id, position, fraction)?,
+        } => {
+            context.progress.write(id, context.ticket, || {
+                Ok(lock(context.library)?.set_progress(id, position, fraction)?)
+            })?;
+        }
         Request::AddBookmark {
             id,
             position,
@@ -192,8 +239,12 @@ pub fn handle(context: &Resources<'_>, request: Request) -> Result<()> {
             position,
             fraction,
         } => {
+            // Saved before the session ends: once closed, the place is kept.
+            let saved = context.progress.write(id, context.ticket, || {
+                Ok(lock(context.library)?.set_progress(id, position, fraction)?)
+            });
             lock(context.session)?.take_if(|session| session.book == id);
-            lock(context.library)?.set_progress(id, position, fraction)?;
+            saved?;
         }
         other => bail!("not a reader request: {other:?}"),
     }

@@ -304,10 +304,14 @@ fn chapter_index(position: Position) -> usize {
     usize::try_from(position.chapter).unwrap_or(usize::MAX)
 }
 
-/// Saves the reading position and closes the session if it is `id`.
+/// Saves the reading position and closes the session if it is `id` (even
+/// when the save fails; saved first, so a closed book has its place kept).
 pub fn close(state: &AppState, id: BookId, position: Position, fraction: f32) -> Result<()> {
+    let saved = state
+        .library()
+        .and_then(|library| Ok(library.set_progress(id, position, fraction)?));
     lock(&state.session)?.take_if(|session| session.book == id);
-    state.library()?.set_progress(id, position, fraction)?;
+    saved?;
     log::info!("closed book {id}");
     Ok(())
 }

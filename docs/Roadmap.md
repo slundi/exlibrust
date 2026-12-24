@@ -668,9 +668,9 @@ front-end and EPUB rendering decisions (see open decisions).
       neighbouring pages prefetched (pages are typed by their bytes, not their entry names;
       formats outside JPEG / PNG / GIF / WebP / BMP become PNG when the `image` crate decodes
       them; AVIF is sent as it is: WebKitGTK shows it when built with libavif, and decoding it
-      would need dav1d (C); a page that cannot be shown says so; the next and previous spreads
-      stay loaded in the page, hidden, so a turn shows them at once; a page whose size cannot be
-      read counts as portrait instead of failing the spread)
+      would need dav1d (C), left out until users ask for it; a page that cannot be shown says
+      so; the next and previous spreads stay loaded in the page, hidden, so a turn shows them at
+      once; a page whose size cannot be read counts as portrait instead of failing the spread)
 - [x] Spreads and manga order from core (9.1); fit page / width / height, zoom (wheel, pinch, keys),
       pan (drag) (`comic_spread`; pages of a spread drawn right to left in manga order, the
       direction switched in the reader as in the TUI; zoom 100–400 % around the centre of the view
