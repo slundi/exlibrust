@@ -90,6 +90,30 @@ impl Provider {
         specialists
     }
 
+    /// Names of the providers suited to `kind` that are left out because
+    /// `keys` lacks theirs (Comic Vine for comics without a key).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use exlibrust_core::{ApiKeys, HttpClient, HttpOptions, MediaKind, Provider};
+    ///
+    /// let client = HttpClient::new(HttpOptions::default(), None)?;
+    /// let keys = ApiKeys::default();
+    /// assert_eq!(Provider::missing_key(MediaKind::Comic, &client, &keys), ["comicvine"]);
+    /// assert!(Provider::missing_key(MediaKind::Book, &client, &keys).is_empty());
+    /// # Ok::<(), exlibrust_core::Error>(())
+    /// ```
+    #[must_use]
+    pub fn missing_key(kind: MediaKind, client: &HttpClient, keys: &ApiKeys) -> Vec<&'static str> {
+        let comic_vine = ComicVine::new(client.clone(), String::new());
+        if keys.comic_vine.is_none() && comic_vine.supports(kind) {
+            vec![ComicVine::NAME]
+        } else {
+            Vec::new()
+        }
+    }
+
     /// Downloads the cover of `candidate` from the provider that found it
     /// ([`Candidate::provider`]). `Ok(None)` when the candidate has no
     /// cover, or its provider cannot be used with `keys`.
@@ -167,6 +191,22 @@ mod tests {
             ..ApiKeys::default()
         };
         assert!(names(&Provider::all(&client(), &keys)).contains(&"comicvine"));
+    }
+
+    #[test]
+    fn test_missing_key_names_comic_vine_for_comics_only() {
+        let client = client();
+        let without = ApiKeys::default();
+        assert_eq!(
+            Provider::missing_key(MediaKind::Comic, &client, &without),
+            ["comicvine"]
+        );
+        assert!(Provider::missing_key(MediaKind::Manga, &client, &without).is_empty());
+        let keys = ApiKeys {
+            comic_vine: Some("key".into()),
+            ..ApiKeys::default()
+        };
+        assert!(Provider::missing_key(MediaKind::Comic, &client, &keys).is_empty());
     }
 
     #[test]

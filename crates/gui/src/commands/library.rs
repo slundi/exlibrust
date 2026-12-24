@@ -29,6 +29,8 @@ pub struct LibraryInfo {
     pub sync_on_start: bool,
     /// The online providers can be asked.
     pub online: bool,
+    /// `[online] offline`: providers answer from the cache only.
+    pub offline: bool,
     /// `[reader]` layout settings.
     pub reader: ReaderSettings,
     /// `[colours]` roles as CSS colours.
@@ -112,6 +114,10 @@ pub fn info(state: &AppState) -> LibraryInfo {
         mode: state.mode,
         sync_on_start: state.sync_on_start,
         online: state.online.is_some(),
+        offline: state
+            .online
+            .as_ref()
+            .is_some_and(|online| online.client.options().offline),
         reader: ReaderSettings {
             max_width: state.reader.max_width,
             margin: state.reader.margin,
@@ -381,6 +387,20 @@ mod tests {
         let json = serde_json::to_value(&info).unwrap();
         assert_eq!(json["mode"], "managed");
         assert_eq!(json["reader"]["max_width"], info.reader.max_width);
+    }
+
+    #[test]
+    fn test_info_reports_offline_mode() {
+        use exlibrust_core::Config;
+
+        let fixture = Fixture::new("library-offline");
+        assert!(info(&fixture.state).offline);
+        let mut config = Config::new().unwrap();
+        config.library_path = fixture.state.root.join("without-online");
+        let state = AppState::new(config, None).unwrap();
+        let info = info(&state);
+        assert!(!info.online);
+        assert!(!info.offline);
     }
 
     #[test]

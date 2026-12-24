@@ -7,7 +7,7 @@ alternative) written in Rust: local library, EPUB reader, comic/manga reader (CB
 metadata matching against online databases, and sending books to e-readers with image optimisation.
 
 - **Primary target**: Linux (x86_64, aarch64); Windows and macOS supported via CI
-- **Type**: Cargo workspace — library (`exlibrust-core`) + TUI binary (`exlibrust`), GUI binary (`exlibrust-gui`, Tauri 2 + Svelte, phase 9: library screen and readers so far)
+- **Type**: Cargo workspace — library (`exlibrust-core`) + TUI binary (`exlibrust`), GUI binary (`exlibrust-gui`, Tauri 2 + Svelte, phase 9: library screen, readers and online metadata so far)
 - **Crates.io**: `exlibrust-core` is publishable from 1.0 (`publish = true`, own README); `exlibrust-tui`
   is not (workspace `publish = false`), it ships as release binaries, `.deb` and Nix
 - **Licence**: MIT OR Apache-2.0 — every new dependency must be compatible (no GPL: e.g. use
@@ -54,7 +54,7 @@ metadata matching against online databases, and sending books to e-readers with 
 │   │   │   │   └── synopsis.rs # plain_synopsis: HTML / markdown synopses → plain text
 │   │   │   ├── provider/    # online metadata sources (async, through http::HttpClient)
 │   │   │   │   ├── mod.rs   # SearchQuery, Candidate, Search/Comment/CoverProvider traits, ApiKeys
-│   │   │   │   ├── dispatch.rs # Provider enum (dispatch macro), all / for_kind (specialists first)
+│   │   │   │   ├── dispatch.rs # Provider enum (dispatch macro), all / for_kind (specialists first), missing_key
 │   │   │   │   ├── common.rs # JSON decoding, error details, text clean-up, cover download
 │   │   │   │   ├── openlibrary.rs, google_books.rs, comic_vine.rs, anilist.rs, mangadex.rs, jikan.rs
 │   │   │   │   ├── fixtures/ # provider JSON answers for the parsing tests (text, not binaries)
@@ -132,10 +132,12 @@ metadata matching against online databases, and sending books to e-readers with 
 │   │       │   │            # scheme URLs), selection, virtual (grid window), keys (desktop keys), latest
 │   │       │   │            # (generations, debounce), forms, format, theme, document, style (CSSOM vars),
 │   │       │   │            # reader (settings, turns, history, labels), pages (geometry), highlight,
-│   │       │   │            # comic (settings, spread size, prefetch, zoom)
+│   │       │   │            # comic (settings, spread size, prefetch, zoom), fetch (score reasons, result
+│   │       │   │            # fields, notes, summaries)
 │   │       │   ├── common/  # Cover (placeholder on 404), Modal (<dialog>), DocumentView (Document as text)
 │   │       │   ├── library/ # Library (toolbar, keys, drops, status), CoverGrid, BookTable, DetailPane,
-│   │       │   │            # ImportDialog, EditForm, BulkForm, RenameDialog, WriteDialog, RemoveDialog
+│   │       │   │            # ImportDialog, EditForm, BulkForm, RenameDialog, WriteDialog, RemoveDialog,
+│   │       │   │            # FetchDialog (candidates of one book), FetchManyDialog (certain matches, summary)
 │   │       │   └── reader/  # Reader (EPUB: toolbar, keys, links + back, progress), ChapterView (pages /
 │   │       │                # scrolling, measuring), Contents, Search, Bookmarks and Display panels;
 │   │       │                # ComicReader (spreads, fit, zoom, pan, go to page), PageStrip (thumbnails)

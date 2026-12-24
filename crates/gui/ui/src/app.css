@@ -105,6 +105,10 @@ button:focus-visible {
   color: var(--success);
 }
 
+.warning {
+  color: var(--warning);
+}
+
 .badge {
   display: inline-block;
   border-radius: 3px;

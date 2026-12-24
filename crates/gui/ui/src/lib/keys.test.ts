@@ -45,6 +45,7 @@ describe("library keys", () => {
     expect(libraryKey(press("f", { ctrlKey: true }), grid)).toEqual({ kind: "search" });
     expect(libraryKey(press("/"), grid)).toEqual({ kind: "search" });
     expect(libraryKey(press("i", { ctrlKey: true }), grid)).toEqual({ kind: "import" });
+    expect(libraryKey(press("m", { ctrlKey: true }), grid)).toEqual({ kind: "fetch" });
     expect(libraryKey(press(" "), grid)).toEqual({ kind: "toggle" });
     expect(libraryKey(press("Escape"), grid)).toEqual({ kind: "clear" });
     expect(libraryKey(press("Enter"), grid)).toEqual({ kind: "open" });

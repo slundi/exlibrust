@@ -10,7 +10,7 @@ use super::{
     common::{LIMIT, MAX_TAGS, check, clean, decode, distinct, download_cover},
 };
 use crate::{
-    BookMetadata, Cover, HttpClient, Isbn, MediaKind, Result,
+    BookMetadata, Cover, Error, HttpClient, Isbn, MediaKind, Result,
     http::{HttpRequest, Service},
     metadata::parse_year,
 };
@@ -55,6 +55,29 @@ impl GoogleBooks {
     }
 }
 
+/// Added to a refusal without a key: the keyless quota is likely used up.
+const KEYLESS_HINT: &str =
+    "the keyless quota is shared by every user: set google_books_key in [online]";
+
+impl GoogleBooks {
+    /// `error` with [`KEYLESS_HINT`] when it is a refusal (403, 429) of a
+    /// request sent without a key.
+    fn keyless_hint(&self, error: Error) -> Error {
+        match error {
+            Error::Http {
+                provider,
+                status: Some(status @ (403 | 429)),
+                message,
+            } if self.key.is_none() => Error::Http {
+                provider,
+                status: Some(status),
+                message: format!("{message} ({KEYLESS_HINT})"),
+            },
+            other => other,
+        }
+    }
+}
+
 impl SearchProvider for GoogleBooks {
     fn name(&self) -> &'static str {
         Self::NAME
@@ -72,7 +95,12 @@ impl SearchProvider for GoogleBooks {
         if let Some(key) = &self.key {
             request = request.query("key", key);
         }
-        let response = check(Self::NAME, self.client.send(&request).await?, error_message)?;
+        let response = self
+            .client
+            .send(&request)
+            .await
+            .and_then(|response| check(Self::NAME, response, error_message))
+            .map_err(|error| self.keyless_hint(error))?;
         let candidates = parse_volumes(&response.body)?;
         log::debug!("{}: {} candidates", Self::NAME, candidates.len());
         Ok(candidates)

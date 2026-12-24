@@ -686,11 +686,21 @@ front-end and EPUB rendering decisions (see open decisions).
 
 ### 9.7 Online metadata
 
-- [ ] Fetch for one book: ranked candidates (certain one marked), cover of the highlighted one, score
+- [x] Fetch for one book: ranked candidates (certain one marked), cover of the highlighted one, score
       reasons, resulting fields (changed and locked ones shown); apply, apply cover, search again
-- [ ] Fetch for the selection: confirmation, progress, summary (updated, up to date, unsure, failed),
-      offer to write the updated EPUBs
-- [ ] Provider failures shown (missing API key, quota used up), offline mode respected
+      (the Fetch button or Ctrl+M on one selected book; what was searched shown as in the TUI;
+      arrows pick, Enter or a double click applies; "Use cover" only for candidates with a cover
+      URL; the candidate cover URL carries the search number so a new search never shows a
+      cached image; "Search again" asks the providers again, as the TUI's `r`)
+- [x] Fetch for the selection: confirmation, progress, summary (updated, up to date, unsure, failed),
+      offer to write the updated EPUBs (several selected books: certain matches only, missing
+      covers added; "Write into the files…" opens the write dialog on the updated books)
+- [x] Provider failures shown (missing API key, quota used up), offline mode respected (each
+      failure listed under the query; core's `Provider::missing_key` names providers left out for
+      want of a key (Comic Vine for comics); a Google Books refusal (403 / 429) of a keyless request
+      says the shared quota is likely used up and names `google_books_key`, in the TUI too;
+      `LibraryInfo.offline` adds a note to both dialogs; without online access the Fetch button
+      is disabled)
 
 ### 9.8 Devices and duplicates
 

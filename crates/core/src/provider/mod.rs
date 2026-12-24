@@ -54,6 +54,8 @@ impl fmt::Debug for ApiKeys {
 
 /// What to look for.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum SearchQuery {
     /// Exact lookup by ISBN — the most reliable match when available.
     Isbn(Isbn),

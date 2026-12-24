@@ -147,6 +147,8 @@ export interface LibraryInfo {
   mode: LibraryMode;
   sync_on_start: boolean;
   online: boolean;
+  /** `[online] offline`: providers answer from the cache only. */
+  offline: boolean;
   reader: { max_width: number; margin: number; page_separator: boolean };
   colours: CssColours;
 }
@@ -488,12 +490,20 @@ export interface Scored {
   priority: number;
 }
 
+/** What a metadata search looked for. */
+export type SearchQuery = { isbn: string } | { text: { title: string; author: string | null } };
+
 export interface Candidates {
   id: BookId;
   has_cover: boolean;
   locked: FieldSet;
   certain: number | null;
+  /** `null`: the book has no ISBN, title or series to search. */
+  query: SearchQuery | null;
+  /** Providers that failed, as "provider: cause". */
   failures: string[];
+  /** Providers suited to the book left out for want of an API key. */
+  missing_key: string[];
   ranked: Scored[];
 }
 
@@ -651,8 +661,9 @@ export const pageUrl = (id: BookId, page: number): string => resource(`page/${id
 export const pageThumbnailUrl = (id: BookId, page: number): string => resource(`page-thumbnail/${id}/${page}`);
 /** A resource of the EPUB open in the reader, by the root-relative href of its chapters. */
 export const epubUrl = (id: BookId, href: string): string => resource(`epub/${id}${href}`);
-/** Cover of candidate `index` of the last metadata search. */
-export const candidateCoverUrl = (index: number): string => resource(`candidate-cover/${index}`);
+/** Cover of candidate `index` of the last metadata search (bump `search` on each new one). */
+export const candidateCoverUrl = (index: number, search = 0): string =>
+  `${resource(`candidate-cover/${index}`)}?search=${search}`;
 
 // --- About ------------------------------------------------------------------
 

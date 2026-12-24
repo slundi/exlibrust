@@ -164,6 +164,27 @@ async fn test_google_books_sends_the_key_and_reports_errors() {
 }
 
 #[tokio::test]
+async fn test_google_books_refusal_without_a_key_suggests_one() {
+    let refusal = r#"{"error": {"code": 429, "message": "Quota exceeded."}}"#;
+    let server = Server::start(vec![reply(429, refusal), reply(429, refusal)]);
+    let keyless = Provider::GoogleBooks(GoogleBooks::with_base(client(), None, &server.url("")));
+    let (_, status, message) = http_error(keyless.search(&text("Dune")).await);
+    assert_eq!(status, Some(429));
+    assert!(
+        message.contains("set google_books_key in [online]"),
+        "{message}"
+    );
+
+    let keyed = Provider::GoogleBooks(GoogleBooks::with_base(
+        client(),
+        Some("my-key".into()),
+        &server.url(""),
+    ));
+    let (_, _, message) = http_error(keyed.search(&text("Dune")).await);
+    assert!(!message.contains("google_books_key"), "{message}");
+}
+
+#[tokio::test]
 async fn test_comic_vine_searches_volumes_with_the_key() {
     let server = Server::start(vec![
         reply(200, include_str!("fixtures/comic_vine.json")),

@@ -6,7 +6,7 @@
 
 use anyhow::{Context, Result, anyhow};
 use exlibrust_core::{
-    AppliedMatch, BookId, BookMetadata, Candidate, Cover, FieldSet, Library, Provider,
+    AppliedMatch, BookId, BookMetadata, Candidate, Cover, FieldSet, Library, Provider, SearchQuery,
     library::merge_incoming,
     matching::{
         BookFetch, FetchDecision, Lookup, MatchTarget, Scored, combine, cover_source, lookup,
@@ -32,8 +32,13 @@ pub struct Candidates {
     pub locked: FieldSet,
     /// Index of the candidate certain enough to apply without asking.
     pub certain: Option<usize>,
-    /// Providers that failed (missing key, quota, network…).
+    /// What was searched (`None`: the book has no ISBN, title or series).
+    pub query: Option<SearchQuery>,
+    /// Providers that failed (quota, network, offline without a cached
+    /// answer…).
     pub failures: Vec<String>,
+    /// Providers suited to the book left out for want of an API key.
+    pub missing_key: Vec<&'static str>,
     /// Candidates with their scores and reasons.
     pub ranked: Vec<Scored>,
 }
@@ -144,7 +149,9 @@ pub async fn search(state: &AppState, id: BookId) -> Result<Candidates> {
         has_cover: book.has_cover,
         locked: book.locked,
         certain,
+        query: target.search_query(),
         failures: found.failures.iter().map(ToString::to_string).collect(),
+        missing_key: Provider::missing_key(target.kind, &online.client, &online.keys),
         ranked: found.ranked.clone(),
     };
     *lock(&state.candidates)? = Some(Found {
@@ -477,6 +484,24 @@ mod tests {
                 .any(|failure| failure.contains("offline"))
         );
         assert!(fixture.state.candidates.lock().unwrap().is_some());
+    }
+
+    #[test]
+    fn test_search_says_what_was_searched_and_which_providers_need_a_key() {
+        let fixture = Fixture::new("metadata-query");
+        let book = run(search(&fixture.state, fixture.epub)).unwrap();
+        assert_eq!(
+            book.query,
+            Some(SearchQuery::Text {
+                title: "Dune".into(),
+                author: Some("Frank Herbert".into()),
+            })
+        );
+        assert!(book.missing_key.is_empty());
+        let comic = run(search(&fixture.state, fixture.comic)).unwrap();
+        assert_eq!(comic.missing_key, ["comicvine"]);
+        let json = serde_json::to_value(&book).unwrap();
+        assert_eq!(json["query"]["text"]["title"], "Dune");
     }
 
     #[test]

@@ -2,7 +2,8 @@
      grid or table, detail pane, status line; dialogs for import, edits,
      renames, write back and removal. Desktop keys: arrows / Home / End /
      PageUp / PageDown move, Shift extends, Space toggles, Ctrl+A selects
-     all, F2 edits, Delete removes, Ctrl+F or / searches, Ctrl+I imports. -->
+     all, F2 edits, Delete removes, Ctrl+F or / searches, Ctrl+I imports,
+     Ctrl+M fetches metadata online. -->
 <script lang="ts">
   import { onMount } from "svelte";
 
@@ -20,6 +21,7 @@
     syncFolder,
     watchDrops,
   } from "../lib/api";
+  import { fetchSummary } from "../lib/fetch";
   import { errorMessage, plural, titleOf } from "../lib/format";
   import { libraryKey } from "../lib/keys";
   import { Latest, debounce } from "../lib/latest";
@@ -40,6 +42,8 @@
   import CoverGrid from "./CoverGrid.svelte";
   import DetailPane from "./DetailPane.svelte";
   import EditForm from "./EditForm.svelte";
+  import FetchDialog from "./FetchDialog.svelte";
+  import FetchManyDialog from "./FetchManyDialog.svelte";
   import ImportDialog from "./ImportDialog.svelte";
   import RemoveDialog from "./RemoveDialog.svelte";
   import RenameDialog from "./RenameDialog.svelte";
@@ -64,6 +68,8 @@
     | { kind: "bulk"; ids: BookId[] }
     | { kind: "rename"; ids: BookId[] }
     | { kind: "write"; ids: BookId[] }
+    | { kind: "fetch"; id: BookId; title: string }
+    | { kind: "fetch_many"; ids: BookId[] }
     | { kind: "remove"; ids: BookId[] };
 
   const VIEW_KEY = "exlibrust.view";
@@ -165,11 +171,25 @@
     }
   }
 
+  /** Fetches metadata online for the selected books. */
+  function fetchMetadata() {
+    if (!info.online) {
+      report("Online metadata is unavailable (see the log).", true);
+      return;
+    }
+    const book = targets.length === 1 ? list.find((summary) => summary.id === targets[0]) : undefined;
+    if (book) {
+      dialog = { kind: "fetch", id: book.id, title: titleOf(book) };
+    } else if (targets.length > 1) {
+      dialog = { kind: "fetch_many", ids: targets };
+    }
+  }
+
   /** A dialog closed: reload what it may have changed. */
-  async function closed(text: string | null, changed: boolean) {
+  async function closed(text: string | null, changed: boolean, error = false) {
     dialog = null;
     if (text) {
-      report(text);
+      report(text, error);
     }
     if (changed) {
       await reload();
@@ -263,6 +283,9 @@
       case "open":
         open(cursor);
         break;
+      case "fetch":
+        fetchMetadata();
+        break;
     }
   }
 
@@ -315,6 +338,12 @@
     <button type="button" title="Import (Ctrl+I)" onclick={() => openImport()}>Import</button>
     <button type="button" title="Edit (F2)" disabled={targets.length === 0} onclick={edit}>Edit</button>
     <button type="button" disabled={targets.length === 0} onclick={() => (dialog = { kind: "rename", ids: targets })}>Rename</button>
+    <button
+      type="button"
+      title={info.online ? "Fetch metadata online (Ctrl+M)" : "Online metadata is unavailable (see the log)"}
+      disabled={targets.length === 0 || !info.online}
+      onclick={fetchMetadata}>Fetch</button
+    >
     <button
       type="button"
       title="Write the metadata into the EPUB files"
@@ -385,6 +414,33 @@
   />
 {:else if dialog?.kind === "rename"}
   <RenameDialog ids={dialog.ids} onclose={(renamed) => closed(renamed ? `${plural(renamed, "file")} renamed.` : null, renamed > 0)} />
+{:else if dialog?.kind === "fetch"}
+  <FetchDialog
+    id={dialog.id}
+    title={dialog.title}
+    offline={info.offline}
+    onclose={(notice, changed) => {
+      coverVersion += changed ? 1 : 0;
+      closed(notice?.text ?? null, changed, notice?.error);
+    }}
+  />
+{:else if dialog?.kind === "fetch_many"}
+  <FetchManyDialog
+    ids={dialog.ids}
+    offline={info.offline}
+    onclose={(done) => {
+      if (!done) {
+        closed(null, false);
+        return;
+      }
+      const { counts, write } = done;
+      coverVersion += counts.covers > 0 ? 1 : 0;
+      closed(fetchSummary(counts).join(", "), counts.updated.length > 0, counts.failed > 0);
+      if (write) {
+        dialog = { kind: "write", ids: counts.updated };
+      }
+    }}
+  />
 {:else if dialog?.kind === "write"}
   <WriteDialog ids={dialog.ids} onclose={() => closed(null, true)} />
 {:else if dialog?.kind === "remove"}

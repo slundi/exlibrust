@@ -1,6 +1,7 @@
 // Keyboard navigation of the library: desktop conventions (fixed, unlike the
 // TUI's `[keys.*]`). Arrows / Home / End / PageUp / PageDown move the cursor,
-// Shift extends the selection, Space toggles, Ctrl+A selects all shown.
+// Shift extends the selection, Space toggles, Ctrl+A selects all shown,
+// Ctrl+M fetches metadata online.
 
 /** The parts of a `KeyboardEvent` the library looks at. */
 export interface KeyPress {
@@ -33,7 +34,8 @@ export type KeyAction =
   | { kind: "edit" }
   | { kind: "remove" }
   | { kind: "search" }
-  | { kind: "import" };
+  | { kind: "import" }
+  | { kind: "fetch" };
 
 /** The cursor moved by `step` books, kept in the list. */
 function moved(layout: Layout, step: number): number {
@@ -57,6 +59,8 @@ export function libraryKey(press: KeyPress, layout: Layout): KeyAction | null {
         return { kind: "search" };
       case "i":
         return { kind: "import" };
+      case "m":
+        return { kind: "fetch" };
       default:
         return null;
     }

@@ -315,7 +315,7 @@ mod tests {
         assert_eq!(percent_decode("a%20b%2Fc"), "a b/c");
         assert_eq!(percent_decode("100%"), "100%");
         assert_eq!(percent_decode("%zz"), "%zz");
-        assert_eq!(percent_decode("calf%C3%A9"), "café");
+        assert_eq!(percent_decode("caf%C3%A9"), "café");
         assert_eq!(media_type("Images/Cover.JPG"), "image/jpeg");
         assert_eq!(media_type("text/one.xhtml"), "application/xhtml+xml");
         assert_eq!(media_type("README"), "application/octet-stream");
