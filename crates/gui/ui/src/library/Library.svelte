@@ -1,6 +1,7 @@
 <!-- Library screen: toolbar (search as you type, sort, view, actions), cover
      grid or table, detail pane, status line; dialogs for import, edits,
-     renames, write back and removal. Desktop keys: arrows / Home / End /
+     renames, write back, removal, online metadata, sends, e-readers and
+     duplicates. Desktop keys: arrows / Home / End /
      PageUp / PageDown move, Shift extends, Space toggles, Ctrl+A selects
      all, F2 edits, Delete removes, Ctrl+F or / searches, Ctrl+I imports,
      Ctrl+M fetches metadata online. -->
@@ -11,6 +12,7 @@
     type BookDetail,
     type BookId,
     type BookSummary,
+    type DuplicateGroup,
     type ImportProgress,
     type LibraryInfo,
     type SortKey,
@@ -41,12 +43,15 @@
   import BulkForm from "./BulkForm.svelte";
   import CoverGrid from "./CoverGrid.svelte";
   import DetailPane from "./DetailPane.svelte";
+  import DevicePanel from "./DevicePanel.svelte";
+  import DuplicatesDialog from "./DuplicatesDialog.svelte";
   import EditForm from "./EditForm.svelte";
   import FetchDialog from "./FetchDialog.svelte";
   import FetchManyDialog from "./FetchManyDialog.svelte";
   import ImportDialog from "./ImportDialog.svelte";
   import RemoveDialog from "./RemoveDialog.svelte";
   import RenameDialog from "./RenameDialog.svelte";
+  import SendDialog from "./SendDialog.svelte";
   import WriteDialog from "./WriteDialog.svelte";
 
   let {
@@ -70,6 +75,9 @@
     | { kind: "write"; ids: BookId[] }
     | { kind: "fetch"; id: BookId; title: string }
     | { kind: "fetch_many"; ids: BookId[] }
+    | { kind: "send"; id: BookId; title: string }
+    | { kind: "devices" }
+    | { kind: "duplicates" }
     | { kind: "remove"; ids: BookId[] };
 
   const VIEW_KEY = "exlibrust.view";
@@ -96,6 +104,8 @@
   let job: string | null = $state(null);
   let status: { text: string; error: boolean } | null = $state(null);
   let searchInput: HTMLInputElement | undefined = $state();
+  /** Groups of the last duplicate scan, kept for the next opening. */
+  let duplicates = $state.raw<DuplicateGroup[] | null>(null);
 
   const ids = $derived(list.map((book) => book.id));
   const cursor = $derived(cursorIndex(selection, ids));
@@ -182,6 +192,14 @@
       dialog = { kind: "fetch", id: book.id, title: titleOf(book) };
     } else if (targets.length > 1) {
       dialog = { kind: "fetch_many", ids: targets };
+    }
+  }
+
+  /** Sends the selected book to an e-reader. */
+  function send() {
+    const book = targets.length === 1 ? list.find((summary) => summary.id === targets[0]) : undefined;
+    if (book) {
+      dialog = { kind: "send", id: book.id, title: titleOf(book) };
     }
   }
 
@@ -353,6 +371,9 @@
     <button type="button" title="Remove (Delete)" disabled={targets.length === 0} onclick={() => (dialog = { kind: "remove", ids: targets })}
       >Remove</button
     >
+    <button type="button" title="Send to an e-reader" disabled={targets.length !== 1} onclick={send}>Send</button>
+    <button type="button" title="Books on the e-readers" onclick={() => (dialog = { kind: "devices" })}>E-readers</button>
+    <button type="button" title="Find duplicate books" onclick={() => (dialog = { kind: "duplicates" })}>Duplicates</button>
     <button type="button" title="Look for missing files" disabled={job !== null} onclick={check}>Check files</button>
   </header>
 
@@ -439,6 +460,19 @@
       if (write) {
         dialog = { kind: "write", ids: counts.updated };
       }
+    }}
+  />
+{:else if dialog?.kind === "send"}
+  <SendDialog id={dialog.id} title={dialog.title} onclose={(notice) => closed(notice?.text ?? null, false, notice?.error)} />
+{:else if dialog?.kind === "devices"}
+  <DevicePanel onclose={() => closed(null, false)} />
+{:else if dialog?.kind === "duplicates"}
+  <DuplicatesDialog
+    bind:groups={duplicates}
+    root={info.root}
+    onclose={(changed) => {
+      coverVersion += changed ? 1 : 0;
+      closed(null, changed);
     }}
   />
 {:else if dialog?.kind === "write"}

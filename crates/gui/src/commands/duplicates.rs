@@ -23,6 +23,36 @@ pub struct ScanProgress {
     pub total: usize,
 }
 
+/// A group as the duplicates screen shows it: the points of each quality
+/// reason, which the core group leaves to [`QualityReason::points`].
+///
+/// [`QualityReason::points`]: exlibrust_core::QualityReason::points
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Group {
+    /// The group.
+    #[serde(flatten)]
+    pub group: DuplicateGroup,
+    /// Points of each reason of each copy, in the same order.
+    pub points: Vec<Vec<i32>>,
+}
+
+impl From<DuplicateGroup> for Group {
+    fn from(group: DuplicateGroup) -> Self {
+        let points = group
+            .copies
+            .iter()
+            .map(|copy| {
+                copy.quality
+                    .reasons
+                    .iter()
+                    .map(|reason| reason.points())
+                    .collect()
+            })
+            .collect();
+        Self { group, points }
+    }
+}
+
 /// Computes the missing content signatures, then finds the groups.
 pub fn scan(
     state: &AppState,
@@ -43,9 +73,13 @@ pub fn scan(
 pub async fn scan_duplicates(
     state: State<'_, AppState>,
     on_progress: Channel<ScanProgress>,
-) -> Result<Vec<DuplicateGroup>, CommandError> {
+) -> Result<Vec<Group>, CommandError> {
     let state = state.inner().clone();
-    blocking(move || scan(&state, &reporter(on_progress))).await
+    blocking(move || {
+        let groups = scan(&state, &reporter(on_progress))?;
+        Ok(groups.into_iter().map(Group::from).collect())
+    })
+    .await
 }
 
 /// What merging `others` into `keep` would do (nothing is changed).
@@ -160,5 +194,42 @@ mod tests {
             1
         );
         assert!(scan(&fixture.state, &|_| {}).unwrap().is_empty());
+    }
+
+    #[test]
+    fn test_groups_carry_the_points_of_each_reason() {
+        let fixture = Fixture::new("duplicates-points");
+        let mut library = fixture.state.library().unwrap();
+        let original = library.book(fixture.comic).unwrap().files[0].path.clone();
+        let copy = fixture.dir.join("same.cbz");
+        let mut data = fs::read(original).unwrap();
+        data.push(0);
+        fs::write(&copy, data).unwrap();
+        let options = ImportOptions {
+            skip_duplicates: false,
+            ..fixture.state.import
+        };
+        library.import(&[copy], &options, &|_| {}).unwrap();
+        drop(library);
+        let groups = scan(&fixture.state, &|_| {}).unwrap();
+        let group = Group::from(groups[0].clone());
+        assert_eq!(group.points.len(), group.group.copies.len());
+        for (copy, points) in group.group.copies.iter().zip(&group.points) {
+            let expected: Vec<i32> = copy
+                .quality
+                .reasons
+                .iter()
+                .map(|reason| reason.points())
+                .collect();
+            assert_eq!(points, &expected);
+            assert!(!points.is_empty());
+        }
+        let json = serde_json::to_value(&group).unwrap();
+        assert!(json["confidence"].is_string());
+        assert!(json["copies"].is_array());
+        assert_eq!(
+            json["points"][0].as_array().unwrap().len(),
+            group.points[0].len()
+        );
     }
 }

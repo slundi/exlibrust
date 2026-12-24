@@ -704,13 +704,21 @@ front-end and EPUB rendering decisions (see open decisions).
 
 ### 9.8 Devices and duplicates
 
-- [ ] Device panel: detected readers and fixed-path profiles (refreshed on demand), free space, books
-      on the device
-- [ ] Send dialog: per-send options, image checklist with thumbnails (all / none / cover only), size
-      estimate following the choice, "does not fit" warning, progress
-- [ ] Duplicates screen: scan with progress, groups with confidence and similarity, copies with quality
+- [x] Device panel: detected readers and fixed-path profiles (refreshed on demand), free space, books
+      on the device (the E-readers button: one tab per reader with its profile, the copies sent
+      from this library, each deleted from the reader after a confirmation)
+- [x] Send dialog: per-send options, image checklist with thumbnails (all / none / cover only), size
+      estimate following the choice, "does not fit" warning, progress (the Send button on one
+      selected book; thumbnails are JPEGs made by core's `thumbnail_jpeg`,
+      `…/book-image/<book>/<entry name>`, "no preview" for SVG or undecodable images; a
+      hand-picked choice is simplified by `ImageChoice::from_kept` before estimating or sending,
+      so keeping every image is the same send as "all"; core's `device::fits` decides "does not
+      fit" with the margin the copy keeps, and Send is disabled then)
+- [x] Duplicates screen: scan with progress, groups with confidence and similarity, copies with quality
       reasons, copy to keep chosen; merge after the dry run (keep / delete files / attach as formats),
-      keep both, dismiss
+      keep both, dismiss (the Duplicates button; each reason with its points from core's
+      `QualityReason::points`, the recommended copy first; "Merge…" shows the dry run of the
+      chosen action, "Merge" applies it; the groups stay for the next opening, as in the TUI)
 
 ### 9.9 Settings, packaging, documentation
 

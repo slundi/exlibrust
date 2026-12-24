@@ -10,7 +10,9 @@
 //!   open in the reader, by the root-relative href its chapters use
 //!   (`/OEBPS/images/a.png`);
 //! - `candidate-cover/<n>`: the cover of candidate `n` of the last metadata
-//!   search.
+//!   search;
+//! - `book-image/<book>/<name>`: a small JPEG of an image of a book's EPUB,
+//!   by its entry name (the image checklist of the send dialog).
 //!
 //! Only catalogued books are served, and entry names are only used as
 //! lookup keys inside the open archive, never as file system paths.
@@ -25,7 +27,7 @@ use tauri::{
 };
 
 use crate::{
-    commands::{metadata, reader},
+    commands::{devices, metadata, reader},
     error::{CommandError, ErrorKind, reject},
     pages,
     state::{AppState, blocking},
@@ -135,6 +137,18 @@ pub async fn serve(state: &AppState, path: &str) -> Result<Content, CommandError
                 Ok(Content {
                     media_type: Cow::Borrowed(media_type(&href)),
                     data,
+                })
+            })
+            .await
+        }
+        ["book-image", id, rest @ ..] if !rest.is_empty() => {
+            let id = book(id)?;
+            let name = rest.join("/");
+            let state = state.clone();
+            blocking(move || {
+                Ok(Content {
+                    media_type: Cow::Borrowed("image/jpeg"),
+                    data: devices::image_thumbnail(&state, id, &name)?,
                 })
             })
             .await
@@ -290,6 +304,28 @@ mod tests {
                 get(&fixture.state, &url).status(),
                 StatusCode::NOT_FOUND,
                 "{url}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_book_images_are_served_as_thumbnails() {
+        let fixture = Fixture::new("protocol-book-image");
+        // Encoded as `convertFileSrc` writes it, the book need not be open.
+        let image = format!("/book-image%2F{}%2FOEBPS%2Fimages%2Fsand.png", fixture.epub);
+        let response = get(&fixture.state, &image);
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers()[header::CONTENT_TYPE], "image/jpeg");
+        assert!(response.body().starts_with(&[0xFF, 0xD8]));
+        for path in [
+            format!("/book-image/{}/OEBPS/missing.png", fixture.epub),
+            format!("/book-image/{}/OEBPS/images/sand.png", fixture.comic),
+            format!("/book-image/{}", fixture.epub),
+        ] {
+            assert_ne!(
+                get(&fixture.state, &path).status(),
+                StatusCode::OK,
+                "{path}"
             );
         }
     }

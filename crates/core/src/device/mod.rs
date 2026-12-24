@@ -80,11 +80,28 @@ pub fn free_space(path: &Path) -> Option<u64> {
         .ok()
 }
 
-/// Refuses a copy of `needed` bytes that cannot fit in `free` bytes (with
-/// [`SPACE_MARGIN`]); an unknown free space lets the copy try.
+/// Whether `needed` bytes fit in `free` bytes with [`SPACE_MARGIN`] to
+/// spare, as a send checks it; an unknown free space fits (the copy tries).
+///
+/// # Examples
+///
+/// ```
+/// use exlibrust_core::device::{SPACE_MARGIN, fits};
+///
+/// assert!(fits(10, Some(SPACE_MARGIN + 10)));
+/// assert!(!fits(11, Some(SPACE_MARGIN + 10)));
+/// assert!(fits(u64::MAX, None));
+/// ```
+#[must_use]
+pub fn fits(needed: u64, free: Option<u64>) -> bool {
+    free.is_none_or(|free| needed <= free.saturating_sub(SPACE_MARGIN))
+}
+
+/// Refuses a copy of `needed` bytes that does not [`fit`](fits) in `free`
+/// bytes.
 fn check_space(needed: u64, free: Option<u64>, device_label: &str) -> Result<()> {
     match free {
-        Some(free) if needed > free.saturating_sub(SPACE_MARGIN) => {
+        Some(free) if !fits(needed, Some(free)) => {
             log::warn!("{device_label}: {needed} bytes needed, {free} free");
             Err(Error::DeviceFull {
                 device: device_label.to_owned(),
@@ -201,6 +218,14 @@ mod tests {
             "{refused:?}"
         );
         assert!(check_space(u64::MAX, Some(u64::MAX), "KOBO").is_err());
+    }
+
+    #[test]
+    fn test_fits_keeps_the_margin_and_trusts_an_unknown_space() {
+        assert!(fits(0, Some(SPACE_MARGIN)));
+        assert!(!fits(1, Some(SPACE_MARGIN)));
+        assert!(!fits(1, Some(0)));
+        assert!(fits(u64::MAX, None));
     }
 
     #[test]

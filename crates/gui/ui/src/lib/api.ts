@@ -542,12 +542,29 @@ export const fetchMetadataMany = (
 
 // --- Devices ----------------------------------------------------------------
 
-/** A detected e-reader; `profile` is opaque until the device panel (9.8). */
+/** What a reader accepts and how books are prepared for it. */
+export interface DeviceProfile {
+  name: string;
+  width: number;
+  height: number;
+  colour: boolean;
+  formats: BookFormat[];
+  folder: string;
+  markers: string[];
+  /** Fixed mount point (a profile with `path`), `null` for detected readers. */
+  path: string | null;
+  image_format: "jpeg" | "png";
+  jpeg_quality: number;
+  grey_levels: number;
+}
+
+/** A detected e-reader, or a profile with a fixed path. */
 export interface Device {
+  /** `profile:label`, what the library remembers copies by. */
   key: string;
   label: string;
   root: string;
-  profile: Record<string, unknown>;
+  profile: DeviceProfile;
 }
 
 export type ImageChoice = "all" | "cover_only" | { only: string[] };
@@ -559,11 +576,16 @@ export interface SendOptions {
 }
 
 export interface Estimate {
-  /** Opaque beyond the sizes until the send dialog (9.8). */
-  estimate: { original: number; estimated: number; output: BookFormat } | null;
+  /** Bytes before and after preparation; `null` when the book cannot be sent there. */
+  estimate: { original: number; estimated: number } | null;
+  /** Why the book cannot be sent there. */
   problem: string | null;
+  /** The device already has this version. */
   on_device: boolean;
+  /** Free bytes on the device. */
   free: number | null;
+  /** The estimate fits in the free space, with the margin a send keeps. */
+  fits: boolean;
 }
 
 export interface BookImage {
@@ -584,9 +606,18 @@ export interface Sent {
   size: number | null;
 }
 
+/** A book copied to a device (`path` relative to its root). */
+export interface DeviceCopy {
+  book_id: BookId;
+  title: string | null;
+  path: string;
+  size: number;
+  sent_at: number;
+}
+
 export interface DeviceBooks {
   free: number | null;
-  copies: { book_id: BookId; title: string | null; path: string; size: number; sent_at: number }[];
+  copies: DeviceCopy[];
 }
 
 export const devices = (): Promise<Device[]> => invoke("devices");
@@ -612,15 +643,38 @@ export interface ScanProgress {
   total: number;
 }
 
+/** How sure a group of duplicates is. */
+export type Confidence = "doubtful" | "same_metadata" | "same_isbn" | "same_content" | "exact_copy";
+
+/** Something that makes a copy better or worse than another. */
+export type QualityReason =
+  | { reason: "metadata"; filled: number; locked: number }
+  | { reason: "cover"; width: number; height: number }
+  | { reason: "no_cover" }
+  | { reason: "page_resolution"; width: number; height: number }
+  | { reason: "format"; format: BookFormat; epub_version: number | null }
+  | { reason: "table_of_contents"; entries: number }
+  | { reason: "broken_chapters"; broken: number; total: number }
+  | { reason: "missing_file" }
+  | { reason: "unreadable"; message: string }
+  | { reason: "reading_progress"; fraction: number }
+  | { reason: "bookmarks"; count: number };
+
+/** One book of a group. */
+export interface DuplicateCopy {
+  book: Book;
+  pages: number | null;
+  quality: { score: number; reasons: QualityReason[] };
+}
+
 export interface DuplicateGroup {
-  confidence: "doubtful" | "same_metadata" | "same_isbn" | "same_content" | "exact_copy";
-  copies: {
-    book: Book;
-    pages: number | null;
-    /** Reasons are tagged by `reason` (`metadata`, `cover`, `format`…). */
-    quality: { score: number; reasons: ({ reason: string } & Record<string, unknown>)[] };
-  }[];
+  confidence: Confidence;
+  /** Best quality first: the first one is the copy to keep. */
+  copies: DuplicateCopy[];
+  /** Lowest content similarity (0 to 1) of the group, `null` without content links. */
   similarity: number | null;
+  /** Points of each reason of each copy, in the same order. */
+  points: number[][];
 }
 
 export type MergeOthers = { remove: "keep" | "delete" } | "attach";
@@ -664,6 +718,9 @@ export const epubUrl = (id: BookId, href: string): string => resource(`epub/${id
 /** Cover of candidate `index` of the last metadata search (bump `search` on each new one). */
 export const candidateCoverUrl = (index: number, search = 0): string =>
   `${resource(`candidate-cover/${index}`)}?search=${search}`;
+
+/** A small JPEG of image `name` (entry name) of a book's EPUB. */
+export const bookImageUrl = (id: BookId, name: string): string => resource(`book-image/${id}/${name}`);
 
 // --- About ------------------------------------------------------------------
 
