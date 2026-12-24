@@ -15,6 +15,7 @@
     cursor,
     coverVersion,
     onpick,
+    onopen,
     columns = $bindable(1),
     pageRows = $bindable(1),
   }: {
@@ -23,6 +24,8 @@
     cursor: number;
     coverVersion: number;
     onpick: (index: number, modifiers: Modifiers) => void;
+    /** A double click on a book. */
+    onopen: (index: number) => void;
     columns?: number;
     pageRows?: number;
   } = $props();
@@ -37,6 +40,13 @@
     const cell = (event.target as HTMLElement).closest<HTMLElement>("[data-index]");
     if (cell) {
       onpick(Number(cell.dataset.index), { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey });
+    }
+  }
+
+  function opened(event: MouseEvent) {
+    const cell = (event.target as HTMLElement).closest<HTMLElement>("[data-index]");
+    if (cell) {
+      onopen(Number(cell.dataset.index));
     }
   }
 
@@ -78,6 +88,7 @@
     aria-multiselectable="true"
     tabindex="-1"
     onclick={picked}
+    ondblclick={opened}
     {@attach properties({
       "--columns": columns,
       "--cell-width": `${CELL_WIDTH}px`,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { type KeyPress, type Layout, libraryKey } from "./keys";
+import { type KeyPress, type Layout, libraryKey, readerKey } from "./keys";
 
 const press = (key: string, modifiers: Partial<KeyPress> = {}): KeyPress => ({
   key,
@@ -56,5 +56,40 @@ describe("library keys", () => {
     expect(libraryKey(press("x"), grid)).toBeNull();
     expect(libraryKey(press("z", { ctrlKey: true }), grid)).toBeNull();
     expect(libraryKey(press("ArrowDown", { altKey: true }), grid)).toBeNull();
+  });
+});
+
+describe("reader keys", () => {
+  it("turns pages and chapters", () => {
+    expect(readerKey(press("ArrowRight"), "pages")).toEqual({ kind: "turn", step: 1 });
+    expect(readerKey(press("PageUp"), "scroll")).toEqual({ kind: "turn", step: -1 });
+    expect(readerKey(press(" "), "pages")).toEqual({ kind: "turn", step: 1 });
+    expect(readerKey(press(" ", { shiftKey: true }), "pages")).toEqual({ kind: "turn", step: -1 });
+    expect(readerKey(press("ArrowDown"), "pages")).toEqual({ kind: "turn", step: 1 });
+    expect(readerKey(press("ArrowUp"), "pages")).toEqual({ kind: "turn", step: -1 });
+    expect(readerKey(press("ArrowDown"), "scroll")).toBeNull();
+    expect(readerKey(press("ArrowUp"), "scroll")).toBeNull();
+    expect(readerKey(press("PageDown", { ctrlKey: true }), "pages")).toEqual({ kind: "chapter", step: 1 });
+    expect(readerKey(press("PageUp", { metaKey: true }), "pages")).toEqual({ kind: "chapter", step: -1 });
+    expect(readerKey(press("Home"), "pages")).toEqual({ kind: "edge", at: "start" });
+    expect(readerKey(press("End"), "scroll")).toEqual({ kind: "edge", at: "end" });
+  });
+
+  it("maps history, text size, panels and closing", () => {
+    expect(readerKey(press("ArrowLeft", { altKey: true }), "pages")).toEqual({ kind: "back" });
+    expect(readerKey(press("Backspace"), "pages")).toEqual({ kind: "back" });
+    expect(readerKey(press("x", { altKey: true }), "pages")).toBeNull();
+    expect(readerKey(press("=", { ctrlKey: true }), "pages")).toEqual({ kind: "font", steps: 1 });
+    expect(readerKey(press("+", { ctrlKey: true }), "pages")).toEqual({ kind: "font", steps: 1 });
+    expect(readerKey(press("-", { ctrlKey: true }), "pages")).toEqual({ kind: "font", steps: -1 });
+    expect(readerKey(press("0", { ctrlKey: true }), "pages")).toEqual({ kind: "font", steps: 0 });
+    expect(readerKey(press("f", { ctrlKey: true }), "pages")).toEqual({ kind: "panel", panel: "search" });
+    expect(readerKey(press("/"), "pages")).toEqual({ kind: "panel", panel: "search" });
+    expect(readerKey(press("B", { ctrlKey: true }), "pages")).toEqual({ kind: "panel", panel: "bookmarks" });
+    expect(readerKey(press("t"), "pages")).toEqual({ kind: "panel", panel: "contents" });
+    expect(readerKey(press("d", { ctrlKey: true }), "pages")).toEqual({ kind: "bookmark" });
+    expect(readerKey(press("Escape"), "pages")).toEqual({ kind: "close" });
+    expect(readerKey(press("q", { ctrlKey: true }), "pages")).toBeNull();
+    expect(readerKey(press("q"), "pages")).toBeNull();
   });
 });

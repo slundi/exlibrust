@@ -64,7 +64,9 @@ pub use device::{
     BookImage, Device, DeviceProfile, ImageChoice, ImageFormat, SendOptions, SendProgress,
     SendStage, SizeEstimate,
 };
-pub use document::{Block, BlockKind, Document, DocumentMatch, Inline, TableRow, TextStyle};
+pub use document::{
+    Block, BlockKind, BlockMatches, Document, DocumentMatch, Inline, TableRow, TextStyle,
+};
 pub use epub::EpubRecord;
 pub use epub_content::{Chapter, SearchHit, TocEntry, reading_fraction};
 pub use epub_write::write_epub_metadata;

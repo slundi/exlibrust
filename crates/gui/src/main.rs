@@ -73,6 +73,7 @@ fn app<R: tauri::Runtime>(base: tauri::Builder<R>) -> tauri::Builder<R> {
             reader::open_book,
             reader::read_chapter,
             reader::search_book,
+            reader::chapter_matches,
             reader::comic_spread,
             reader::follow_link,
             reader::open_url,
@@ -195,7 +196,7 @@ mod tests {
             .map(|permission| permission.as_str().unwrap())
             .collect();
         let declared = declared();
-        assert_eq!(declared.len(), 50);
+        assert_eq!(declared.len(), 51);
         let expected: Vec<String> = declared
             .iter()
             .map(|name| format!("allow-{}", name.replace('_', "-")))

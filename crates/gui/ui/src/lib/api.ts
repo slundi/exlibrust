@@ -417,6 +417,12 @@ export interface SearchHit {
   snippet: string;
 }
 
+/** Where a query matches in a block: character ranges (code points) of its text. */
+export interface BlockMatches {
+  block: number;
+  ranges: { start: number; end: number }[];
+}
+
 export interface Spread {
   pages: number[];
   next: number | null;
@@ -436,6 +442,9 @@ export const searchBook = (
   query: string,
   generation: number,
 ): Promise<Generated<SearchHit[]>> => invoke("search_book", { id, query, generation });
+/** Where `query` matches in a chapter, to highlight it. */
+export const chapterMatches = (id: BookId, index: number, query: string): Promise<BlockMatches[]> =>
+  invoke("chapter_matches", { id, index, query });
 export const comicSpread = (
   id: BookId,
   page: number,
@@ -446,14 +455,16 @@ export const followLink = (id: BookId, chapter: number, href: string): Promise<L
   invoke("follow_link", { id, chapter, href });
 /** Opens an http, https or mailto URL in the default program. */
 export const openUrl = (url: string): Promise<void> => invoke("open_url", { url });
-export const saveProgress = (id: BookId, position: Position, fraction: number): Promise<void> =>
-  invoke("save_progress", { id, position, fraction });
+/** Saves the place; `within` is the part of the chapter read (0 to 1, a comic is one chapter). */
+export const saveProgress = (id: BookId, position: Position, within: number): Promise<void> =>
+  invoke("save_progress", { id, position, within });
 export const addBookmark = (id: BookId, position: Position, label: string): Promise<Bookmark[]> =>
   invoke("add_bookmark", { id, position, label });
 export const removeBookmark = (id: BookId, bookmark: number): Promise<Bookmark[]> =>
   invoke("remove_bookmark", { id, bookmark });
-export const closeBook = (id: BookId, position: Position, fraction: number): Promise<void> =>
-  invoke("close_book", { id, position, fraction });
+/** Saves the place (as `saveProgress`) and closes the book. */
+export const closeBook = (id: BookId, position: Position, within: number): Promise<void> =>
+  invoke("close_book", { id, position, within });
 
 // --- Online metadata --------------------------------------------------------
 

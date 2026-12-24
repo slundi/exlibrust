@@ -7,7 +7,7 @@ alternative) written in Rust: local library, EPUB reader, comic/manga reader (CB
 metadata matching against online databases, and sending books to e-readers with image optimisation.
 
 - **Primary target**: Linux (x86_64, aarch64); Windows and macOS supported via CI
-- **Type**: Cargo workspace — library (`exlibrust-core`) + TUI binary (`exlibrust`), GUI binary (`exlibrust-gui`, Tauri 2 + Svelte, phase 9: skeleton only)
+- **Type**: Cargo workspace — library (`exlibrust-core`) + TUI binary (`exlibrust`), GUI binary (`exlibrust-gui`, Tauri 2 + Svelte, phase 9: library screen and EPUB reader so far)
 - **Crates.io**: `exlibrust-core` is publishable from 1.0 (`publish = true`, own README); `exlibrust-tui`
   is not (workspace `publish = false`), it ships as release binaries, `.deb` and Nix
 - **Licence**: MIT OR Apache-2.0 — every new dependency must be compatible (no GPL: e.g. use
@@ -31,7 +31,8 @@ metadata matching against online databases, and sending books to e-readers with 
 │   │   │   ├── epub.rs      # EpubRecord (rbook): OPF metadata, cover
 │   │   │   ├── epub_content.rs # chapters (spine), toc (nav/NCX), read_chapter, search, reading_fraction
 │   │   │   ├── epub_write/  # write_epub_metadata: OPF rewrite (opf.rs), raw copy of other entries
-│   │   │   ├── document.rs  # Document model: blocks of styled inlines, images, tables; find(), from_synopsis, to_text
+│   │   │   ├── document/    # Document model: blocks of styled inlines, images, tables; find(), from_synopsis, to_text;
+│   │   │   │                # highlight.rs: match_ranges (search matches as character ranges, for highlighting)
 │   │   │   ├── xhtml/       # (internal) tolerant XHTML → Document parser (quick-xml); tests.rs
 │   │   │   ├── comic.rs     # ComicRecord: pages (natural order), cover, ComicInfo
 │   │   │   ├── comic_info.rs # (internal) ComicInfo.xml parsing, ReadingDirection
@@ -125,13 +126,16 @@ metadata matching against online databases, and sending books to e-readers with 
 │   │   │   └── test_support.rs # temporary library with an EPUB and a CBZ built in code, offline client
 │   │   └── ui/              # Svelte 5 + TypeScript front-end (Vite), npm lockfile
 │   │       ├── src/
-│   │       │   ├── main.ts, App.svelte (theme on :root, library screen), app.css (light / dark variables)
+│   │       │   ├── main.ts, App.svelte (theme on :root, library screen, reader over it), app.css (light / dark)
 │   │       │   ├── lib/     # pure TS, Vitest tests in *.test.ts: api.ts (typed invoke wrappers, channels,
 │   │       │   │            # scheme URLs), selection, virtual (grid window), keys (desktop keys), latest
-│   │       │   │            # (generations, debounce), forms, format, theme, document, style (CSSOM vars)
+│   │       │   │            # (generations, debounce), forms, format, theme, document, style (CSSOM vars),
+│   │       │   │            # reader (settings, turns, history, labels), pages (geometry), highlight
 │   │       │   ├── common/  # Cover (placeholder on 404), Modal (<dialog>), DocumentView (Document as text)
-│   │       │   └── library/ # Library (toolbar, keys, drops, status), CoverGrid, BookTable, DetailPane,
-│   │       │                # ImportDialog, EditForm, BulkForm, RenameDialog, WriteDialog, RemoveDialog
+│   │       │   ├── library/ # Library (toolbar, keys, drops, status), CoverGrid, BookTable, DetailPane,
+│   │       │   │            # ImportDialog, EditForm, BulkForm, RenameDialog, WriteDialog, RemoveDialog
+│   │       │   └── reader/  # Reader (EPUB: toolbar, keys, links + back, progress), ChapterView (pages /
+│   │       │                # scrolling, measuring), Contents, Search, Bookmarks and Display panels
 │   │       └── scripts/check-licences.js # npm licences: permissive, MPL-2.0 for build tools only
 │   └── tui/                 # exlibrust-tui — binary `exlibrust` (ratatui)
 │       └── src/

@@ -34,6 +34,7 @@ fn main() {
         "open_book",
         "read_chapter",
         "search_book",
+        "chapter_matches",
         "comic_spread",
         "follow_link",
         "open_url",

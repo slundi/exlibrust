@@ -34,6 +34,7 @@
     "allow-open-book",
     "allow-read-chapter",
     "allow-search-book",
+    "allow-chapter-matches",
     "allow-comic-spread",
     "allow-follow-link",
     "allow-open-url",

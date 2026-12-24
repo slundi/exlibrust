@@ -96,3 +96,85 @@ export function libraryKey(press: KeyPress, layout: Layout): KeyAction | null {
       return null;
   }
 }
+
+/** What a key press asks the EPUB reader for. */
+export type ReaderAction =
+  | { kind: "turn"; step: 1 | -1 }
+  | { kind: "chapter"; step: 1 | -1 }
+  | { kind: "edge"; at: "start" | "end" }
+  | { kind: "back" }
+  | { kind: "font"; steps: number }
+  | { kind: "panel"; panel: "contents" | "search" | "bookmarks" | "display" }
+  | { kind: "bookmark" }
+  | { kind: "close" };
+
+/**
+ * The reader's action of a key press, `null` for keys it leaves alone (Up /
+ * Down scroll natively in scroll mode). Pages: Right / Left, PageDown /
+ * PageUp, Space / Shift+Space (a screen in scroll mode); Ctrl+PageDown /
+ * PageUp chapters; Home / End the chapter's start or end; Alt+Left or
+ * Backspace back after a link; Ctrl + / - / 0 text size; Ctrl+F or `/`
+ * search; Ctrl+B bookmarks, Ctrl+D adds one; T contents; Escape closes.
+ */
+export function readerKey(press: KeyPress, mode: "pages" | "scroll"): ReaderAction | null {
+  const command = press.ctrlKey || press.metaKey;
+  if (press.altKey) {
+    return press.key === "ArrowLeft" && !command ? { kind: "back" } : null;
+  }
+  if (command) {
+    switch (press.key) {
+      case "PageDown":
+        return { kind: "chapter", step: 1 };
+      case "PageUp":
+        return { kind: "chapter", step: -1 };
+      case "+":
+      case "=":
+        return { kind: "font", steps: 1 };
+      case "-":
+        return { kind: "font", steps: -1 };
+      case "0":
+        return { kind: "font", steps: 0 };
+      default:
+        break;
+    }
+    switch (press.key.toLowerCase()) {
+      case "f":
+        return { kind: "panel", panel: "search" };
+      case "b":
+        return { kind: "panel", panel: "bookmarks" };
+      case "d":
+        return { kind: "bookmark" };
+      default:
+        return null;
+    }
+  }
+  switch (press.key) {
+    case "ArrowRight":
+    case "PageDown":
+      return { kind: "turn", step: 1 };
+    case "ArrowLeft":
+    case "PageUp":
+      return { kind: "turn", step: -1 };
+    case "ArrowDown":
+      return mode === "pages" ? { kind: "turn", step: 1 } : null;
+    case "ArrowUp":
+      return mode === "pages" ? { kind: "turn", step: -1 } : null;
+    case " ":
+      return { kind: "turn", step: press.shiftKey ? -1 : 1 };
+    case "Home":
+      return { kind: "edge", at: "start" };
+    case "End":
+      return { kind: "edge", at: "end" };
+    case "Backspace":
+      return { kind: "back" };
+    case "/":
+      return { kind: "panel", panel: "search" };
+    case "t":
+    case "T":
+      return { kind: "panel", panel: "contents" };
+    case "Escape":
+      return { kind: "close" };
+    default:
+      return null;
+  }
+}

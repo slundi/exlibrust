@@ -14,6 +14,7 @@
     sort,
     descending,
     onpick,
+    onopen,
     onsort,
     pageRows = $bindable(1),
   }: {
@@ -23,6 +24,8 @@
     sort: SortKey;
     descending: boolean;
     onpick: (index: number, modifiers: Modifiers) => void;
+    /** A double click on a book. */
+    onopen: (index: number) => void;
     onsort: (key: SortKey) => void;
     pageRows?: number;
   } = $props();
@@ -42,6 +45,13 @@
     const cell = (event.target as HTMLElement).closest<HTMLElement>("[data-index]");
     if (cell) {
       onpick(Number(cell.dataset.index), { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey });
+    }
+  }
+
+  function opened(event: MouseEvent) {
+    const cell = (event.target as HTMLElement).closest<HTMLElement>("[data-index]");
+    if (cell) {
+      onopen(Number(cell.dataset.index));
     }
   }
 
@@ -94,6 +104,7 @@
       aria-multiselectable="true"
       tabindex="-1"
       onclick={picked}
+      ondblclick={opened}
       {@attach properties({
         "--row-height": `${ROW_HEIGHT}px`,
         "--before": `${shown.before}px`,

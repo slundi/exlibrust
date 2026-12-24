@@ -7,6 +7,10 @@ use std::collections::HashMap;
 
 use crate::{library::text::fold, xhtml};
 
+mod highlight;
+
+pub use highlight::BlockMatches;
+
 /// Characters of context kept before a search match in snippets.
 const SNIPPET_BEFORE: usize = 30;
 /// Characters kept from the match start in snippets.

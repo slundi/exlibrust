@@ -17,14 +17,13 @@ conversion zoo, no content server, no plugin system.
 
 **Open decisions** (resolve before starting the phase that needs them)
 
-| Phase | Decision                 | Options                                                                                                                    | Leaning                                                                                                                                               |
-| ----- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| later | NFO generation           | for sharing (scene-style text, as on torrent sites) rather than library use; one per book or per folder                    | deferred (not in phase 3)                                                                                                                             |
-| 9     | GUI EPUB rendering       | the book's XHTML + CSS in the webview / core `Document` turned into HTML                                                   | — (native keeps the book's look, but reading positions must map to the `Document` blocks the TUI saves; `Document` shares positions and search as is) |
-| later | Format conversion        | general converter (EPUB 2 ↔ 3, MOBI / AZW3, CB* → CBZ…) / only conversions serving the library and sends                   | targeted only: CB* → CBZ, KEPUB when sending to Kobo; no EPUB 2 ↔ 3 (every reader opens both), no native MOBI / AZW3 writer                           |
-| later | CB* → CBZ in the library | replace the original / add the CBZ as a second file of the book; either way asks first in a referenced library (originals) | — (reuses `device/optimise/comic.rs`; CBZ drops the non-free `unrar` dependency and can hold a ComicInfo.xml)                                         |
-| later | Kindle formats           | Send-to-Kindle by e-mail (EPUB accepted) / external `ebook-convert` subprocess for USB Kindles (AZW3) / native writer      | e-mail first, then the optional external tool (a subprocess keeps calibre's GPL out); no native writer (complex format, no known MIT / Apache crate)  |
-| later | MOBI import              | read old MOBI collections (parser + reader view) / not supported                                                           | deferred                                                                                                                                              |
+| Phase | Decision                 | Options                                                                                                                    | Leaning                                                                                                                                              |
+| ----- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| later | NFO generation           | for sharing (scene-style text, as on torrent sites) rather than library use; one per book or per folder                    | deferred (not in phase 3)                                                                                                                            |
+| later | Format conversion        | general converter (EPUB 2 ↔ 3, MOBI / AZW3, CB* → CBZ…) / only conversions serving the library and sends                   | targeted only: CB* → CBZ, KEPUB when sending to Kobo; no EPUB 2 ↔ 3 (every reader opens both), no native MOBI / AZW3 writer                          |
+| later | CB* → CBZ in the library | replace the original / add the CBZ as a second file of the book; either way asks first in a referenced library (originals) | — (reuses `device/optimise/comic.rs`; CBZ drops the non-free `unrar` dependency and can hold a ComicInfo.xml)                                        |
+| later | Kindle formats           | Send-to-Kindle by e-mail (EPUB accepted) / external `ebook-convert` subprocess for USB Kindles (AZW3) / native writer      | e-mail first, then the optional external tool (a subprocess keeps calibre's GPL out); no native writer (complex format, no known MIT / Apache crate) |
+| later | MOBI import              | read old MOBI collections (parser + reader view) / not supported                                                           | deferred                                                                                                                                             |
 
 Decided: providers use native `async fn` in traits with enum dispatch (no `async-trait`); errors use
 `thiserror` in `exlibrust-core` and `anyhow` in front-ends; library code logs through `log`. CBR uses the
@@ -44,7 +43,8 @@ ones; global options go before the sub-command (phase 7). Provider answers are r
 (derive) and `serde_json`, already in the tree through reqwest (phase 5). The GUI front-end is Svelte 5 + TypeScript
 built with Vite (node in the `.#gui` shell; npm packages pinned and licence-checked); the GUI crate is
 outside the workspace default members, so only `just gui-*` needs WebKitGTK; MPL-2.0 is allowed per
-crate for Tauri's dependencies only (phase 9).
+crate for Tauri's dependencies only; the GUI reader renders core `Document`s, not the book's XHTML and CSS,
+so positions, bookmarks and search stay the TUI's block indexes; pages and scrolling are both offered (phase 9).
 
 ---
 
@@ -637,16 +637,30 @@ front-end and EPUB rendering decisions (see open decisions).
 
 ### 9.5 EPUB reader
 
-- [ ] Resolve the EPUB rendering decision (book XHTML + CSS in the webview, or `Document` → HTML)
-- [ ] Chapters in a sandboxed frame without scripts: `<script>`, event handlers, forms, frames and
+- [x] Resolve the EPUB rendering decision (book XHTML + CSS in the webview, or `Document` → HTML)
+      (decided: core `Document` → HTML, rendered by `DocumentView`; positions, bookmarks, search
+      hits and anchors are block indexes, as in the TUI; the book's own CSS is not used)
+- [x] Chapters in a sandboxed frame without scripts: `<script>`, event handlers, forms, frames and
       remote URLs removed or blocked by the CSP; resources only from the book, through the URI scheme
-- [ ] Pagination (CSS columns) or scrolling; font size, width and margins from `[reader]`, changed in
-      the reader
-- [ ] Reading progress in the library's `Position` (chapter + block), so the TUI and the GUI resume
-      at the same place; bookmarks (add, list, remove, jump)
-- [ ] Table of contents (with in-chapter anchors), search in the book (core search, matches
+      (no frame needed: no book markup reaches the webview, only text and styles from the
+      `Document`; links are buttons resolved by `follow_link`; images only through
+      `…/epub/<book>/<href>` for root-relative hrefs, others shown as their alternative text)
+- [x] Pagination (CSS columns) or scrolling; font size, width and margins from `[reader]`, changed in
+      the reader (both, switched in the display panel: pages are CSS columns one screen wide moved by
+      a transform, turned by keys, clicks on the page sides and the wheel; changes kept in
+      `localStorage`, the configuration is the reset value; relayouts keep the block at the top;
+      `page_separator` has no GUI equivalent)
+- [x] Reading progress in the library's `Position` (chapter + block), so the TUI and the GUI resume
+      at the same place; bookmarks (add, list, remove, jump) (first block in view, saved a second
+      after moving and on close; the book fraction worked out in Rust with `reading_fraction`
+      from the part of the chapter read; bookmark labels from the block's text)
+- [x] Table of contents (with in-chapter anchors), search in the book (core search, matches
       highlighted), links (inside the book through `resolve_link` with back history, web links through
-      `opener`)
+      `opener`) (highlights from core, `Document::match_ranges`: the search's folding of case,
+      accents and ligatures, as character ranges; `chapter_matches` command; desktop keys:
+      arrows / PageUp / PageDown / Space, Ctrl+PageUp / PageDown chapters, Home / End, Alt+Left
+      or Backspace back, Ctrl+F or `/` search, Ctrl+B bookmarks, Ctrl+D adds one, T contents,
+      Ctrl + / - / 0 text size, Escape; Enter or a double click opens an EPUB from the library)
 
 ### 9.6 Comic/manga reader
 

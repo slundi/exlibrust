@@ -45,7 +45,17 @@
   import RenameDialog from "./RenameDialog.svelte";
   import WriteDialog from "./WriteDialog.svelte";
 
-  let { info }: { info: LibraryInfo } = $props();
+  let {
+    info,
+    active = true,
+    onopen,
+  }: {
+    info: LibraryInfo;
+    /** Shown (not behind the reader): keys and drops are handled. */
+    active?: boolean;
+    /** Opens a book in the reader. */
+    onopen: (book: BookSummary) => void;
+  } = $props();
 
   type View = "grid" | "table";
   type Dialog =
@@ -197,8 +207,21 @@
     });
   }
 
+  /** Opens the book at `index` in the reader (EPUB books for now). */
+  function open(index: number) {
+    const book = list[index];
+    if (!book) {
+      return;
+    }
+    if (book.format === "epub") {
+      onopen(book);
+    } else {
+      report("Only EPUB books open in this reader so far; the comic reader comes next.");
+    }
+  }
+
   function onkeydown(event: KeyboardEvent) {
-    if (dialog) {
+    if (!active || dialog) {
       return;
     }
     const target = event.target as HTMLElement | null;
@@ -243,7 +266,7 @@
         openImport();
         break;
       case "open":
-        // Opens the reader (9.5).
+        open(cursor);
         break;
     }
   }
@@ -251,6 +274,9 @@
   onMount(() => {
     reload();
     watchDrops((event) => {
+      if (!active) {
+        return;
+      }
       dragging = event.kind === "enter";
       if (event.kind === "drop" && event.paths.length > 0) {
         openImport(event.paths);
@@ -267,7 +293,7 @@
 
 <svelte:window {onkeydown} />
 
-<div class="library">
+<div class={["library", !active && "hidden"]}>
   <header class="toolbar">
     <input
       class="search"
@@ -309,9 +335,9 @@
   <main class="content">
     <section class="books">
       {#if view === "grid"}
-        <CoverGrid books={list} selected={selection.selected} {cursor} {coverVersion} onpick={pick} bind:columns bind:pageRows />
+        <CoverGrid books={list} selected={selection.selected} {cursor} {coverVersion} onpick={pick} onopen={open} bind:columns bind:pageRows />
       {:else}
-        <BookTable books={list} selected={selection.selected} {cursor} {sort} {descending} onpick={pick} onsort={setSort} bind:pageRows />
+        <BookTable books={list} selected={selection.selected} {cursor} {sort} {descending} onpick={pick} onopen={open} onsort={setSort} bind:pageRows />
       {/if}
       {#if list.length === 0}
         <p class="empty muted">
@@ -377,6 +403,10 @@
 {/if}
 
 <style>
+  .library.hidden {
+    display: none;
+  }
+
   .library {
     position: relative;
     display: grid;

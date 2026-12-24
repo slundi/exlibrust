@@ -8,8 +8,9 @@ use std::{io::Cursor, sync::Arc};
 
 use anyhow::{Context, Result};
 use exlibrust_core::{
-    AnyRecord, BookId, Bookmark, BookmarkId, Chapter, Document, LinkTarget, Position, Progress,
-    SearchHit, Spreads, TocEntry, is_right_to_left, resolve_link, shown_count,
+    AnyRecord, BlockMatches, BookId, Bookmark, BookmarkId, Chapter, Document, LinkTarget, Position,
+    Progress, SearchHit, Spreads, TocEntry, is_right_to_left, reading_fraction, resolve_link,
+    shown_count,
 };
 use image::ImageReader;
 use serde::Serialize;
@@ -187,6 +188,26 @@ pub fn chapter(state: &AppState, id: BookId, index: usize) -> Result<Document> {
         .with_context(|| format!("cannot read chapter {}", index + 1))
 }
 
+/// Where `query` matches in chapter `index` of the open EPUB, to highlight
+/// the text (character ranges of each block's plain text).
+pub fn matches(
+    state: &AppState,
+    id: BookId,
+    index: usize,
+    query: &str,
+) -> Result<Vec<BlockMatches>> {
+    Ok(chapter(state, id, index)?.match_ranges(query))
+}
+
+/// The part of the open book read at `within` (0 to 1) of chapter
+/// `chapter`, chapters weighted by size; a comic is one chapter.
+pub fn fraction(state: &AppState, id: BookId, chapter: usize, within: f32) -> Result<f32> {
+    Ok(match current(state, id)? {
+        Content::Epub(record) => reading_fraction(&record.chapters(), chapter, within),
+        Content::Comic(_) => within.clamp(0.0, 1.0),
+    })
+}
+
 /// Matches of `query` in the open EPUB, unless a newer search was asked.
 pub fn search(
     state: &AppState,
@@ -267,6 +288,11 @@ pub fn web_url(url: &str) -> Result<String> {
     }
 }
 
+/// The chapter of a position as an index.
+fn chapter_index(position: Position) -> usize {
+    usize::try_from(position.chapter).unwrap_or(usize::MAX)
+}
+
 /// Saves the reading position and closes the session if it is `id`.
 pub fn close(state: &AppState, id: BookId, position: Position, fraction: f32) -> Result<()> {
     lock(&state.session)?.take_if(|session| session.book == id);
@@ -310,6 +336,18 @@ pub async fn read_chapter(
 ) -> Result<Document, CommandError> {
     let state = state.inner().clone();
     blocking(move || chapter(&state, id, index)).await
+}
+
+/// Where `query` matches in a chapter of the open EPUB (highlights).
+#[tauri::command]
+pub async fn chapter_matches(
+    state: State<'_, AppState>,
+    id: BookId,
+    index: usize,
+    query: String,
+) -> Result<Vec<BlockMatches>, CommandError> {
+    let state = state.inner().clone();
+    blocking(move || matches(&state, id, index, &query)).await
 }
 
 /// Searches the open EPUB; `value` is `null` when a newer search was asked.
@@ -366,16 +404,21 @@ pub async fn open_url<R: Runtime>(app: AppHandle<R>, url: String) -> Result<(), 
     .await
 }
 
-/// Saves the reading position of a book.
+/// Saves the reading position of the open book; `within` is the part of the
+/// chapter read (the book fraction is worked out from it, see [`fraction`]).
 #[tauri::command]
 pub async fn save_progress(
     state: State<'_, AppState>,
     id: BookId,
     position: Position,
-    fraction: f32,
+    within: f32,
 ) -> Result<(), CommandError> {
     let state = state.inner().clone();
-    blocking(move || Ok(state.library()?.set_progress(id, position, fraction)?)).await
+    blocking(move || {
+        let fraction = fraction(&state, id, chapter_index(position), within)?;
+        Ok(state.library()?.set_progress(id, position, fraction)?)
+    })
+    .await
 }
 
 /// Adds a bookmark; answers the book's bookmarks.
@@ -401,16 +444,21 @@ pub async fn remove_bookmark(
     blocking(move || unbookmark(&state, id, bookmark)).await
 }
 
-/// Saves the reading position and closes the book.
+/// Saves the reading position (`within`: part of the chapter read) and
+/// closes the book.
 #[tauri::command]
 pub async fn close_book(
     state: State<'_, AppState>,
     id: BookId,
     position: Position,
-    fraction: f32,
+    within: f32,
 ) -> Result<(), CommandError> {
     let state = state.inner().clone();
-    blocking(move || close(&state, id, position, fraction)).await
+    blocking(move || {
+        let fraction = fraction(&state, id, chapter_index(position), within)?;
+        close(&state, id, position, fraction)
+    })
+    .await
 }
 
 /// Page sizes known for the open comic, for tests.
@@ -453,6 +501,46 @@ mod tests {
         assert_eq!(
             kind(spread(&fixture.state, fixture.epub, 0, false, 0).unwrap_err()),
             ErrorKind::Invalid
+        );
+    }
+
+    #[test]
+    fn test_matches_locate_the_text_to_highlight() {
+        let fixture = Fixture::new("reader-matches");
+        open(&fixture.state, fixture.epub).unwrap();
+        let found = matches(&fixture.state, fixture.epub, 0, "MUST").unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].block, 1);
+        assert_eq!(found[0].ranges, vec![10..14]);
+        let json = serde_json::to_value(&found).unwrap();
+        assert_eq!(json[0]["ranges"][0]["start"], 10);
+        assert!(matches(&fixture.state, fixture.comic, 0, "must").is_err());
+    }
+
+    #[test]
+    fn test_fraction_weights_chapters_and_reads_comics_as_one() {
+        let fixture = Fixture::new("reader-fraction");
+        let state = &fixture.state;
+        open(state, fixture.epub).unwrap();
+        let start = fraction(state, fixture.epub, 0, 0.0).unwrap();
+        let middle = fraction(state, fixture.epub, 1, 0.0).unwrap();
+        let end = fraction(state, fixture.epub, 1, 1.0).unwrap();
+        assert!(start.abs() < f32::EPSILON);
+        assert!(middle > 0.0 && middle < 1.0, "{middle}");
+        assert!((end - 1.0).abs() < f32::EPSILON);
+        open(state, fixture.comic).unwrap();
+        assert!((fraction(state, fixture.comic, 0, 0.25).unwrap() - 0.25).abs() < f32::EPSILON);
+        assert!((fraction(state, fixture.comic, 0, 3.0).unwrap() - 1.0).abs() < f32::EPSILON);
+        assert_eq!(
+            kind(fraction(state, fixture.epub, 0, 0.5).unwrap_err()),
+            ErrorKind::Unavailable
+        );
+        assert_eq!(
+            chapter_index(Position {
+                chapter: 3,
+                offset: 9
+            }),
+            3
         );
     }
 
