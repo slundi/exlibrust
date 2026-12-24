@@ -7,10 +7,12 @@
 pub mod devices;
 pub mod duplicates;
 pub mod edit;
+pub mod files;
 pub mod import;
 pub mod library;
 pub mod metadata;
 pub mod reader;
+pub mod settings;
 
 use exlibrust_core::BookFormat;
 use serde::Serialize;

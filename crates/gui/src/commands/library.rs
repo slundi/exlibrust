@@ -109,6 +109,11 @@ pub struct WriteCounts {
 
 /// Library folder, mode and the settings the front-end starts with.
 pub fn info(state: &AppState) -> LibraryInfo {
+    // Plain data: a panic elsewhere cannot leave it half written.
+    let live = state
+        .live
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     LibraryInfo {
         root: state.root.clone(),
         mode: state.mode,
@@ -119,11 +124,11 @@ pub fn info(state: &AppState) -> LibraryInfo {
             .as_ref()
             .is_some_and(|online| online.client.options().offline),
         reader: ReaderSettings {
-            max_width: state.reader.max_width,
-            margin: state.reader.margin,
-            page_separator: state.reader.page_separator,
+            max_width: live.reader.max_width,
+            margin: live.reader.margin,
+            page_separator: live.reader.page_separator,
         },
-        colours: css_colours(&state.colours),
+        colours: css_colours(&live.colours),
     }
 }
 

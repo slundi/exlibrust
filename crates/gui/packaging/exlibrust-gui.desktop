@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=exlibrust
+GenericName=E-book Reader
+Comment={{comment}}
+Exec={{exec}} %F
+TryExec={{exec}}
+Icon={{icon}}
+StartupWMClass={{exec}}
+Terminal=false
+Categories=Office;Viewer;
+Keywords=ebook;epub;manga;comic;cbz;cbr;library;reader;
+MimeType={{mime_type}};

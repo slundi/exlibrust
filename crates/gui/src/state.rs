@@ -1,6 +1,7 @@
 //! State shared by the commands (Tauri's managed state): the library behind
 //! a mutex, what long jobs need to open their own connection, the online
-//! providers, the book open in the reader and the last metadata candidates.
+//! providers, the book open in the reader and the last metadata candidates;
+//! the settings a reload applies again, and the files waiting to be opened.
 //!
 //! Commands are thin: they clone the [`AppState`] (one `Arc`) into a
 //! blocking task ([`blocking`]) or an async one (online providers) and call
@@ -11,7 +12,7 @@ use std::{
     ops::Deref,
     path::{Path, PathBuf},
     sync::{
-        Arc, Mutex, MutexGuard,
+        Arc, Mutex, MutexGuard, RwLock, RwLockReadGuard,
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
 };
@@ -54,10 +55,12 @@ pub struct Shared {
     pub sync_on_start: bool,
     /// `[import]` options (thumbnail height, archive limits…).
     pub import: ImportOptions,
-    /// `[reader]` options.
-    pub reader: ReaderOptions,
-    /// Device profiles from the configuration (presets are always known).
-    pub profiles: Vec<DeviceProfile>,
+    /// `[reader]`, `[colours]` and `[devices]`: applied again on a reload.
+    pub live: RwLock<Live>,
+    /// Where the configuration was read from (for reloads).
+    pub source: Mutex<Option<ConfigSource>>,
+    /// Files to open in the reader (command line, a second launch).
+    pub opening: Mutex<Opening>,
     /// Online providers, when the HTTP client could be built.
     pub online: Option<Online>,
     /// The book open in the reader.
@@ -66,8 +69,6 @@ pub struct Shared {
     pub candidates: Mutex<Option<Found>>,
     /// Latest generation of each stream of requests.
     pub generations: Generations,
-    /// `[colours]` roles.
-    pub colours: Colours,
     /// Where files dropped on the window are reported (`watch_drops`).
     pub drops: Mutex<Option<Channel<DropEvent>>>,
 }
@@ -101,13 +102,17 @@ impl AppState {
             library: Mutex::new(library),
             sync_on_start: config.library_sync,
             import: config.import,
-            reader: config.reader,
-            profiles: config.devices,
+            live: RwLock::new(Live {
+                reader: config.reader,
+                colours: config.colours,
+                profiles: config.devices,
+            }),
+            source: Mutex::default(),
+            opening: Mutex::default(),
             online,
             session: Mutex::default(),
             candidates: Mutex::default(),
             generations: Generations::default(),
-            colours: config.colours,
             drops: Mutex::default(),
         })))
     }
@@ -121,6 +126,45 @@ impl AppState {
     pub fn connection(&self) -> Result<Library> {
         open_library(&self.root)
     }
+
+    /// The settings a reload changes.
+    pub fn live(&self) -> Result<RwLockReadGuard<'_, Live>> {
+        self.live
+            .read()
+            .map_err(|_| anyhow!("the settings are unusable after a crash in another task"))
+    }
+}
+
+/// Settings applied again when the configuration is reloaded.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Live {
+    /// `[reader]` options.
+    pub reader: ReaderOptions,
+    /// `[colours]` roles.
+    pub colours: Colours,
+    /// Device profiles from the configuration (presets are always known).
+    pub profiles: Vec<DeviceProfile>,
+}
+
+/// Where the configuration comes from, and what it was when last read.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ConfigSource {
+    /// The configuration file.
+    pub path: PathBuf,
+    /// `--library`, which overrides the file's library folder.
+    pub library: Option<PathBuf>,
+    /// The configuration as last read (`--library` applied).
+    pub loaded: Config,
+}
+
+/// Files waiting to be opened, until the front-end watches them
+/// (`watch_open_files`).
+#[derive(Default)]
+pub struct Opening {
+    /// Where the files are sent.
+    pub channel: Option<Channel<Vec<PathBuf>>>,
+    /// Files that arrived before the front-end watched.
+    pub pending: Vec<PathBuf>,
 }
 
 /// Opens the library at `root`.

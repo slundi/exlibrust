@@ -151,7 +151,7 @@ pub fn image_thumbnail(state: &AppState, id: BookId, name: &str) -> Result<Vec<u
 pub async fn devices(state: State<'_, AppState>) -> Result<Vec<Device>, CommandError> {
     let state = state.inner().clone();
     blocking(move || {
-        let devices = detect(&state.profiles);
+        let devices = detect(&state.live()?.profiles);
         log::info!(
             "devices found: {:?}",
             devices.iter().map(|device| &device.key).collect::<Vec<_>>()

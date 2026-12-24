@@ -1,14 +1,19 @@
-# Release (macOS, Windows) — run by hand on the GitHub mirror after `just release`.
+# Release (macOS, Windows, GUI) — run by hand on the GitHub mirror after `just release`.
 #
 # `just release vX.Y.Z` cross-builds every Linux target locally and creates the
 # Codeberg + GitHub releases. Darwin can't be cross-built from Linux, and
 # Windows can't be with CBR (unrar_sys's build script tests the host, not the
 # target, so it leaves out UnRAR's Windows code): this workflow builds them on
 # their own runners and adds them (and their checksums) to the existing GitHub
-# release.
+# release, with the GUI's installers (.dmg, .msi: Tauri bundler, unsigned).
 #
-# Usage: GitHub → Actions → Release (macOS, Windows) → Run workflow → tag: vX.Y.Z
-name: Release (macOS, Windows)
+# The GUI's Linux packages (.deb, AppImage) are built here too, on the oldest
+# supported Ubuntu: WebKitGTK is linked dynamically, so they must be built
+# against an ordinary, old enough glibc (a build in the Nix shell links the
+# Nix store's loader and libraries).
+#
+# Usage: GitHub → Actions → Release (macOS, Windows, GUI) → Run workflow → tag: vX.Y.Z
+name: Release (macOS, Windows, GUI)
 on:
   workflow_dispatch:
     inputs:
@@ -31,10 +36,13 @@ jobs:
         include:
           - target: x86_64-apple-darwin
             os: macos-latest
+            bundle: dmg
           - target: aarch64-apple-darwin
             os: macos-latest
+            bundle: dmg
           - target: x86_64-pc-windows-msvc
             os: windows-latest
+            bundle: msi
     defaults:
       run:
         shell: bash # Git Bash on Windows
@@ -69,13 +77,88 @@ jobs:
           else
             tar czf "$name.tar.gz" "$name"
           fi
+      # GUI installer (crates/gui): the Svelte front-end is built by
+      # tauri.conf.json's beforeBuildCommand, from the locked npm packages.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: crates/gui/ui/package-lock.json
+      - name: Install the GUI front-end packages
+        working-directory: crates/gui/ui
+        run: npm ci
+      - name: Install the Tauri CLI
+        run: cargo install tauri-cli --version "^2" --locked
+      - name: Build the GUI installer
+        working-directory: crates/gui
+        run: cargo tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundle }}
+      - name: Name the GUI installer as the other assets
+        run: |
+          shopt -s nullglob
+          bundle="target/${{ matrix.target }}/release/bundle/${{ matrix.bundle }}"
+          for installer in "$bundle"/*.${{ matrix.bundle }}; do
+            cp "$installer" "${RELEASE_NAME}-${TAG}-gui-${{ matrix.target }}.${{ matrix.bundle }}"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.target }}
-          path: ${{ env.RELEASE_NAME }}-${{ inputs.tag }}-${{ matrix.target }}.*
+          path: |
+            ${{ env.RELEASE_NAME }}-${{ inputs.tag }}-${{ matrix.target }}.*
+            ${{ env.RELEASE_NAME }}-${{ inputs.tag }}-gui-${{ matrix.target }}.*
+  gui-linux:
+    name: GUI ${{ matrix.arch }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            os: ubuntu-22.04
+          - arch: aarch64
+            os: ubuntu-22.04-arm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+      # Tauri's Linux prerequisites; xdg-utils: the AppImage carries xdg-open
+      # (links and the configuration file are opened through it).
+      - name: Install WebKitGTK and the bundler's tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev \
+            build-essential file xdg-utils
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: crates/gui/ui/package-lock.json
+      - name: Install the GUI front-end packages
+        working-directory: crates/gui/ui
+        run: npm ci
+      - name: Install the Tauri CLI
+        run: cargo install tauri-cli --version "^2" --locked
+      - name: Build the .deb and the AppImage
+        working-directory: crates/gui
+        run: cargo tauri build --bundles deb,appimage
+      # The .deb keeps Debian's name (exlibrust-gui_<version>_<arch>.deb);
+      # the AppImage is named as the other assets.
+      - name: Name the packages
+        run: |
+          shopt -s nullglob
+          bundle="target/release/bundle"
+          for deb in "$bundle"/deb/*.deb; do cp "$deb" .; done
+          for image in "$bundle"/appimage/*.AppImage; do
+            cp "$image" "${RELEASE_NAME}-${TAG}-gui-${{ matrix.arch }}.AppImage"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gui-${{ matrix.arch }}
+          path: |
+            *.deb
+            ${{ env.RELEASE_NAME }}-${{ inputs.tag }}-gui-${{ matrix.arch }}.AppImage
   upload:
     name: Upload to release
-    needs: build
+    needs: [build, gui-linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -86,10 +169,13 @@ jobs:
         with:
           path: artifacts
           merge-multiple: true
-      # Append the macOS and Windows archives to the SHA256SUMS created by `just release`
-      - name: Upload archives and updated checksums
+      # Append the macOS and Windows archives and the GUI packages to the
+      # SHA256SUMS created by `just release`
+      - name: Upload archives, installers and updated checksums
         run: |
+          shopt -s nullglob
           sums="${RELEASE_NAME}-${TAG}-SHA256SUMS"
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$sums"
-          (cd artifacts && sha256sum *.tar.gz *.zip) >> "$sums"
-          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber artifacts/*.tar.gz artifacts/*.zip "$sums"
+          assets=(artifacts/*.tar.gz artifacts/*.zip artifacts/*.dmg artifacts/*.msi artifacts/*.deb artifacts/*.AppImage)
+          (cd artifacts && sha256sum "${assets[@]#artifacts/}") >> "$sums"
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "${assets[@]}" "$sums"

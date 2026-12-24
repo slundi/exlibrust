@@ -135,7 +135,8 @@
     saving = saveProgress(id, position, within).catch(failed);
   }, 1000);
 
-  async function close() {
+  /** Saves the place, closes the book, then calls `onclose`. */
+  export async function close() {
     if (closing) {
       return;
     }

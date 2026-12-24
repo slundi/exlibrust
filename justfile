@@ -129,8 +129,10 @@ gui-install:
 gui: gui-install
     {{ gui_shell }} cargo tauri dev
 
-# Build the GUI release binary with the front-end embedded (no installers yet)
+# Build the GUI release binary with the front-end embedded (packages: see
+# the manual release workflow, .github/workflows/release.yaml)
 [working-directory('crates/gui')]
+[doc("Build the GUI release binary with the front-end embedded (no packages)")]
 gui-build: gui-install
     {{ gui_shell }} cargo tauri build --no-bundle
 
@@ -151,11 +153,35 @@ gui-health-check: gui-install
     {{ gui_shell }} npm run licences
     {{ gui_shell }} npm audit
 
-# Render the window icon from its SVG source
+# Render the window and package icons from their SVG source (the desktop
+# ones only: Tauri also writes Android, iOS and Windows Store icons)
 [working-directory('crates/gui')]
 gui-icons:
-    {{ gui_shell }} cargo tauri icon icons/icon.svg --output icons --png 512
-    mv icons/512x512.png icons/icon.png
+    #!/usr/bin/env bash
+    set -euo pipefail
+    generated="$(mktemp -d)"
+    trap 'rm -rf "$generated"' EXIT
+    {{ gui_shell }} cargo tauri icon icons/icon.svg --output "$generated"
+    for icon in 32x32.png 128x128.png 128x128@2x.png icon.png icon.icns icon.ico; do
+        cp "$generated/$icon" icons/
+    done
+
+# End-to-end smoke test (Linux): the GUI, built with its front-end, driven by
+# WebKitWebDriver on a virtual X display (xvfb-run, never your session):
+# open a library, search it, open a book. Not part of gui-ci.
+[doc("End-to-end smoke test of the GUI on a virtual display (xvfb-run)")]
+gui-e2e: gui-install
+    #!/usr/bin/env bash
+    set -euo pipefail
+    (cd crates/gui && {{ gui_shell }} cargo tauri build --debug --no-bundle)
+    # Copied aside: the test build below rebuilds target/debug/exlibrust-gui
+    # without the embedded front-end.
+    built="$(mktemp -d)"
+    trap 'rm -rf "$built"' EXIT
+    cp "${CARGO_TARGET_DIR:-{{ justfile_directory() }}/target}/debug/exlibrust-gui" "$built/"
+    export EXLIBRUST_GUI_BINARY="$built/exlibrust-gui"
+    {{ gui_shell }} env -u WAYLAND_DISPLAY xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24" \
+        cargo nextest run -p exlibrust-gui --test e2e --run-ignored only
 
 # Every GUI check CI runs
 gui-ci: gui-lint gui-test gui-health-check

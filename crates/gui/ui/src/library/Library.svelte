@@ -1,7 +1,7 @@
 <!-- Library screen: toolbar (search as you type, sort, view, actions), cover
      grid or table, detail pane, status line; dialogs for import, edits,
      renames, write back, removal, online metadata, sends, e-readers and
-     duplicates. Desktop keys: arrows / Home / End /
+     duplicates, settings. Desktop keys: arrows / Home / End /
      PageUp / PageDown move, Shift extends, Space toggles, Ctrl+A selects
      all, F2 edits, Delete removes, Ctrl+F or / searches, Ctrl+I imports,
      Ctrl+M fetches metadata online. -->
@@ -52,14 +52,18 @@
   import RemoveDialog from "./RemoveDialog.svelte";
   import RenameDialog from "./RenameDialog.svelte";
   import SendDialog from "./SendDialog.svelte";
+  import SettingsDialog from "./SettingsDialog.svelte";
   import WriteDialog from "./WriteDialog.svelte";
 
   let {
     info,
     active = true,
     onopen,
+    onreload,
   }: {
     info: LibraryInfo;
+    /** The settings after a reload of the configuration. */
+    onreload: (info: LibraryInfo) => void;
     /** Shown (not behind the reader): keys and drops are handled. */
     active?: boolean;
     /** Opens a book in the reader. */
@@ -78,6 +82,7 @@
     | { kind: "send"; id: BookId; title: string }
     | { kind: "devices" }
     | { kind: "duplicates" }
+    | { kind: "settings" }
     | { kind: "remove"; ids: BookId[] };
 
   const VIEW_KEY = "exlibrust.view";
@@ -166,6 +171,11 @@
 
   function pick(index: number, modifiers: Modifiers) {
     selection = click(selection, ids, index, modifiers);
+  }
+
+  /** Offers `paths` for import (files given to the application). */
+  export function importFiles(paths: string[]) {
+    openImport(paths);
   }
 
   function openImport(paths: string[] = []) {
@@ -375,6 +385,7 @@
     <button type="button" title="Books on the e-readers" onclick={() => (dialog = { kind: "devices" })}>E-readers</button>
     <button type="button" title="Find duplicate books" onclick={() => (dialog = { kind: "duplicates" })}>Duplicates</button>
     <button type="button" title="Look for missing files" disabled={job !== null} onclick={check}>Check files</button>
+    <button type="button" title="The configuration file" onclick={() => (dialog = { kind: "settings" })}>Settings</button>
   </header>
 
   <main class="content">
@@ -475,6 +486,8 @@
       closed(null, changed);
     }}
   />
+{:else if dialog?.kind === "settings"}
+  <SettingsDialog {onreload} onclose={() => closed(null, false)} />
 {:else if dialog?.kind === "write"}
   <WriteDialog ids={dialog.ids} onclose={() => closed(null, true)} />
 {:else if dialog?.kind === "remove"}

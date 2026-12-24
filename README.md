@@ -32,19 +32,24 @@ Planned for 1.0:
   Jikan (MyAnimeList)
 - **Send to e-reader** with optional optimisation: greyscale for e-ink, resize to the screen,
   compression / quantisation, image stripping (cover kept)
-- A desktop GUI (Tauri 2 + Svelte) is in progress, built on the same core library (`just gui`)
+- **Desktop GUI** (Tauri 2 + Svelte) on the same core library: library screen, both readers, online
+  metadata, e-readers and duplicates; opens `.epub`, `.cbz`, `.cbr` and `.cb7` files from the
+  desktop
 
 ## Installation
 
 ### Pre-built binaries
 
 Download the latest binary for your platform from the
-[releases page](https://codeberg.org/slundi/exlibrust/releases).
+[releases page](https://codeberg.org/slundi/exlibrust/releases). The desktop GUI comes as a `.deb`
+and an AppImage for Linux, a `.dmg` for macOS and an `.msi` for Windows, on the
+[GitHub releases](https://github.com/slundi/exlibrust/releases) (see [docs/GUI.md](docs/GUI.md)).
 
 ### With Nix
 
 ```sh
-nix run git+https://codeberg.org/slundi/exlibrust.git
+nix run git+https://codeberg.org/slundi/exlibrust.git        # terminal UI
+nix run git+https://codeberg.org/slundi/exlibrust.git#gui    # desktop GUI
 ```
 
 ### From source
@@ -71,13 +76,17 @@ where you stopped. Covers and comic pages are drawn with kitty, sixel or iTerm2 
 terminal supports them, half blocks otherwise. Keys and colours can be changed in the configuration
 file. See [docs/CLI.md](docs/CLI.md) for commands, options, shell completions, files and keys.
 
+The desktop GUI, `exlibrust-gui`, opens the same library and configuration: search, sort, edit,
+read, fetch metadata and send from its toolbar or with the usual desktop keys. See
+[docs/GUI.md](docs/GUI.md).
+
 ## Project layout
 
 | Crate                            | Role                                                                    |
 | -------------------------------- | ----------------------------------------------------------------------- |
 | `crates/core` (`exlibrust-core`) | Formats, metadata, library, online providers, e-reader transfer. No UI. |
 | `crates/tui` (`exlibrust-tui`)   | Terminal front-end, binary `exlibrust` (ratatui).                       |
-| `crates/gui` (`exlibrust-gui`)   | Desktop front-end (Tauri 2 + Svelte), in progress: `just gui`.          |
+| `crates/gui` (`exlibrust-gui`)   | Desktop front-end, binary `exlibrust-gui` (Tauri 2 + Svelte).           |
 
 ## Contributing
 

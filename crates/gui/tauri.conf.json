@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "exlibrust",
+  "productName": "exlibrust-gui",
   "mainBinaryName": "exlibrust-gui",
   "identifier": "org.codeberg.slundi.exlibrust",
   "build": {
@@ -33,6 +33,77 @@
     }
   },
   "bundle": {
-    "active": false
+    "active": true,
+    "targets": [
+      "deb",
+      "appimage",
+      "msi",
+      "dmg"
+    ],
+    "category": "Reference",
+    "shortDescription": "E-book and manga library manager and reader",
+    "longDescription": "A small, fast e-book and manga library: EPUB and comic (CBZ, CBR, CB7) readers, metadata from online databases, duplicates, and sending books to e-readers with image optimisation.",
+    "publisher": "slundi",
+    "homepage": "https://codeberg.org/slundi/exlibrust",
+    "license": "MIT OR Apache-2.0",
+    "copyright": "The exlibrust authors, MIT OR Apache-2.0",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "fileAssociations": [
+      {
+        "ext": [
+          "epub"
+        ],
+        "mimeType": "application/epub+zip",
+        "name": "EPUB",
+        "description": "EPUB e-book",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "cbz"
+        ],
+        "mimeType": "application/vnd.comicbook+zip",
+        "name": "CBZ",
+        "description": "Comic book (ZIP)",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "cbr"
+        ],
+        "mimeType": "application/vnd.comicbook-rar",
+        "name": "CBR",
+        "description": "Comic book (RAR)",
+        "role": "Viewer",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "cb7"
+        ],
+        "mimeType": "application/x-cb7",
+        "name": "CB7",
+        "description": "Comic book (7z)",
+        "role": "Viewer",
+        "rank": "Alternate"
+      }
+    ],
+    "linux": {
+      "deb": {
+        "section": "text",
+        "desktopTemplate": "packaging/exlibrust-gui.desktop"
+      },
+      "appimage": {
+        "bundleMediaFramework": false
+      }
+    }
   }
 }

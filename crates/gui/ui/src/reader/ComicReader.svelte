@@ -156,7 +156,8 @@
     saving.last = saveProgress(id, { chapter: 0, offset: shown[0] ?? 0 }, withinComic(shown, pages)).catch(failedWith);
   }, 1000);
 
-  async function close() {
+  /** Saves the place, closes the book, then calls `onclose`. */
+  export async function close() {
     if (closing) {
       return;
     }

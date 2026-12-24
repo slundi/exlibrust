@@ -7,7 +7,7 @@ alternative) written in Rust: local library, EPUB reader, comic/manga reader (CB
 metadata matching against online databases, and sending books to e-readers with image optimisation.
 
 - **Primary target**: Linux (x86_64, aarch64); Windows and macOS supported via CI
-- **Type**: Cargo workspace — library (`exlibrust-core`) + TUI binary (`exlibrust`), GUI binary (`exlibrust-gui`, Tauri 2 + Svelte, phase 9: library screen, readers, online metadata, devices and duplicates so far)
+- **Type**: Cargo workspace — library (`exlibrust-core`) + TUI binary (`exlibrust`), GUI binary (`exlibrust-gui`, Tauri 2 + Svelte: library screen, readers, online metadata, devices, duplicates, settings; `.deb`, AppImage, `.msi`, `.dmg`, Nix `packages.gui`)
 - **Crates.io**: `exlibrust-core` is publishable from 1.0 (`publish = true`, own README); `exlibrust-tui`
   is not (workspace `publish = false`), it ships as release binaries, `.deb` and Nix
 - **Licence**: MIT OR Apache-2.0 — every new dependency must be compatible (no GPL: e.g. use
@@ -108,13 +108,19 @@ metadata matching against online databases, and sending books to e-readers with 
 │   │   └── README.md        # crates.io page (LICENSE-* are symlinks to the root ones)
 │   ├── gui/                 # exlibrust-gui — binary `exlibrust-gui` (Tauri 2), not in default-members (WebKitGTK)
 │   │   ├── build.rs         # tauri-build: app commands declared (AppManifest), so capabilities grant them by name
-│   │   ├── tauri.conf.json  # window, CSP (+ devCsp for Vite), devUrl / frontendDist, no bundle yet
+│   │   ├── tauri.conf.json  # window, CSP (+ devCsp for Vite), devUrl / frontendDist, bundle (deb, appimage,
+│   │   │                    # msi, dmg; productName exlibrust-gui), file associations (epub, cbz, cbr, cb7)
 │   │   ├── capabilities/    # default.json: the main window may call `allow-<command>` only
-│   │   ├── icons/           # icon.svg (source), icon.png (window icon, `just gui-icons`)
+│   │   ├── icons/           # icon.svg (source); icon.png (window), 32x32 / 128x128(@2x).png, icon.icns / .ico
+│   │   │                    # (packages), all rendered by `just gui-icons`
+│   │   ├── packaging/       # exlibrust-gui.desktop: desktop entry template (Exec … %F, MimeType) of the deb / AppImage
+│   │   ├── tests/e2e.rs     # #[ignore]d WebDriver smoke test (WebKitWebDriver, reqwest): library, search, reader
 │   │   ├── src/
-│   │   │   ├── main.rs      # startup (config, log, AppState), app(builder): plugins, scheme, commands; IPC tests
-│   │   │   ├── cli.rs       # bpaf: --config, --library (as the TUI)
-│   │   │   ├── state.rs     # AppState (library mutex, own connections, online, reader session, candidates),
+│   │   │   ├── main.rs      # startup (config, log, AppState, files of the launch), single instance (hand_over),
+│   │   │   │                # app(builder): plugins, scheme, commands; macOS Opened event; IPC tests
+│   │   │   ├── cli.rs       # bpaf: --config, --library (as the TUI), then book FILEs (launch_parser)
+│   │   │   ├── state.rs     # AppState (library mutex, own connections, online, reader session, candidates,
+│   │   │   │                # Live settings (reader, colours, profiles) behind a RwLock, ConfigSource, Opening),
 │   │   │   │                # Generations / Generated (stale answers), blocking, reporter (Channel progress)
 │   │   │   ├── error.rs     # CommandError { kind, message }: anyhow chain logged, kind from the core error
 │   │   │   ├── protocol.rs  # `exlibrust:` URI scheme: cover, page (+ thumbnail), epub resource, candidate cover, book image thumbnail
@@ -123,7 +129,8 @@ metadata matching against online databases, and sending books to e-readers with 
 │   │   │   ├── commands/    # #[tauri::command]s per area (as the TUI worker/), each over plain testable
 │   │   │   │                # functions: mod.rs (about), library, edit (detail pane, edit / bulk forms,
 │   │   │   │                # remove), import (+ pickers, drops), reader (+ open_url), metadata, devices,
-│   │   │   │                # duplicates
+│   │   │   │                # duplicates, settings (load_config, file, open in the editor, reload), files
+│   │   │   │                # (files given to the app: queued until the front-end watches, file_book)
 │   │   │   └── test_support.rs # temporary library with an EPUB and a CBZ built in code, offline client
 │   │   └── ui/              # Svelte 5 + TypeScript front-end (Vite), npm lockfile
 │   │       ├── src/
@@ -134,12 +141,13 @@ metadata matching against online databases, and sending books to e-readers with 
 │   │       │   │            # reader (settings, turns, history, labels), pages (geometry), highlight,
 │   │       │   │            # comic (settings, spread size, prefetch, zoom), fetch (score reasons, result
 │   │       │   │            # fields, notes, summaries), devices (image choice, estimate, send progress),
-│   │       │   │            # duplicates (reasons, confidence, merge facts)
+│   │       │   │            # duplicates (reasons, confidence, merge facts), opening (files given: read
+│   │       │   │            # or import, reload message)
 │   │       │   ├── common/  # Cover (placeholder on 404), Modal (<dialog>), DocumentView (Document as text)
 │   │       │   ├── library/ # Library (toolbar, keys, drops, status), CoverGrid, BookTable, DetailPane,
 │   │       │   │            # ImportDialog, EditForm, BulkForm, RenameDialog, WriteDialog, RemoveDialog,
 │   │       │   │            # FetchDialog (candidates of one book), FetchManyDialog (certain matches, summary),
-│   │       │   │            # SendDialog (+ image checklist), DevicePanel, DuplicatesDialog
+│   │       │   │            # SendDialog (+ image checklist), DevicePanel, DuplicatesDialog, SettingsDialog
 │   │       │   └── reader/  # Reader (EPUB: toolbar, keys, links + back, progress), ChapterView (pages /
 │   │       │                # scrolling, measuring), Contents, Search, Bookmarks and Display panels;
 │   │       │                # ComicReader (spreads, fit, zoom, pan, go to page), PageStrip (thumbnails)
@@ -204,10 +212,10 @@ metadata matching against online databases, and sending books to e-readers with 
 │               ├── send_images.rs # image checklist of the send dialog (i): sizes, thumbnail, all / none / cover
 │               ├── synopsis.rs # detail pane synopsis: HTML or plain text → styled, trimmed lines
 │               └── *_tests.rs # update and TestBackend rendering tests (+ reader open/close)
-├── docs/                    # Roadmap.md, CLI.md, Nix.md
+├── docs/                    # Roadmap.md, CLI.md, GUI.md, Nix.md
 ├── .cargo/config.toml       # Cargo aliases
 ├── .forgejo/                # Issue/PR templates for Codeberg
-├── .github/workflows/       # Forgejo Actions: CI (rust.yaml), audit; manual macOS + Windows release (release.yaml)
+├── .github/workflows/       # Forgejo Actions: CI (rust.yaml), audit; manual macOS + Windows release, GUI packages (release.yaml)
 ├── .woodpecker.yml          # Woodpecker CI (mirrors Forgejo Actions CI jobs)
 ├── Cargo.toml               # Workspace: members, [workspace.dependencies], lints, profiles
 ├── deny.toml                # cargo-deny: licence, advisory, and ban rules
@@ -282,15 +290,16 @@ The GUI (`crates/gui`) is a workspace member outside `default-members`: the reci
 build it, so they need no WebKitGTK. The `gui*` recipes enter `nix develop .#gui` (WebKitGTK,
 node, cargo-tauri) on their own.
 
-| Command                 | Description                                                    |
-| ----------------------- | -------------------------------------------------------------- |
-| `just gui`              | `cargo tauri dev`: Vite dev server + debug build, live reload  |
-| `just gui-build`        | Release binary with the front-end embedded (no installers yet) |
-| `just gui-lint`         | Clippy on `exlibrust-gui` + `svelte-check`                     |
-| `just gui-test`         | GUI tests (mock runtime), front-end Vitest + build             |
-| `just gui-health-check` | npm licences (`scripts/check-licences.js`) + `npm audit`       |
-| `just gui-ci`           | All of the above checks (what CI runs)                         |
-| `just gui-icons`        | Render `icons/icon.png` from `icons/icon.svg`                  |
+| Command                 | Description                                                   |
+| ----------------------- | ------------------------------------------------------------- |
+| `just gui`              | `cargo tauri dev`: Vite dev server + debug build, live reload |
+| `just gui-build`        | Release binary with the front-end embedded (no packages)      |
+| `just gui-lint`         | Clippy on `exlibrust-gui` + `svelte-check`                    |
+| `just gui-test`         | GUI tests (mock runtime), front-end Vitest + build            |
+| `just gui-health-check` | npm licences (`scripts/check-licences.js`) + `npm audit`      |
+| `just gui-ci`           | All of the above checks (what CI runs)                        |
+| `just gui-icons`        | Render the window and package icons from `icons/icon.svg`     |
+| `just gui-e2e`          | WebDriver smoke test under `xvfb-run` (not in CI)             |
 
 ### Quality
 
@@ -443,9 +452,12 @@ just release vX.Y.Z       # build, tag, publish (Codeberg, GitHub)
 ```
 
 `just release` cross-compiles Linux (static musl) locally with `cargo zigbuild`. macOS and
-Windows (MSVC) binaries are added afterwards by running the manual `Release (macOS, Windows)`
+Windows (MSVC) binaries are added afterwards by running the manual `Release (macOS, Windows, GUI)`
 workflow (`.github/workflows/release.yaml`) on the GitHub mirror: Windows cannot be
-cross-built with CBR (`unrar_sys`'s build script tests the host OS, not the target).
+cross-built with CBR (`unrar_sys`'s build script tests the host OS, not the target). The same
+workflow builds the GUI's packages: `.dmg`, `.msi`, and the `.deb` and AppImage on Ubuntu 22.04
+(WebKitGTK is linked dynamically: a Linux GUI package built in the Nix shell would load the Nix
+store's glibc and libraries).
 
 ---
 

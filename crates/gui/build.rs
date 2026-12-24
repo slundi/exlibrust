@@ -57,6 +57,11 @@ fn main() {
         "plan_merge",
         "merge_books",
         "dismiss_duplicates",
+        "settings_file",
+        "open_settings",
+        "reload_settings",
+        "watch_open_files",
+        "file_book",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))
         .unwrap_or_else(|error| panic!("tauri build step failed: {error:#}"));

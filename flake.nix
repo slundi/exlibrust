@@ -77,6 +77,64 @@
           nativeCheckInputs = [ pkgs.cacert ];
         };
 
+        # `nix build .#gui` / `nix run .#gui` — the Tauri GUI. cargo-tauri's
+        # hook runs `cargo tauri build` (front-end built by tauri.conf.json's
+        # beforeBuildCommand, offline from the npm cache below) and installs
+        # the bundle's /usr tree: binary, desktop entry with the file
+        # associations, icons. wrapGAppsHook3 points the binary at GTK's
+        # schemas and modules (file dialogs, TLS through glib-networking).
+        packages.gui = pkgs.rustPlatform.buildRustPackage {
+          pname = "exlibrust-gui";
+          version = cargoToml.workspace.package.version;
+          # Without a local front-end build (node_modules, dist): the build
+          # installs its own from the npm cache.
+          src = pkgs.lib.cleanSourceWith {
+            src = ./.;
+            filter =
+              path: type:
+              !(builtins.elem (baseNameOf path) [
+                "node_modules"
+                "dist"
+                "target"
+              ]);
+          };
+          cargoLock.lockFile = ./Cargo.lock;
+          buildAndTestSubdir = "crates/gui";
+          # Front-end dependencies, fetched once by hash: update the hash with
+          # `prefetch-npm-deps crates/gui/ui/package-lock.json` after changing
+          # the lockfile.
+          npmDeps = pkgs.fetchNpmDeps {
+            name = "exlibrust-gui-npm-deps";
+            src = ./crates/gui/ui;
+            hash = "sha256-/8AqOXzJo8pFrm2kmGwWRhSx8Y2gDI7lDraScl53pNY=";
+          };
+          npmRoot = "crates/gui/ui";
+          nativeBuildInputs =
+            with pkgs;
+            [
+              cargo-tauri.hook
+              nodejs
+              npmHooks.npmConfigHook
+              pkg-config
+            ]
+            ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.wrapGAppsHook3 ];
+          buildInputs = pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux (
+            with pkgs;
+            [
+              webkitgtk_4_1
+              gtk3
+              libsoup_3
+              glib
+              glib-networking
+              librsvg
+              xdotool
+              gsettings-desktop-schemas
+            ]
+          );
+          nativeCheckInputs = [ pkgs.cacert ];
+          meta.mainProgram = "exlibrust-gui";
+        };
+
         devShells.default = pkgs.mkShell {
           # Faster linker for native glibc builds. Set here rather than in
           # .cargo/config.toml so environments without mold (CI) still link.
@@ -195,6 +253,7 @@
                 librsvg # SVG icons in GTK
                 xdotool # libxdo: menu accelerators (muda)
                 gsettings-desktop-schemas # file dialogs read GSettings schemas
+                xvfb-run # `just gui-e2e`: the app under WebKitWebDriver on a virtual display
               ]
             );
           # Tells the `just gui-*` recipes they are already inside this shell.
@@ -211,6 +270,9 @@
         # App definition (allows 'nix run')
         apps.default = flake-utils.lib.mkApp {
           drv = self.packages.${system}.default;
+        };
+        apps.gui = flake-utils.lib.mkApp {
+          drv = self.packages.${system}.gui;
         };
 
         # Evaluation tests of the NixOS module (NixOS evaluates on Linux only):

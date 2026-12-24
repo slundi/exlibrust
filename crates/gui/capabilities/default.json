@@ -56,6 +56,11 @@
     "allow-scan-duplicates",
     "allow-plan-merge",
     "allow-merge-books",
-    "allow-dismiss-duplicates"
+    "allow-dismiss-duplicates",
+    "allow-settings-file",
+    "allow-open-settings",
+    "allow-reload-settings",
+    "allow-watch-open-files",
+    "allow-file-book"
   ]
 }

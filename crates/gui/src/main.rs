@@ -26,9 +26,12 @@ use exlibrust_core::{Config, log_file};
 use tauri::Manager;
 
 use crate::{
-    cli::Arguments,
-    commands::{devices, duplicates, edit, import, library, metadata, reader},
-    state::AppState,
+    cli::{Arguments, Launch},
+    commands::{
+        devices, duplicates, edit, files, import, library, metadata, reader,
+        settings::{self, load_config},
+    },
+    state::{AppState, ConfigSource},
 };
 
 /// The application set up on `base`: the real webview's builder, or the
@@ -97,13 +100,21 @@ fn app<R: tauri::Runtime>(base: tauri::Builder<R>) -> tauri::Builder<R> {
             duplicates::plan_merge,
             duplicates::merge_books,
             duplicates::dismiss_duplicates,
+            settings::settings_file,
+            settings::open_settings,
+            settings::reload_settings,
+            files::watch_open_files,
+            files::file_book,
         ])
 }
 
 fn main() -> Result<()> {
     // `--help`, `--version` and usage errors exit here.
-    let Arguments { config, library } = cli::parser().run();
-    let (config, config_path) = load_config(config.as_deref(), library)?;
+    let Launch {
+        arguments: Arguments { config, library },
+        files: opened,
+    } = cli::launch_parser().run();
+    let (config, config_path) = load_config(config.as_deref(), library.clone())?;
     let log_path = Config::gui_log_path()?;
     log_file::init(&log_path)
         .with_context(|| format!("cannot open the log file {}", log_path.display()))?;
@@ -112,32 +123,71 @@ fn main() -> Result<()> {
         env!("CARGO_PKG_VERSION"),
         config_path.display()
     );
+    let source = ConfigSource {
+        path: config_path,
+        library,
+        loaded: config.clone(),
+    };
     let state = AppState::open(config)?;
-    let result = app(tauri::Builder::default())
+    *state::lock(&state.source)? = Some(source);
+    let cwd: PathBuf = std::env::current_dir().context("no working folder")?;
+    files::queue(&state, files::absolute(opened, &cwd))?;
+    // First plugin: a second launch hands its files over and quits before
+    // anything else starts.
+    let single = tauri_plugin_single_instance::init(|app, argv, cwd| {
+        hand_over(app, &argv, Path::new(&cwd));
+    });
+    let built = app(tauri::Builder::default().plugin(single))
         .manage(state)
-        .run(tauri::generate_context!())
-        .context("the window failed");
+        .build(tauri::generate_context!())
+        .context("the window failed")?;
+    #[cfg(target_os = "macos")]
+    built.run(opened_on_macos);
+    #[cfg(not(target_os = "macos"))]
+    built.run(|_, _| {});
     log::info!("exlibrust-gui stopped");
-    result
+    Ok(())
 }
 
-/// Loads the configuration like the TUI (the default file is created with
-/// a commented template when missing) and applies `--library`.
-fn load_config(config: Option<&Path>, library: Option<PathBuf>) -> Result<(Config, PathBuf)> {
-    let config_path = match config {
-        Some(path) => path.to_path_buf(),
-        None => {
-            let path = Config::default_path()?;
-            Config::write_default(&path)
-                .with_context(|| format!("cannot write {}", path.display()))?;
-            path
+/// Files macOS asks the application to open (Finder, `open`): they come as
+/// an event, not as arguments.
+#[cfg(target_os = "macos")]
+fn opened_on_macos(app: &tauri::AppHandle, event: tauri::RunEvent) {
+    if let tauri::RunEvent::Opened { urls } = event {
+        let paths = urls
+            .into_iter()
+            .filter_map(|url| url.to_file_path().ok())
+            .collect();
+        if let Some(state) = app.try_state::<AppState>()
+            && let Err(error) = files::queue(&state, paths)
+        {
+            log::warn!("cannot open the files macOS gave: {error:#}");
         }
-    };
-    let mut config = Config::load(&config_path)?;
-    if let Some(library) = library {
-        config.library_path = library;
     }
-    Ok((config, config_path))
+}
+
+/// The files of a second launch (`argv`, run in `cwd`), for the running
+/// window, which comes to the front.
+fn hand_over<R: tauri::Runtime>(app: &tauri::AppHandle<R>, argv: &[String], cwd: &Path) {
+    let opened =
+        match cli::launch_parser().run_inner(bpaf::Args::from(argv.get(1..).unwrap_or_default())) {
+            Ok(arguments) => arguments.files,
+            Err(error) => {
+                log::warn!("second launch with unusable arguments {argv:?}: {error:?}");
+                Vec::new()
+            }
+        };
+    if let Some(state) = app.try_state::<AppState>()
+        && let Err(error) = files::queue(&state, files::absolute(opened, cwd))
+    {
+        log::warn!("cannot open the files of a second launch: {error:#}");
+    }
+    if let Some(window) = app.get_webview_window("main") {
+        let shown = window.unminimize().and_then(|()| window.set_focus());
+        if let Err(error) = shown {
+            log::debug!("cannot bring the window to the front: {error}");
+        }
+    }
 }
 
 #[cfg(test)]
@@ -197,7 +247,7 @@ mod tests {
             .map(|permission| permission.as_str().unwrap())
             .collect();
         let declared = declared();
-        assert_eq!(declared.len(), 51);
+        assert_eq!(declared.len(), 56);
         let expected: Vec<String> = declared
             .iter()
             .map(|name| format!("allow-{}", name.replace('_', "-")))

@@ -32,13 +32,17 @@ serde.workspace = true
 tauri.workspace = true
 tauri-plugin-dialog.workspace = true
 tauri-plugin-opener.workspace = true
+tauri-plugin-single-instance.workspace = true
 
 [build-dependencies]
 tauri-build.workspace = true
 
 [dev-dependencies]
+# reqwest + tokio: the end-to-end test's WebDriver client (tests/e2e.rs)
+reqwest.workspace = true
 serde_json.workspace = true
 tauri = { workspace = true, features = ["test"] }
+tokio = { workspace = true, features = ["time"] }
 zip.workspace = true
 
 [lints]

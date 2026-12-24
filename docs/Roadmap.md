@@ -44,7 +44,9 @@ ones; global options go before the sub-command (phase 7). Provider answers are r
 built with Vite (node in the `.#gui` shell; npm packages pinned and licence-checked); the GUI crate is
 outside the workspace default members, so only `just gui-*` needs WebKitGTK; MPL-2.0 is allowed per
 crate for Tauri's dependencies only; the GUI reader renders core `Document`s, not the book's XHTML and CSS,
-so positions, bookmarks and search stay the TUI's block indexes; pages and scrolling are both offered (phase 9).
+so positions, bookmarks and search stay the TUI's block indexes; pages and scrolling are both offered; the
+configuration file stays edited by hand (the GUI opens it and reloads it), and the Linux GUI packages are
+built on Ubuntu by the manual release workflow, not in the Nix shell (phase 9).
 
 ---
 
@@ -722,12 +724,26 @@ front-end and EPUB rendering decisions (see open decisions).
 
 ### 9.9 Settings, packaging, documentation
 
-- [ ] Settings: show the configuration file and open it in the editor, reload after a change (editing
-      it from the GUI needs a TOML writer keeping the template's comments: decide)
-- [ ] Packages: Tauri bundler `.deb` and AppImage on Linux (WebKitGTK is linked dynamically: no static
+- [x] Settings: show the configuration file and open it in the editor, reload after a change (decided:
+      no editing in the GUI, so no TOML writer; the Settings button shows the path, "Open in the
+      editor" creates the commented file if missing and opens it with the opener plugin, "Reload"
+      re-reads it: reader settings, colours, rename pattern and e-reader profiles apply at once,
+      the library folder / mode, `[import]` and `[online]` are named as needing a restart; an
+      invalid file changes nothing and its error says where)
+- [x] Packages: Tauri bundler `.deb` and AppImage on Linux (WebKitGTK is linked dynamically: no static
       musl build), `.msi` and `.dmg` in the manual release workflow; Nix package (`packages.gui`,
-      wrapped for GTK); added to `just package-all`
-- [ ] Desktop entry, icons, file associations (`.epub`, `.cbz`, `.cbr`, `.cb7` open in the reader)
-- [ ] End-to-end smoke test (WebDriver with `tauri-driver` on Linux): open a library, search, open a
-      book
-- [ ] Documentation: `docs/GUI.md`, README, `AGENT.md` project structure
+      wrapped for GTK) (productName `exlibrust-gui`, so the `.deb` installs beside the TUI's
+      `exlibrust`; not added to `just package-all` after all: a Linux GUI package built in the
+      Nix shell loads the Nix store's glibc and libraries, so the `.deb` and AppImage are built
+      by the manual release workflow on Ubuntu 22.04 (x86_64, aarch64), as the `.dmg` and
+      `.msi`; `nix build .#gui` / `nix run .#gui` with cargo-tauri's hook and wrapGAppsHook3)
+- [x] Desktop entry, icons, file associations (`.epub`, `.cbz`, `.cbr`, `.cb7` open in the reader)
+      (own desktop template: `Exec=exlibrust-gui %F`, Office / Viewer, MIME types; icons from
+      `icons/icon.svg` by `just gui-icons`; one instance (tauri-plugin-single-instance): a second
+      launch hands its files over; macOS's open event too; a file already in the library (same
+      content) opens in the reader, any other one fills the import dialog)
+- [x] End-to-end smoke test (WebDriver with `tauri-driver` on Linux): open a library, search, open a
+      book (`just gui-e2e`, not in CI: `crates/gui/tests/e2e.rs`, `#[ignore]`d, a small WebDriver
+      client over reqwest; it talks to WebKitWebDriver directly, the server `tauri-driver`
+      forwards to on Linux (not packaged in nixpkgs), under `xvfb-run` with its own home folder)
+- [x] Documentation: `docs/GUI.md`, README, `AGENT.md` project structure

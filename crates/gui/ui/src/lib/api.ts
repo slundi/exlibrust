@@ -702,6 +702,43 @@ export const mergeBooks = (keep: BookId, others: BookId[], action: MergeOthers):
 export const dismissDuplicates = (ids: BookId[]): Promise<number> =>
   invoke("dismiss_duplicates", { ids });
 
+// --- Settings ---------------------------------------------------------------
+
+/** The configuration file. */
+export interface SettingsFile {
+  path: string;
+  exists: boolean;
+}
+
+/** What a reload of the configuration did. */
+export interface Reloaded {
+  /** The settings to apply again (theme, reader layout). */
+  info: LibraryInfo;
+  /** Changed sections that apply at the next start only. */
+  restart: ("library" | "import" | "online")[];
+}
+
+export const settingsFile = (): Promise<SettingsFile> => invoke("settings_file");
+/** Opens the configuration file in the default editor. */
+export const openSettings = (): Promise<void> => invoke("open_settings");
+/** Reads the configuration again; rejects with `path:line:column: …` when invalid. */
+export const reloadSettings = (): Promise<Reloaded> => invoke("reload_settings");
+
+// --- Files given to the application -------------------------------------------
+
+/** The catalogued book a file is. */
+export interface FileBook {
+  id: BookId;
+  format: BookFormat | null;
+  title: string | null;
+}
+
+/** Calls `onOpen` with the book files given to the application (command line, file manager, a second launch). */
+export const watchOpenFiles = (onOpen: (paths: string[]) => void): Promise<void> =>
+  invoke("watch_open_files", { onOpen: new Channel(onOpen) });
+/** The catalogued book with the content of `path`, `null` when it is not in the library. */
+export const fileBook = (path: string): Promise<FileBook | null> => invoke("file_book", { path });
+
 // --- Binary content (the `exlibrust:` URI scheme) ---------------------------
 
 const resource = (path: string): string => convertFileSrc(path, "exlibrust");
